@@ -75,7 +75,7 @@ RUN apt-get update \
 # ---- migrate ----
 # Dedicated job for applying DDL / master data (sqlx migrate run). Per CLAUDE.md's schema-version policy,
 # migrations are not applied at app startup but in this standalone job. Used by Compose's migrate service.
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS migrate
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS migrate
 WORKDIR /migrate
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
@@ -88,7 +88,7 @@ USER assay
 ENTRYPOINT ["sqlx", "migrate", "run", "--source", "/migrate/migrations"]
 
 # ---- Common base for runtime images ----
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS runtime-base
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime-base
 # Root certificates for TLS verification (web->api https calls etc.) and curl for health checks. Runs as non-root.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
