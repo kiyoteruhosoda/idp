@@ -590,14 +590,12 @@ pub async fn update(
     Form(form): Form<EditClientForm>,
 ) -> Response {
     let admin = admin_or_return!(&state, &correlation, &tenant, &headers);
+    let sso = sso(&headers);
 
     // Fetch the current client in case of re-display (for read-only display such as the type). ClientView is Send.
     let client = match state
         .api
-        .get_client(
-            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
-            &client_id,
-        )
+        .get_client(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await
     {
         Ok(c) => c,
@@ -658,7 +656,7 @@ pub async fn update(
         .api
         .for_locale(locale(&headers))
         .update_client(
-            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &client_id,
             body,
         )
