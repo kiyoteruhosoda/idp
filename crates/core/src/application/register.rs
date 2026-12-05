@@ -85,7 +85,7 @@ pub struct RegisterService {
 }
 
 impl RegisterService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         memberships: Arc<dyn TenantMembershipRepository>,

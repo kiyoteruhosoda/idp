@@ -163,7 +163,7 @@ pub struct ApplicationManagementService {
 }
 
 impl ApplicationManagementService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         applications: Arc<dyn ApplicationRepository>,
         clients: Arc<dyn ClientRepository>,
@@ -390,7 +390,7 @@ impl ApplicationManagementService {
     /// ⚠ **Whether the roster is non-empty when switching to "individual" is not checked here.** Whether saving it empty
     /// (= letting nobody in) is acceptable is a human decision, so the screen asks for confirmation. Refusing here would
     /// block the legitimate procedure "first stop everyone, then add people one by one".
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
         tenant: TenantContext,
@@ -884,7 +884,7 @@ impl ApplicationManagementService {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn add_binding(
         &self,
         tenant: TenantContext,
@@ -962,7 +962,7 @@ impl ApplicationManagementService {
     /// ⚠ **Do not split remove + add into two steps.** Failing in between would leave the counterparty in no app, and
     /// for a login counterparty, outside the decision (passing straight through; a consequence of ADR-0054). Reattach in one repository statement.
     /// The audit is also one row (`application_binding.moved`), keeping both the source and the destination.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn move_binding(
         &self,
         tenant: TenantContext,

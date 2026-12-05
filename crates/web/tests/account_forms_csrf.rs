@@ -4,6 +4,19 @@
 //! the same `console_csrf_token` (derived from the SSO session id) as other user-facing screens (session list,
 //! authenticators); on mismatch nothing is sent to the api and the user is sent back.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use assay_contracts::cookies::SSO_SESSION_COOKIE;

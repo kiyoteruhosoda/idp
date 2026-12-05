@@ -191,7 +191,7 @@ pub async fn revoke_member(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_member_status(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
     State(state): State<AppState>,
@@ -264,7 +264,7 @@ pub async fn update_member_status(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_member_note(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
     State(state): State<AppState>,

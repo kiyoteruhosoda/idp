@@ -557,7 +557,7 @@ enum AttributeKind {
     DisplayName,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn finish_capture(
     capture: &mut Option<Capture>,
     captured: &mut String,

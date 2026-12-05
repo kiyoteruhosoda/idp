@@ -277,7 +277,7 @@ pub struct TokenService {
 }
 
 impl TokenService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         users: Arc<dyn UserRepository>,

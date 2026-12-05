@@ -99,7 +99,7 @@ pub struct PasskeyAssertionService {
 }
 
 impl PasskeyAssertionService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
         authenticators: Arc<dyn UserAuthenticatorRepository>,

@@ -6,6 +6,22 @@
 //! No code generation from OpenAPI; types are defined once in Rust.
 //! OpenAPI via utoipa stays on the api side (DTOs of the publicly exposed API live in api's presentation).
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::struct_excessive_bools,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 pub mod admin;
 pub mod application_log;
 pub mod auth;

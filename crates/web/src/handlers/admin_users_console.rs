@@ -446,7 +446,7 @@ fn sso(headers: &HeaderMap) -> String {
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_permissions(
     messages: &Messages,
     tenant: &WebTenant,
@@ -473,7 +473,7 @@ fn render_permissions(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form(
     messages: &Messages,
     tenant: &WebTenant,

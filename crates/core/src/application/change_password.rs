@@ -110,7 +110,7 @@ pub struct ChangePasswordService {
 }
 
 impl ChangePasswordService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         auth_sessions: Arc<dyn AuthSessionRepository>,
         users: Arc<dyn UserRepository>,

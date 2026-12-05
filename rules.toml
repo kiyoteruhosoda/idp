@@ -1,0 +1,18 @@
+# Coding rules checked by tools/rules/check.py (clippy covers the rest: see [workspace.lints] in
+# Cargo.toml and clippy.toml). Design: Wiki "Rust のコーディング規約を機械で守らせる計画".
+#
+# Only limits live here. What is still over a limit is not listed anywhere: every pull request
+# is compared with main, and nothing may get worse. Raising a value here fails the check.
+
+[size]
+file_lines = 800        # per source file
+test_file_lines = 1500  # under tests/, benches/, examples/
+struct_fields = 15      # named fields of one struct
+type_methods = 30       # functions in the inherent impl blocks of one type
+exclude = ["vendor/"]
+
+# Thresholds every clippy.toml must carry (clippy does not merge them, so each copy is checked).
+[clippy]
+too_many_lines = 80
+excessive_nesting = 5      # impl and mod blocks count as a level: 3 levels inside a method
+too_many_arguments = 5

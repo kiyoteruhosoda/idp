@@ -5,6 +5,19 @@
 //! - Shape of the `/dbsc/register` and `/dbsc/refresh` responses
 //! - `allowed_refresh_initiators` in the register/refresh responses so requests started from each app can refresh too (task #934)
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use assay_contracts::cookies::SSO_SESSION_COOKIE;

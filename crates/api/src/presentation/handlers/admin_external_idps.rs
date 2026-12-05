@@ -108,7 +108,7 @@ fn default_protocol() -> String {
 
 /// Builds the protocol-specific settings from the input. Reads **only one protocol's fields** --
 /// reading both would allow half-baked registrations with SAML fields mixed into OIDC settings.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn config_command(
     protocol: &str,
     authorization_endpoint: Option<String>,

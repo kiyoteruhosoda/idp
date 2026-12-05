@@ -102,7 +102,7 @@ pub struct BackchannelLogoutDeliveryService {
 }
 
 impl BackchannelLogoutDeliveryService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         deliveries: Arc<dyn BackchannelLogoutDeliveryRepository>,
         signer: Arc<dyn LogoutTokenSigner>,

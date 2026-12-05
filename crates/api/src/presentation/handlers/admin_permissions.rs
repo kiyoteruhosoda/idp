@@ -134,7 +134,7 @@ pub async fn list_permissions(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant_permission(
     RequirePerms(admin, _): RequirePerms<PermissionsWrite>,
     State(state): State<AppState>,

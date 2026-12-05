@@ -283,7 +283,7 @@ pub async fn create_application(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -379,7 +379,7 @@ pub async fn delete_application(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add_binding(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -569,7 +569,7 @@ pub async fn remove_binding(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign_user(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,

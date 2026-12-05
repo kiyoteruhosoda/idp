@@ -11,6 +11,19 @@
 //! The expiry is decided by a setting (`PASSWORD_MAX_AGE_DAYS`), so this file is a dedicated test binary that
 //! sets the env var at startup. Every test sets the same value, so parallel runs do not disagree.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use serde_json::json;

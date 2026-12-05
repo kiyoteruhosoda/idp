@@ -97,6 +97,9 @@ jobs:
       MARIADB_ROOT_PASSWORD: root
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The coding-rules step compares this tree with main, so it needs the history.
+          fetch-depth: 0
       # ⚠ **Do not write fixed `/tmp/<name>` paths in scripts/.** Locally, separate sessions run
       #   scripts concurrently in the same container, so fixed paths trample each other's intermediate output
       #   and fail at a different line each time (https://task.nolumia.com/tasks/86). ⚠ CI runs one at a
@@ -110,6 +113,24 @@ jobs:
           fi
       - name: Format
         run: cargo fmt --all -- --check
+      # What clippy cannot check (size of files, structs and types), and the ratchet: nothing may be
+      # worse than on main (Wiki "Rust のコーディング規約を機械で守らせる計画"). Seconds, so it runs early.
+      # ⚠ The checker of the base commit judges this tree, so a change cannot relax the checker for itself.
+      - name: Coding rules (size, markers, settings; compared with main)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 tools/rules/test_check.py
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            base=$(git merge-base FETCH_HEAD HEAD)
+          else
+            base=$(git rev-parse HEAD^)
+          fi
+          checker=$(mktemp)
+          git show "$base:tools/rules/check.py" > "$checker" 2>/dev/null || cp tools/rules/check.py "$checker"
+          python3 "$checker" --base "$base"
       - name: Target lock tests
         run: ./scripts/test_with_target_lock.sh
       # ⚠ **Every step that uses `target/` must go through `scripts/with-target-lock.sh`, with this step before it.**
@@ -120,6 +141,12 @@ jobs:
       #   ⚠ If all 3 are taken, it waits until one frees up, and that time counts toward `timeout-minutes`.
       - name: Take a target slot
         run: ./scripts/with-target-lock.sh --take
+      # TEMPORARY (stage 2, removed before merge): where the governed lints fire.
+      - name: Lint locations (temporary)
+        run: |
+          out=$(mktemp)
+          ./scripts/with-target-lock.sh cargo clippy --workspace --all-targets --message-format=json > "$out" || true
+          python3 .stage2/locations.py linux "$out"
       - name: Clippy
         run: ./scripts/with-target-lock.sh cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit and DB integration tests

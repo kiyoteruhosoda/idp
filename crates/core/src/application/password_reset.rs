@@ -104,7 +104,7 @@ pub struct PasswordResetService {
 }
 
 impl PasswordResetService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         reset_tokens: Arc<dyn PasswordResetTokenRepository>,

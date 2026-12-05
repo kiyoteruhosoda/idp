@@ -108,7 +108,7 @@ struct ActiveSession {
 }
 
 impl SshKeyRegistryService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         keys: Arc<dyn UserSshKeyRepository>,
         sso_sessions: Arc<dyn SsoSessionRepository>,

@@ -236,7 +236,7 @@ fn forgot_error(messages: &Messages, error_key: &str, status: StatusCode) -> Res
         .into_response()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reset_view(
     messages: &Messages,
     tenant: &WebTenant,

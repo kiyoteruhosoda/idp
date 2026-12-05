@@ -95,7 +95,7 @@ pub struct IntrospectionService {
 }
 
 impl IntrospectionService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,

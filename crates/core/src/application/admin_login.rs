@@ -170,7 +170,7 @@ enum AdminSso {
 }
 
 impl AdminLoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         passkey_assertion: Arc<PasskeyAssertionService>,

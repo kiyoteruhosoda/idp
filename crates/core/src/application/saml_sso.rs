@@ -133,7 +133,7 @@ pub struct SamlSsoService {
 }
 
 impl SamlSsoService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         service_providers: Arc<dyn SamlServiceProviderRepository>,
         requests: Arc<dyn SamlSsoRequestRepository>,

@@ -2183,7 +2183,7 @@ impl ApiClient {
     }
 
     /// Updates an app (`PUT /admin/applications/{id}`). The 3 values are always sent together.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_application(
         &self,
         correlation_id: &str,
@@ -2235,7 +2235,7 @@ impl ApiClient {
     ///
     /// `move_from` is the app ID of the current owner when "the counterpart is another app's binding, so move it from that app"
     /// (ADR-0067). If it differs from the current owner, the api refuses with 409.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add_application_binding(
         &self,
         correlation_id: &str,

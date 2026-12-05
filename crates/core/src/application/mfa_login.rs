@@ -124,7 +124,7 @@ pub struct MfaLoginService {
 }
 
 impl MfaLoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,

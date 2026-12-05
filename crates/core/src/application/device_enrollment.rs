@@ -88,7 +88,7 @@ pub struct DeviceGate {
 }
 
 impl DeviceGate {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         devices: Arc<dyn UserDeviceRepository>,
         users: Arc<dyn UserRepository>,
@@ -387,7 +387,7 @@ pub struct DeviceEnrollmentService {
 }
 
 impl DeviceEnrollmentService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         gate: Arc<DeviceGate>,
         devices: Arc<dyn UserDeviceRepository>,

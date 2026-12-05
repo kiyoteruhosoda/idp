@@ -616,7 +616,7 @@ async fn render_detail(
 }
 
 /// Re-fetches the details and renders. If there is a `pending_move`, attaches the "move from X" confirmation (ADR-0067).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn render_detail_with(
     state: &WebState,
     correlation: &CorrelationId,

@@ -187,7 +187,7 @@ pub async fn get_client(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_client(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
     State(state): State<AppState>,

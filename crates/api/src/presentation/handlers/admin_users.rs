@@ -185,7 +185,7 @@ pub async fn get_user(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_user_status(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -250,7 +250,7 @@ pub async fn update_user_status(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_user_profile(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,

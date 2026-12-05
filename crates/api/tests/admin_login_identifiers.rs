@@ -13,6 +13,19 @@
 //! 5. The primary login identifier appears in the list as a synthetic row but is not stored, so it cannot be operated on.
 //! 6. Only the kind remains in the audit log; the value (PII) does not leak.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 /// Rate limit bucket per test function (see the comment on `admin_login_result` below).

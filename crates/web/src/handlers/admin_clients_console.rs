@@ -453,7 +453,7 @@ pub async fn revoke_permission(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn apply_permission_change(
     state: &WebState,
     correlation: &CorrelationId,
@@ -984,7 +984,7 @@ fn render_edit_form(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_detail(
     messages: &Messages,
     tenant: &WebTenant,

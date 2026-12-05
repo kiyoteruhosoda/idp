@@ -172,7 +172,7 @@ pub struct ExternalLoginService {
 }
 
 impl ExternalLoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         providers: Arc<dyn ExternalIdentityProviderRepository>,
         identities: Arc<dyn ExternalIdentityRepository>,

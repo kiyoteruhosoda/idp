@@ -6,6 +6,22 @@
 //! The single crate was split as P1 of ADR-0007 (API/Web service split). Here each core module is
 //! re-exported, keeping references like `crate::domain` inside presentation and integration test paths working
 //! (the stage of creating only the crate boundary while staying all-in-one). The web crate is done in P3.
+
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::struct_excessive_bools,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
 pub use assay_core::{application, config, domain, infrastructure, telemetry};
 
 pub mod presentation;

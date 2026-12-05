@@ -7,6 +7,22 @@
 //! The login screen (`/login`) and i18n have been moved to web (P3-2). Moving the admin console (`/admin/console/*`)
 //! happens in a later stage.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::struct_excessive_bools,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 pub mod admin_dto;
 pub mod api_client;
 pub mod application_denied;

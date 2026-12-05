@@ -297,7 +297,7 @@ fn restored_response(
 
 /// Renders the login form HTML from the template. Embedded values (translated wording, CSRF token) are
 /// auto-escaped by the template.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_form(
     messages: &Messages,
     tenant_prefix: &str,
@@ -562,7 +562,7 @@ fn display_name(value: Option<&str>) -> Option<&str> {
 /// **Attach the same CSP as the first render.** Leaving the default here would make only resubmission from a form
 /// re-shown after a typo unable to return to the RP — users who succeed the first time pass, and only those who
 /// mistyped stop silently, a hard-to-find breakage.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_form(
     messages: &Messages,
     tenant_prefix: &str,

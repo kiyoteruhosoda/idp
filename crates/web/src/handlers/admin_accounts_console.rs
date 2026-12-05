@@ -397,7 +397,7 @@ pub(crate) async fn write_note(
 /// Calls the same API as the app details screen (`/admin/applications/{id}/assignments`). Only the entry point is on the
 /// account side; the rules (being a member, being a service account, idempotency) exist only in one place in
 /// the api.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) async fn change_assignment(
     state: &WebState,
     correlation: &CorrelationId,
@@ -461,7 +461,7 @@ pub(crate) async fn change_assignment(
 }
 
 /// Renders the list (including the kind options and building the pager links).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
     messages: &Messages,
     tenant: &WebTenant,

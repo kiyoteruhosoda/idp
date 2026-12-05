@@ -350,7 +350,7 @@ pub async fn resume(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn set_member_status(
     state: &WebState,
     correlation: &CorrelationId,
