@@ -11,6 +11,7 @@
 //! ⚠ **The audit does not carry the note's content.** Free-text history includes personal circumstances.
 //! Only "who wrote or cleared whose note" is kept (just as `UserProfileUpdated` keeps no values).
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::account::{AccountLocator, AccountRef};
 use crate::domain::account_note::normalize_account_note;
@@ -61,15 +62,13 @@ impl AccountNoteService {
     ///
     /// People can be written regardless of HOME / GUEST. The note is this tenant's admin memo and does
     /// not change the guest user themselves (only the home tenant's admins may; ADR-0009 §3).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn write(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: AccountLocator<'_>,
         raw: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), AccountNoteError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         // ⚠ Validate first (if too long, refuse before asking whether the target exists).
         let text = normalize_account_note(raw).map_err(AccountNoteError::Invalid)?;
         let account = self.resolve(tenant, target).await?;

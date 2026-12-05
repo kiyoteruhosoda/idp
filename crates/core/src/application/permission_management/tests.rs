@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::Result as DomainResult;
 use crate::domain::repositories::AuditLogSink;
@@ -378,11 +379,9 @@ async fn grant_persists_and_audits() {
 
     let codes = svc
         .grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
             "idp.tenant.admin",
-            &AdminActor::User(actor),
-            &ctx(),
         )
         .await
         .expect("grant ok");
@@ -415,11 +414,9 @@ async fn revoke_removes_and_audits() {
 
     let codes = svc
         .revoke(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
             "idp.tenant.admin",
-            &AdminActor::User(actor),
-            &ctx(),
         )
         .await
         .expect("revoke ok");
@@ -440,11 +437,9 @@ async fn grant_rejects_empty_code() {
     );
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             target,
-            "  ",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            "  "
         )
         .await,
         Err(PermissionManagementError::Validation(_))
@@ -463,11 +458,9 @@ async fn grant_unknown_code_is_validation_error() {
 
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             target,
-            "idp.unknown",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            "idp.unknown"
         )
         .await,
         Err(PermissionManagementError::Validation(_))
@@ -550,11 +543,9 @@ async fn missing_target_user_is_not_found() {
     );
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             Uuid::new_v4(),
-            "idp.tenant.admin",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            "idp.tenant.admin"
         )
         .await,
         Err(PermissionManagementError::NotFound)
@@ -593,11 +584,9 @@ async fn system_admin_cannot_be_granted_outside_the_root_tenant() {
 
     assert!(matches!(
         svc.grant(
-            TenantContext::new(child),
+            AdminRequest::new(TenantContext::new(child), &AdminActor::User(actor), &ctx()),
             target,
-            "idp.system.admin",
-            &AdminActor::User(actor),
-            &ctx()
+            "idp.system.admin"
         )
         .await,
         Err(PermissionManagementError::Forbidden(_))
@@ -616,11 +605,9 @@ async fn system_admin_grant_requires_system_admin_actor() {
     // The actor doesn't hold idp.system.admin -> Forbidden (ADR-0009 §4).
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
-            "idp.system.admin",
-            &AdminActor::User(actor),
-            &ctx()
+            "idp.system.admin"
         )
         .await,
         Err(PermissionManagementError::Forbidden(_))
@@ -635,11 +622,9 @@ async fn system_admin_grant_requires_system_admin_actor() {
         .push((test_tenant(), actor, "idp.system.admin".to_string()));
     let codes = svc
         .grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
             "idp.system.admin",
-            &AdminActor::User(actor),
-            &ctx(),
         )
         .await
         .expect("grant ok");
@@ -664,11 +649,9 @@ async fn grant_rejects_non_active_member() {
 
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
-            "idp.tenant.admin",
-            &AdminActor::User(actor),
-            &ctx()
+            "idp.tenant.admin"
         )
         .await,
         Err(PermissionManagementError::NotFound)
@@ -683,11 +666,9 @@ async fn grant_rejects_non_active_member() {
     ));
     assert!(matches!(
         svc.revoke(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
-            "idp.tenant.admin",
-            &AdminActor::User(actor),
-            &ctx()
+            "idp.tenant.admin"
         )
         .await,
         Err(PermissionManagementError::NotFound)
@@ -713,11 +694,9 @@ async fn grant_rejects_user_from_other_tenant_without_membership() {
 
     assert!(matches!(
         svc.grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             target,
-            "idp.tenant.admin",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            "idp.tenant.admin"
         )
         .await,
         Err(PermissionManagementError::NotFound)
@@ -745,11 +724,9 @@ async fn grant_succeeds_for_active_guest_from_other_tenant() {
 
     let codes = svc
         .grant(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(actor), &ctx()),
             target,
             "idp.tenant.admin",
-            &AdminActor::User(actor),
-            &ctx(),
         )
         .await
         .expect("grant ok");

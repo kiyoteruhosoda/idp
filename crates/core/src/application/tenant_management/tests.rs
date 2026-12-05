@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::Result as DomainResult;
 use crate::domain::repositories::AuditLogSink;
@@ -190,12 +191,10 @@ async fn create_tenant_adds_creator_as_bootstrap_guest_admin() {
     let tenant = h
         .svc
         .create_tenant(
-            root(),
+            AdminRequest::new(root(), &AdminActor::User(actor), &ctx()),
             CreateTenantCommand {
                 name: "  Acme  ".to_string(),
             },
-            &AdminActor::User(actor),
-            &ctx(),
         )
         .await
         .expect("created");
@@ -231,12 +230,10 @@ async fn provision_failure_leaves_no_tenant_and_no_success_audit() {
     let result = h
         .svc
         .create_tenant(
-            root(),
+            AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             CreateTenantCommand {
                 name: "Acme".to_string(),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await;
     assert!(matches!(result, Err(TenantManagementError::Internal(_))));
@@ -254,12 +251,10 @@ async fn create_tenant_rejects_empty_name() {
     assert!(matches!(
         h.svc
             .create_tenant(
-                root(),
+                AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 CreateTenantCommand {
                     name: "   ".to_string(),
-                },
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx()
+                }
             )
             .await,
         Err(TenantManagementError::Validation(_))
@@ -272,12 +267,10 @@ async fn get_update_delete_scope_to_direct_children() {
     let created = h
         .svc
         .create_tenant(
-            root(),
+            AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             CreateTenantCommand {
                 name: "Child".to_string(),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -300,14 +293,12 @@ async fn get_update_delete_scope_to_direct_children() {
     let updated = h
         .svc
         .update_tenant(
-            root(),
+            AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             child_id,
             UpdateTenantCommand {
                 name: Some("Renamed".to_string()),
                 status: Some(TenantStatus::Disabled),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -316,7 +307,10 @@ async fn get_update_delete_scope_to_direct_children() {
 
     // Can be deleted (the fake does not check children/users, but list_children is empty).
     h.svc
-        .delete_tenant(root(), child_id, &AdminActor::User(Uuid::new_v4()), &ctx())
+        .delete_tenant(
+            AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
+            child_id,
+        )
         .await
         .expect("deleted");
     assert!(h
@@ -334,31 +328,34 @@ async fn delete_rejects_tenant_with_children() {
     let parent = h
         .svc
         .create_tenant(
-            root(),
+            AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             CreateTenantCommand {
                 name: "Parent".to_string(),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
     // Create a grandchild under parent (with parent as requesting).
     h.svc
         .create_tenant(
-            TenantContext::new(parent.id),
+            AdminRequest::new(
+                TenantContext::new(parent.id),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             CreateTenantCommand {
                 name: "Grandchild".to_string(),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
 
     assert!(matches!(
         h.svc
-            .delete_tenant(root(), parent.id, &AdminActor::User(Uuid::new_v4()), &ctx())
+            .delete_tenant(
+                AdminRequest::new(root(), &AdminActor::User(Uuid::new_v4()), &ctx()),
+                parent.id
+            )
             .await,
         Err(TenantManagementError::Conflict(_))
     ));

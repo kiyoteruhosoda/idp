@@ -22,6 +22,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -84,11 +85,9 @@ pub async fn register_resource(
         .apps_admin
         .resources_admin
         .register(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             &body.resource_uri,
             &body.display_name,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -133,7 +132,11 @@ pub async fn update_resource_status(
     let resource = state
         .apps_admin
         .resources_admin
-        .set_status(tenant.context(), id, status, &admin.actor, &ctx)
+        .set_status(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            status,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(to_response(&resource)))
@@ -168,7 +171,7 @@ pub async fn delete_resource(
     state
         .apps_admin
         .resources_admin
-        .delete(tenant.context(), id, &admin.actor, &ctx)
+        .delete(AdminRequest::new(tenant.context(), &admin.actor, &ctx), id)
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)

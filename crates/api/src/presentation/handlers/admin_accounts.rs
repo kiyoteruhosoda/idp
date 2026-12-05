@@ -23,6 +23,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -199,13 +200,11 @@ pub async fn update_service_account_note(
         .people_admin
         .account_notes
         .write(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             AccountLocator::ServiceAccount {
                 client_id: &client_id,
             },
             &body.note,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| {

@@ -24,6 +24,7 @@ use crate::presentation::i18n::{ApiLocale, ApiMessages};
 use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::{require_root_tenant, ResolvedTenant};
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, State};
 use axum::Json;
 use std::collections::HashMap;
@@ -101,7 +102,11 @@ pub async fn update_runtime_setting(
     state
         .platform
         .system_settings
-        .update_runtime_setting(tenant.context(), &body.key, body.value, &admin.actor, &ctx)
+        .update_runtime_setting(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &body.key,
+            body.value,
+        )
         .await
         .map_err(|e| match e {
             // Malformed runtime setting value (unknown key, unparseable). This is an admin API for operators,
@@ -180,7 +185,7 @@ pub async fn update_system_settings(
         .platform
         .system_settings
         .update_smtp(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             UpdateSmtpCommand {
                 host: body.smtp_host,
                 port: body.smtp_port,
@@ -189,8 +194,6 @@ pub async fn update_system_settings(
                 from_address: body.smtp_from_address,
                 use_tls: body.smtp_use_tls,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -200,15 +203,13 @@ pub async fn update_system_settings(
         .platform
         .system_settings
         .update_sms(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             UpdateSmsCommand {
                 gateway_url: body.sms_gateway_url,
                 auth_header: body.sms_auth_header,
                 auth_token: body.sms_auth_token,
                 sender_id: body.sms_sender_id,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -290,7 +291,7 @@ pub async fn update_smtp_settings(
         .platform
         .system_settings
         .update_smtp(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             UpdateSmtpCommand {
                 host: body.smtp_host,
                 port: body.smtp_port,
@@ -299,8 +300,6 @@ pub async fn update_smtp_settings(
                 from_address: body.smtp_from_address,
                 use_tls: body.smtp_use_tls,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;

@@ -37,6 +37,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -251,14 +252,12 @@ pub async fn create_application(
         .apps_admin
         .applications_admin
         .create(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             NewApplication {
                 display_name: body.display_name,
                 assignment_mode,
                 assign_creator: body.assign_creator,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -307,13 +306,11 @@ pub async fn update_application(
         .apps_admin
         .applications_admin
         .update(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             id,
             &body.display_name,
             status,
             assignment_mode,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -357,7 +354,7 @@ pub async fn delete_application(
     state
         .apps_admin
         .applications_admin
-        .delete(tenant.context(), id, &admin.actor, &ctx)
+        .delete(AdminRequest::new(tenant.context(), &admin.actor, &ctx), id)
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)
@@ -408,7 +405,12 @@ pub async fn add_binding(
     state
         .apps_admin
         .applications_admin
-        .bind(tenant.context(), id, request, move_from, &admin.actor, &ctx)
+        .bind(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            request,
+            move_from,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     let detail = state
@@ -501,7 +503,11 @@ pub async fn remove_binding(
     state
         .apps_admin
         .applications_admin
-        .unbind(tenant.context(), id, binding, &admin.actor, &ctx)
+        .unbind(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            binding,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)
@@ -541,7 +547,11 @@ pub async fn assign_user(
     state
         .apps_admin
         .applications_admin
-        .assign(tenant.context(), id, request, &admin.actor, &ctx)
+        .assign(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            request,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     let detail = state
@@ -588,7 +598,11 @@ pub async fn unassign_user(
     state
         .apps_admin
         .applications_admin
-        .unassign_user(tenant.context(), id, user, &admin.actor, &ctx)
+        .unassign_user(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            user,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)
@@ -627,7 +641,11 @@ pub async fn unassign_service_account(
     state
         .apps_admin
         .applications_admin
-        .unassign_service_account(tenant.context(), id, &client_id, &admin.actor, &ctx)
+        .unassign_service_account(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            &client_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};
@@ -546,10 +547,12 @@ async fn resets_password_with_forced_change_and_revokes_credentials() {
     let reset = f
         .svc
         .reset_password(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reset");
@@ -585,10 +588,12 @@ async fn resets_password_by_email_within_tenant() {
     let reset = f
         .svc
         .reset_password_by_email(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             &format!("{target}@example.com"),
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reset");
@@ -607,10 +612,12 @@ async fn rejects_cross_tenant_and_self_operations() {
     assert!(matches!(
         f.svc
             .reset_password(
-                TenantContext::new(tenant),
-                target,
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx()
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
+                target
             )
             .await,
         Err(UserLifecycleError::NotFound)
@@ -622,10 +629,8 @@ async fn rejects_cross_tenant_and_self_operations() {
     assert!(matches!(
         f.svc
             .delete_user(
-                TenantContext::new(tenant),
-                own,
-                &AdminActor::User(own),
-                &ctx()
+                AdminRequest::new(TenantContext::new(tenant), &AdminActor::User(own), &ctx()),
+                own
             )
             .await,
         Err(UserLifecycleError::Forbidden(_))
@@ -641,11 +646,13 @@ async fn disables_user_and_revokes_credentials() {
 
     f.svc
         .set_status(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UserStatus::Disabled,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("disable");
@@ -655,11 +662,13 @@ async fn disables_user_and_revokes_credentials() {
     // Re-enabling does not involve session revocation.
     f.svc
         .set_status(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UserStatus::Active,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("enable");
@@ -682,11 +691,13 @@ async fn telling_the_relying_parties_is_part_of_disabling_a_user() {
 
     f.svc
         .set_status(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UserStatus::Disabled,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("disable");
@@ -705,11 +716,13 @@ async fn re_enabling_a_user_announces_nothing() {
 
     f.svc
         .set_status(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UserStatus::Active,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("enable");
@@ -729,10 +742,12 @@ async fn resetting_a_password_also_reaches_the_relying_parties() {
 
     f.svc
         .reset_password(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reset");
@@ -749,11 +764,13 @@ async fn rejects_locked_status_from_administrators() {
     assert!(matches!(
         f.svc
             .set_status(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
                 target,
-                UserStatus::Locked,
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
+                UserStatus::Locked
             )
             .await,
         Err(UserLifecycleError::Validation(_))
@@ -779,10 +796,12 @@ async fn resets_both_mfa_factors_and_revokes_credentials() {
     let reset = f
         .svc
         .reset_mfa(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reset mfa");
@@ -826,10 +845,12 @@ async fn resetting_mfa_is_idempotent_when_nothing_is_configured() {
     let reset = f
         .svc
         .reset_mfa(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reset mfa");
@@ -854,10 +875,12 @@ async fn mfa_reset_fails_when_credentials_cannot_be_revoked() {
     let err = f
         .svc
         .reset_mfa(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect_err("revocation failure must fail the reset");
@@ -873,10 +896,12 @@ async fn mfa_reset_fails_when_credentials_cannot_be_revoked() {
     let reset = f
         .svc
         .reset_mfa(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("retry succeeds");
@@ -899,10 +924,12 @@ async fn resetting_mfa_rejects_cross_tenant_and_self() {
     assert!(matches!(
         f.svc
             .reset_mfa(
-                TenantContext::new(tenant),
-                foreign,
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx()
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
+                foreign
             )
             .await,
         Err(UserLifecycleError::NotFound)
@@ -913,10 +940,8 @@ async fn resetting_mfa_rejects_cross_tenant_and_self() {
     assert!(matches!(
         f.svc
             .reset_mfa(
-                TenantContext::new(tenant),
-                own,
-                &AdminActor::User(own),
-                &ctx()
+                AdminRequest::new(TenantContext::new(tenant), &AdminActor::User(own), &ctx()),
+                own
             )
             .await,
         Err(UserLifecycleError::Forbidden(_))
@@ -932,10 +957,12 @@ async fn deletes_user() {
 
     f.svc
         .delete_user(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("delete");
@@ -959,15 +986,17 @@ async fn updates_profile_and_audits_only_the_changed_field_names() {
     let updated = f
         .svc
         .update_profile(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UpdateUserProfileCommand {
                 email: Some("  renamed@example.com  ".into()),
                 preferred_username: Some("renamed".into()),
                 name: Some("Renamed User".into()),
             },
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("updated");
@@ -1008,14 +1037,16 @@ async fn updates_profile_partially_and_clears_the_display_name_with_an_empty_val
     let updated = f
         .svc
         .update_profile(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UpdateUserProfileCommand {
                 name: Some("   ".into()),
                 ..Default::default()
             },
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("updated");
@@ -1040,14 +1071,16 @@ async fn updating_profile_with_no_change_does_not_write_or_audit() {
 
     f.svc
         .update_profile(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
             UpdateUserProfileCommand {
                 email: Some(existing.email.clone()),
                 ..Default::default()
             },
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("no-op update");
@@ -1068,14 +1101,16 @@ async fn updating_profile_rejects_duplicates_within_the_tenant() {
     assert!(matches!(
         f.svc
             .update_profile(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
                 target,
                 UpdateUserProfileCommand {
                     email: Some("taken@example.com".into()),
                     ..Default::default()
-                },
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
+                }
             )
             .await,
         Err(UserLifecycleError::Conflict(_))
@@ -1083,14 +1118,16 @@ async fn updating_profile_rejects_duplicates_within_the_tenant() {
     assert!(matches!(
         f.svc
             .update_profile(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
                 target,
                 UpdateUserProfileCommand {
                     preferred_username: Some("taken".into()),
                     ..Default::default()
-                },
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
+                }
             )
             .await,
         Err(UserLifecycleError::Conflict(_))
@@ -1110,11 +1147,13 @@ async fn updating_profile_rejects_invalid_input_and_clearing_the_login_identifie
         let svc = &f.svc;
         async move {
             svc.update_profile(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx(),
+                ),
                 target,
                 cmd,
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
             )
             .await
         }
@@ -1160,14 +1199,12 @@ async fn updating_own_profile_is_allowed_but_cross_tenant_is_not() {
 
     f.svc
         .update_profile(
-            TenantContext::new(tenant),
+            AdminRequest::new(TenantContext::new(tenant), &AdminActor::User(me), &ctx()),
             me,
             UpdateUserProfileCommand {
                 name: Some("My Name".into()),
                 ..Default::default()
             },
-            &AdminActor::User(me),
-            &ctx(),
         )
         .await
         .expect("self edit is allowed");
@@ -1175,14 +1212,16 @@ async fn updating_own_profile_is_allowed_but_cross_tenant_is_not() {
     assert!(matches!(
         f.svc
             .update_profile(
-                TenantContext::new(other),
+                AdminRequest::new(
+                    TenantContext::new(other),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
                 me,
                 UpdateUserProfileCommand {
                     name: Some("Hijack".into()),
                     ..Default::default()
-                },
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
+                }
             )
             .await,
         Err(UserLifecycleError::NotFound)
@@ -1203,10 +1242,12 @@ async fn reissuing_tokens_revokes_tokens_only() {
     let result = f
         .svc
         .reissue_tokens(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::now_v7()),
+                &ctx(),
+            ),
             target,
-            &AdminActor::User(Uuid::now_v7()),
-            &ctx(),
         )
         .await
         .expect("reissue");
@@ -1236,10 +1277,12 @@ async fn reissuing_your_own_tokens_is_allowed() {
     assert!(f
         .svc
         .reissue_tokens(
-            TenantContext::new(tenant),
-            target,
-            &AdminActor::User(target),
-            &ctx(),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(target),
+                &ctx()
+            ),
+            target
         )
         .await
         .is_ok());
@@ -1257,10 +1300,12 @@ async fn reissuing_tokens_for_another_tenants_user_is_not_found() {
     assert!(matches!(
         f.svc
             .reissue_tokens(
-                TenantContext::new(tenant),
-                target,
-                &AdminActor::User(Uuid::now_v7()),
-                &ctx(),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::now_v7()),
+                    &ctx()
+                ),
+                target
             )
             .await,
         Err(UserLifecycleError::NotFound)

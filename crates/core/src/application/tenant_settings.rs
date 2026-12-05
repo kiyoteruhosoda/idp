@@ -36,6 +36,7 @@
 //! | Password reset and email verification links | The user's **home** | Links point to the home tenant and can be consumed only there (MT26) |
 //! | Invitation links | The inviting **joined** tenant | An invitation is a membership row of the joined tenant |
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -191,16 +192,14 @@ impl TenantSettingsService {
     ///   The screen asks for confirmation and then resends with `confirmed`
     /// - Empty values are not accepted. Reverting to global is [`Self::clear`] (leaving an empty row would make it unreadable from the row
     ///   whether it was "decided" or "reverted")
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         key: &str,
         value: &str,
         confirmed: bool,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<()> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let def = overridable_definition(key)?;
         let value = value.trim();
         if value.is_empty() {
@@ -229,13 +228,8 @@ impl TenantSettingsService {
     }
 
     /// Clears the tenant's override (= goes back to following global). Succeeds even if there is no row.
-    pub async fn clear(
-        &self,
-        tenant: TenantContext,
-        key: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
-    ) -> Result<()> {
+    pub async fn clear(&self, request: AdminRequest<'_>, key: &str) -> Result<()> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let def = overridable_definition(key)?;
         let tenant_id = tenant.tenant_id();
         self.tenant_settings.delete(tenant_id, def.key).await?;

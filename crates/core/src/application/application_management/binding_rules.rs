@@ -1,19 +1,19 @@
 //! The rules of a binding: adding one, moving one between applications and summarizing them.
 
 use super::*;
+use crate::application::admin_request::AdminRequest;
 
 impl ApplicationManagementService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub(super) async fn add_binding(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         application: &Application,
         target: BindingTarget,
         identifier: &str,
         move_from: Option<Uuid>,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ApplicationBinding, ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         // ⚠ If it is already **another** app's identity, refuse with that app's name. With just "it is connected",
         // people would have to go searching for which app to remove it from. If it is the same app, do nothing (idempotent).
         if let Some(owner) = self
@@ -37,7 +37,7 @@ impl ApplicationManagementService {
             // Move only when the app named as the source is the current owner (ADR-0067).
             if move_from == Some(owner.id) {
                 return self
-                    .move_binding(tenant, &owner, application, target, identifier, actor, ctx)
+                    .move_binding(request, &owner, application, target, identifier)
                     .await;
             }
             return Err(already_bound(&owner));
@@ -63,14 +63,12 @@ impl ApplicationManagementService {
         }
         self.record(
             AuditEventType::ApplicationBindingAdded,
-            tenant,
+            request,
             application,
-            actor,
             Some(&format!(
                 "kind={} target={identifier}",
                 binding.target.kind()
             )),
-            ctx,
         )
         .await;
         Ok(binding)
@@ -84,14 +82,13 @@ impl ApplicationManagementService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub(super) async fn move_binding(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         from: &Application,
         to: &Application,
         target: BindingTarget,
         identifier: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ApplicationBinding, ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         let existing = self
             .applications
             .list_bindings(from.id)
@@ -126,15 +123,13 @@ impl ApplicationManagementService {
         };
         self.record(
             AuditEventType::ApplicationBindingMoved,
-            tenant,
+            request,
             to,
-            actor,
             Some(&format!(
                 "kind={} target={identifier} from_application={}",
                 target.kind(),
                 from.id
             )),
-            ctx,
         )
         .await;
         Ok(ApplicationBinding {

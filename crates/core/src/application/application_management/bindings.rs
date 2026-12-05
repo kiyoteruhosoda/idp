@@ -1,6 +1,7 @@
 //! Binding clients, resources and SAML service providers to an application.
 
 use super::*;
+use crate::application::admin_request::AdminRequest;
 
 impl ApplicationManagementService {
     /// Adds an identity (ADR-0059).
@@ -13,16 +14,14 @@ impl ApplicationManagementService {
     /// (ADR-0067). ⚠ **The source app is named explicitly**: accepting only "may move" would, if the owner changed between
     /// confirmation and submission, silently take it from an app that was never confirmed. If the named
     /// app is not the current owner, it refuses with the current owner's name (409).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn bind(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         request: NewBinding,
         move_from: Option<Uuid>,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ApplicationBinding, ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         let application = self.load(tenant, id).await?;
         let (target, identifier) = match request {
             NewBinding::Oidc { client_id } => {
@@ -90,16 +89,8 @@ impl ApplicationManagementService {
                 )
             }
         };
-        self.add_binding(
-            tenant,
-            &application,
-            target,
-            &identifier,
-            move_from,
-            actor,
-            ctx,
-        )
-        .await
+        self.add_binding(request, &application, target, &identifier, move_from)
+            .await
     }
 
     /// Identity candidates (ADR-0067). Those already identities of this app are excluded (already bound).
@@ -216,15 +207,13 @@ impl ApplicationManagementService {
     }
 
     /// Removes a binding.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unbind(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         binding_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         let application = self.load(tenant, id).await?;
         let removed = self
             .applications
@@ -236,11 +225,9 @@ impl ApplicationManagementService {
         }
         self.record(
             AuditEventType::ApplicationBindingRemoved,
-            tenant,
+            request,
             &application,
-            actor,
             Some(&format!("binding={binding_id}")),
-            ctx,
         )
         .await;
         Ok(())

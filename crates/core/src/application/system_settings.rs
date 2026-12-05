@@ -7,6 +7,7 @@
 //!
 //! Consumers of the settings (MT17 invitation email, MT18 password reset) go through this service's `get_smtp`.
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -143,11 +144,10 @@ impl SystemSettingsService {
     /// (so that just saving an empty form does not stop mail).
     pub async fn update_tenant_smtp(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: UpdateSmtpCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<TenantSmtpView> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let tenant_id = tenant.tenant_id();
         // Destinations recognizably internal by their text are refused here. The resolved address is checked when sending (task #740).
         if !cmd.host.trim().is_empty() && is_internal_host(&cmd.host) {
@@ -167,7 +167,7 @@ impl SystemSettingsService {
                 .iter()
                 .any(|v| !v.trim().is_empty());
         if !defines_route {
-            return self.clear_tenant_smtp(tenant, actor, ctx).await;
+            return self.clear_tenant_smtp(request).await;
         }
 
         let plain = [
@@ -203,12 +203,8 @@ impl SystemSettingsService {
     }
 
     /// Deletes the tenant's SMTP settings and goes back to following the global route.
-    pub async fn clear_tenant_smtp(
-        &self,
-        tenant: TenantContext,
-        actor: &AdminActor,
-        ctx: &RequestContext,
-    ) -> Result<TenantSmtpView> {
+    pub async fn clear_tenant_smtp(&self, request: AdminRequest<'_>) -> Result<TenantSmtpView> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let tenant_id = tenant.tenant_id();
         for key in SMTP_KEYS {
             self.tenant_settings.delete(tenant_id, key).await?;
@@ -296,11 +292,10 @@ impl SystemSettingsService {
     /// (`None` keeps current, `Some("")` clears).
     pub async fn update_smtp(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: UpdateSmtpCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<SmtpSettingsView> {
+        let AdminRequest { tenant, actor, ctx } = request;
         self.upsert_plain(SMTP_HOST, &cmd.host).await?;
         self.upsert_plain(
             SMTP_PORT,
@@ -388,11 +383,10 @@ impl SystemSettingsService {
     /// (`None` keeps current, `Some("")` clears. Same rules as the SMTP password).
     pub async fn update_sms(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: UpdateSmsCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<SmsSettingsView> {
+        let AdminRequest { tenant, actor, ctx } = request;
         self.upsert_plain(SMS_GATEWAY_URL, cmd.gateway_url.trim())
             .await?;
         self.upsert_plain(SMS_AUTH_HEADER, cmd.auth_header.trim())
@@ -449,15 +443,13 @@ impl SystemSettingsService {
     /// Updates the DB override value of a runtime setting. Only `DB_MANAGED`, non-secret keys are allowed.
     /// When `value` is `None` or an empty string, the override is removed (falls back to default / environment variable).
     /// A restart is needed to apply it (`Config` resolves it at startup).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_runtime_setting(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         key: &str,
         value: Option<String>,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<()> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let def = runtime_setting_definition(key).ok_or_else(|| {
             DomainError::InvalidValue(format!("unknown runtime setting key: {key}"))
         })?;

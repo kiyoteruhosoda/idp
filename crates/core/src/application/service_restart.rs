@@ -4,6 +4,7 @@
 //! Authorization (`idp.system.admin`) is handled by `RequirePerms` in Presentation; this service treats itself
 //! as already authorized when called (same policy as the other admin use cases).
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -33,13 +34,8 @@ impl ServiceRestartService {
     ///
     /// The audit is written **before** stopping. It cannot be written after the stop, and an operation that aborts
     /// all in-flight requests cannot be traced later unless who did it and when is recorded.
-    pub async fn request(
-        &self,
-        tenant: TenantContext,
-        actor: &AdminActor,
-        service: &str,
-        ctx: &RequestContext,
-    ) -> Result<()> {
+    pub async fn request(&self, request: AdminRequest<'_>, service: &str) -> Result<()> {
+        let AdminRequest { tenant, actor, ctx } = request;
         self.audit
             .record(
                 AuditEventType::ServiceRestartRequested,

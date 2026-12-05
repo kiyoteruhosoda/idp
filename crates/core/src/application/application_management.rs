@@ -7,6 +7,7 @@
 //!
 //! Decisions are made in this Application layer and only results go to Presentation (CLAUDE.md "Permission management").
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::account::{AccountLocator, AccountRef};
 use crate::domain::admin_actor::AdminActor;
@@ -339,11 +340,10 @@ impl ApplicationManagementService {
     /// Registers an app.
     pub async fn create(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         input: NewApplication,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Application, ApplicationManagementError> {
+        let AdminRequest { tenant, actor, .. } = request;
         let display_name = validate_display_name(&input.display_name)
             .map_err(ApplicationManagementError::Invalid)?;
         let now = self.clock.now();
@@ -363,11 +363,9 @@ impl ApplicationManagementService {
 
         self.record(
             AuditEventType::ApplicationRegistered,
-            tenant,
+            request,
             &application,
-            actor,
             None,
-            ctx,
         )
         .await;
 
@@ -375,14 +373,8 @@ impl ApplicationManagementService {
         // created as "individual". A non-human actor (machine) has nobody to assign, so nothing is done.
         if input.assign_creator {
             if let Some(user_id) = actor.user_id() {
-                self.assign(
-                    tenant,
-                    application.id,
-                    NewAssignment::User { user_id },
-                    actor,
-                    ctx,
-                )
-                .await?;
+                self.assign(request, application.id, NewAssignment::User { user_id })
+                    .await?;
             }
         }
         Ok(application)
@@ -396,14 +388,13 @@ impl ApplicationManagementService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         display_name: &str,
         status: ApplicationStatus,
         assignment_mode: AssignmentMode,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Application, ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         let display_name =
             validate_display_name(display_name).map_err(ApplicationManagementError::Invalid)?;
         let before = self.load(tenant, id).await?;
@@ -424,9 +415,8 @@ impl ApplicationManagementService {
         let after = self.load(tenant, id).await?;
         self.record(
             AuditEventType::ApplicationUpdated,
-            tenant,
+            request,
             &after,
-            actor,
             Some(&format!(
                 "status={} mode={} (was status={} mode={})",
                 after.status.as_str(),
@@ -434,7 +424,6 @@ impl ApplicationManagementService {
                 before.status.as_str(),
                 before.assignment_mode.as_str()
             )),
-            ctx,
         )
         .await;
         Ok(after)
@@ -447,11 +436,10 @@ impl ApplicationManagementService {
     /// and the RP stays connected (= falls outside the decision).
     pub async fn delete(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
         let application = self.load(tenant, id).await?;
         let deleted = self
             .applications
@@ -463,11 +451,9 @@ impl ApplicationManagementService {
         }
         self.record(
             AuditEventType::ApplicationDeleted,
-            tenant,
+            request,
             &application,
-            actor,
             None,
-            ctx,
         )
         .await;
         Ok(())
@@ -479,15 +465,13 @@ impl ApplicationManagementService {
     /// - Service account: ⚠ **must be a client with only `client_credentials`.** Assigning a login client
     ///   does nothing (audience tokens can only be obtained via `client_credentials`), yet on screen
     ///   it would look "usable"
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn assign(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         request: NewAssignment,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ApplicationManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let application = self.load(tenant, id).await?;
         let (principal, audit_client_id) = match request {
             NewAssignment::User { user_id } => {
@@ -537,15 +521,13 @@ impl ApplicationManagementService {
     }
 
     /// Removes a person's assignment (no error even if unassigned).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_user(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         user_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ApplicationManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let application = self.load(tenant, id).await?;
         self.applications
             .unassign(id, AccountRef::User { user_id })
@@ -568,15 +550,13 @@ impl ApplicationManagementService {
     /// Removes a service account's assignment (no error even if unassigned).
     ///
     /// ⚠ Logically deleted clients can also be removed (so assignments of deleted clients do not linger on screen).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_service_account(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         client_id: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ApplicationManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let application = self.load(tenant, id).await?;
         let client = match self
             .clients
@@ -703,16 +683,14 @@ impl ApplicationManagementService {
         }
     }
 
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record(
         &self,
         event: AuditEventType,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         application: &Application,
-        actor: &AdminActor,
         extra: Option<&str>,
-        ctx: &RequestContext,
     ) {
+        let AdminRequest { tenant, actor, ctx } = request;
         let reason = match extra {
             Some(extra) => format!("{} {extra}", audit_reason(application, actor)),
             None => audit_reason(application, actor),

@@ -11,6 +11,7 @@
 //! and only the result is returned to Presentation (`CLAUDE.md` "Permissions").
 
 use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::account::AccountRef;
 use crate::domain::account_note::normalize_account_note;
@@ -200,11 +201,10 @@ impl UserManagementService {
     /// time and sets `must_change_password = true`. Returns the generated password only once.
     pub async fn create_user(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: CreateUserCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<CreatedUser, UserManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let tenant_id = tenant.tenant_id();
         // ⚠ Check the note **before writing anything**. Finding out it is too long after creating the user cannot
         //   undo the creation (it would be "created but errored").
@@ -572,15 +572,17 @@ mod tests {
 
         let created = svc
             .create_user(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::new_v4()),
+                    &ctx(),
+                ),
                 CreateUserCommand {
                     email: "  new@example.com ".to_string(),
                     preferred_username: Some("newbie".to_string()),
                     name: None,
                     note: None,
                 },
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("created");
@@ -637,19 +639,23 @@ mod tests {
             note: None,
         };
         svc.create_user(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             cmd(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("first ok");
         assert!(matches!(
             svc.create_user(
-                TenantContext::new(tenant),
-                cmd(),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx()
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::new_v4()),
+                    &ctx()
+                ),
+                cmd()
             )
             .await,
             Err(UserManagementError::Conflict(_))
@@ -666,15 +672,17 @@ mod tests {
         );
         assert!(matches!(
             svc.create_user(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::new_v4()),
+                    &ctx()
+                ),
                 CreateUserCommand {
                     email: "not-an-email".to_string(),
                     preferred_username: None,
                     name: None,
                     note: None,
-                },
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx()
+                }
             )
             .await,
             Err(UserManagementError::Validation(_))
@@ -696,15 +704,17 @@ mod tests {
         );
         let created = svc
             .create_user(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::new_v4()),
+                    &ctx(),
+                ),
                 CreateUserCommand {
                     email: "family@example.com".to_string(),
                     preferred_username: None,
                     name: None,
                     note: Some("\r\n 家族として作成\r\n".to_string()),
                 },
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("created");
@@ -741,15 +751,17 @@ mod tests {
             notes.clone(),
         );
         svc.create_user(
-            TenantContext::new(tenant),
+            AdminRequest::new(
+                TenantContext::new(tenant),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             CreateUserCommand {
                 email: "blank@example.com".to_string(),
                 preferred_username: None,
                 name: None,
                 note: Some("  \n ".to_string()),
             },
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("created");
@@ -767,15 +779,17 @@ mod tests {
         let svc = service(users.clone(), memberships.clone(), sink.clone());
         let result = svc
             .create_user(
-                TenantContext::new(tenant),
+                AdminRequest::new(
+                    TenantContext::new(tenant),
+                    &AdminActor::User(Uuid::new_v4()),
+                    &ctx(),
+                ),
                 CreateUserCommand {
                     email: "long@example.com".to_string(),
                     preferred_username: None,
                     name: None,
                     note: Some("あ".repeat(crate::domain::account_note::ACCOUNT_NOTE_MAX_LEN + 1)),
                 },
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await;
         assert!(matches!(result, Err(UserManagementError::Validation(_))));

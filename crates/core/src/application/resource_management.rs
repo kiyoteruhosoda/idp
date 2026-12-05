@@ -9,6 +9,7 @@
 //!
 //! Decisions are made in this Application layer, and only the result is passed to Presentation (CLAUDE.md "Permissions").
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -72,15 +73,13 @@ impl ResourceManagementService {
     }
 
     /// Registers an audience.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn register(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         raw_uri: &str,
         raw_display_name: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ProtectedResource, ResourceManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let resource_uri =
             validate_resource_uri(raw_uri).map_err(ResourceManagementError::Invalid)?;
         let display_name =
@@ -117,15 +116,13 @@ impl ResourceManagementService {
     }
 
     /// Changes an audience's status (`DISABLED` makes it unusable as the target of new tokens).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_status(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         status: ResourceStatus,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ProtectedResource, ResourceManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let resource = self.load(tenant, id).await?;
         // The returned bool is not used to detect "missing". MySQL's `rows_affected` counts **rows whose values changed**,
         // so updating a row already in the same state with the same `updated_at` gives 0, turning an existing row
@@ -160,11 +157,10 @@ impl ResourceManagementService {
     /// receiving side is faster.
     pub async fn delete(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ResourceManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let resource = self.load(tenant, id).await?;
         let deleted = self
             .resources

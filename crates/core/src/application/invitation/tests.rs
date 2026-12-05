@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::mailer::SmtpServerConfig;
@@ -540,10 +541,8 @@ async fn create_then_accept_activates_membership() {
 
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(TenantContext::new(host), &AdminActor::User(admin), &ctx()),
             &guest.to_string(),
-            &AdminActor::User(admin),
-            &ctx(),
         )
         .await
         .expect("invitation created");
@@ -606,10 +605,12 @@ async fn create_sends_invitation_email_when_smtp_configured() {
 
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("created");
@@ -660,10 +661,12 @@ async fn create_falls_back_to_manual_delivery_when_smtp_unconfigured() {
 
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("created");
@@ -694,10 +697,12 @@ async fn create_succeeds_even_when_email_delivery_fails() {
 
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("created despite mail failure");
@@ -725,10 +730,12 @@ async fn create_rejects_existing_member() {
     );
     assert!(matches!(
         svc.create_invitation(
-            TenantContext::new(host),
-            &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            &guest.to_string()
         )
         .await,
         Err(InvitationError::AlreadyMember)
@@ -754,10 +761,12 @@ async fn create_accepts_an_email_address_as_the_invitee() {
 
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             "guest@other.example.com",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("invitation is created");
@@ -795,10 +804,12 @@ async fn create_refuses_an_email_shared_by_two_tenants() {
 
     assert!(matches!(
         svc.create_invitation(
-            TenantContext::new(host),
-            "guest@other.example.com",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            "guest@other.example.com"
         )
         .await,
         Err(InvitationError::NotFound)
@@ -817,10 +828,12 @@ async fn create_rejects_an_invitee_that_is_neither_an_email_nor_an_id() {
     );
     assert!(matches!(
         svc.create_invitation(
-            TenantContext::new(host),
-            "guest",
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            "guest"
         )
         .await,
         Err(InvitationError::Validation(_))
@@ -838,10 +851,12 @@ async fn create_rejects_unknown_user() {
     );
     assert!(matches!(
         svc.create_invitation(
-            TenantContext::new(host),
-            &Uuid::new_v4().to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            &Uuid::new_v4().to_string()
         )
         .await,
         Err(InvitationError::NotFound)
@@ -862,10 +877,12 @@ async fn accept_requires_the_invited_user() {
     );
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -931,10 +948,12 @@ async fn accept_rejects_expired_token() {
     );
     let created = svc
         .create_invitation(
-            TenantContext::new(host),
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx(),
+            ),
             &guest.to_string(),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -984,10 +1003,12 @@ async fn revoke_removes_guest_and_scoped_permissions() {
     );
 
     svc.revoke_membership(
-        TenantContext::new(host),
+        AdminRequest::new(
+            TenantContext::new(host),
+            &AdminActor::User(Uuid::new_v4()),
+            &ctx(),
+        ),
         guest,
-        &AdminActor::User(Uuid::new_v4()),
-        &ctx(),
     )
     .await
     .expect("revoked");
@@ -1032,10 +1053,12 @@ async fn revoke_aborts_when_permission_cleanup_fails() {
 
     assert!(matches!(
         svc.revoke_membership(
-            TenantContext::new(host),
-            guest,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            guest
         )
         .await,
         Err(InvitationError::Internal(_))
@@ -1062,10 +1085,12 @@ async fn revoke_forbids_home_membership() {
     );
     assert!(matches!(
         svc.revoke_membership(
-            TenantContext::new(host),
-            user,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            user
         )
         .await,
         Err(InvitationError::Forbidden(_))
@@ -1106,10 +1131,12 @@ async fn suspends_and_resumes_guest_keeping_membership_and_permissions() {
     );
 
     svc.suspend_membership(
-        TenantContext::new(host),
+        AdminRequest::new(
+            TenantContext::new(host),
+            &AdminActor::User(Uuid::new_v4()),
+            &ctx(),
+        ),
         guest,
-        &AdminActor::User(Uuid::new_v4()),
-        &ctx(),
     )
     .await
     .expect("suspend");
@@ -1129,10 +1156,12 @@ async fn suspends_and_resumes_guest_keeping_membership_and_permissions() {
 
     // Resuming returns to ACTIVE, with permissions intact.
     svc.resume_membership(
-        TenantContext::new(host),
+        AdminRequest::new(
+            TenantContext::new(host),
+            &AdminActor::User(Uuid::new_v4()),
+            &ctx(),
+        ),
         guest,
-        &AdminActor::User(Uuid::new_v4()),
-        &ctx(),
     )
     .await
     .expect("resume");
@@ -1166,10 +1195,12 @@ async fn suspend_and_resume_reject_invalid_transitions() {
     // HOME can't be suspended (stopping the home tenant would leave nowhere to log in).
     assert!(matches!(
         svc.suspend_membership(
-            TenantContext::new(host),
-            user,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            user
         )
         .await,
         Err(InvitationError::Forbidden(_))
@@ -1177,10 +1208,12 @@ async fn suspend_and_resume_reject_invalid_transitions() {
     // Trying to resume an ACTIVE one is refused too.
     assert!(matches!(
         svc.resume_membership(
-            TenantContext::new(host),
-            user,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            user
         )
         .await,
         Err(InvitationError::Forbidden(_))
@@ -1188,10 +1221,12 @@ async fn suspend_and_resume_reject_invalid_transitions() {
     // Without a membership, NotFound (prevents cross-tenant existence guessing).
     assert!(matches!(
         svc.suspend_membership(
-            TenantContext::new(Uuid::now_v7().into()),
-            user,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(Uuid::now_v7().into()),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            user
         )
         .await,
         Err(InvitationError::NotFound)
@@ -1211,10 +1246,12 @@ async fn suspend_and_resume_reject_invalid_transitions() {
     });
     assert!(matches!(
         svc.suspend_membership(
-            TenantContext::new(host),
-            invited,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            invited
         )
         .await,
         Err(InvitationError::Forbidden(_))
@@ -1250,10 +1287,12 @@ async fn suspend_fails_when_tenant_refresh_tokens_cannot_be_revoked() {
 
     assert!(matches!(
         svc.suspend_membership(
-            TenantContext::new(host),
-            guest,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx()
+            AdminRequest::new(
+                TenantContext::new(host),
+                &AdminActor::User(Uuid::new_v4()),
+                &ctx()
+            ),
+            guest
         )
         .await,
         Err(InvitationError::Internal(_))

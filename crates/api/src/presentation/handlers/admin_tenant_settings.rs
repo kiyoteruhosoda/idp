@@ -33,6 +33,7 @@ use crate::presentation::i18n::{ApiLocale, ApiMessages};
 use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::Json;
 
@@ -108,12 +109,10 @@ pub async fn set_tenant_setting(
         .platform
         .tenant_settings
         .set(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             &key,
             &body.value,
             body.confirmed,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -148,7 +147,10 @@ pub async fn clear_tenant_setting(
     state
         .platform
         .tenant_settings
-        .clear(tenant.context(), &key, &admin.actor, &ctx)
+        .clear(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &key,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     list_response(&state, &tenant).await.map(Json)
