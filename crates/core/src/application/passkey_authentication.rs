@@ -21,6 +21,7 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
+use crate::application::credential_check::{Attempt, CredentialCheck};
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
@@ -31,7 +32,6 @@ use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
-use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::AuthSessionRepository;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::values::AuthenticationMethod;
@@ -93,9 +93,10 @@ pub struct PasskeyAuthenticationService {
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Shared tail after authentication succeeds (establishing SSO, continuing the authorization flow).
     sign_in: Arc<SignInCompletion>,
-    /// Per-IP rate limit. **Consumes the same bucket as login and the direct-login passkey path** ——
-    /// with a bucket per entry point, a party locked out of one could keep trying on the other.
-    rate_limiter: Arc<dyn LoginRateLimiter>,
+    /// Per-IP rate limit and its refusal audit (`CredentialCheck::admit`). **Consumes the same bucket as login
+    /// and the direct-login passkey path** —— with a bucket per entry point, a party locked out of one could
+    /// keep trying on the other.
+    credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
 }
@@ -107,7 +108,7 @@ impl PasskeyAuthenticationService {
         auth_sessions: Arc<dyn AuthSessionRepository>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         sign_in: Arc<SignInCompletion>,
-        rate_limiter: Arc<dyn LoginRateLimiter>,
+        credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -116,7 +117,7 @@ impl PasskeyAuthenticationService {
             auth_sessions,
             policy_gate,
             sign_in,
-            rate_limiter,
+            credentials,
             audit,
             clock,
         }
@@ -145,21 +146,14 @@ impl PasskeyAuthenticationService {
         let tenant_id = tenant.tenant_id();
 
         // 1. Per-IP rate limit (same order and same bucket as the direct-login passkey path and the password path).
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.audit
-                    .record(
-                        AuditEventType::LoginFailed,
-                        AuditResult::Failure,
-                        Some(tenant_id),
-                        None,
-                        None,
-                        Some("ip_rate_limited"),
-                        ctx,
-                    )
-                    .await;
-                return PasskeyAuthOutcome::RateLimited;
-            }
+        let attempt = Attempt {
+            tenant_id,
+            client_id: None,
+            now,
+            ctx,
+        };
+        if self.credentials.admit(&attempt).await.is_err() {
+            return PasskeyAuthOutcome::RateLimited;
         }
 
         // 2. Verification of the WebAuthn ceremony (consuming the challenge, registry suspension check, signature counter update,

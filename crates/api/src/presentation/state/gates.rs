@@ -133,6 +133,7 @@ pub(super) fn access_policies(base: &Base, foundation: &Foundation) -> AccessPol
 #[derive(Clone)]
 pub(super) struct SignInGates {
     pub(super) credential_check: Arc<CredentialCheck>,
+    pub(super) second_factor: Arc<SecondFactorCheck>,
     pub(super) device_gate: Arc<DeviceGate>,
     pub(super) sign_in: Arc<SignInCompletion>,
     pub(super) sso_restorer: Arc<SsoRestorer>,
@@ -150,6 +151,8 @@ pub(super) fn sign_in_gates(
         tenant_domains,
         tenant_memberships,
         user_devices,
+        totp_secrets,
+        authenticator_repository,
         ..
     } = foundation.repos.identity.clone();
     let SessionRepositories {
@@ -179,6 +182,16 @@ pub(super) fn sign_in_gates(
         rate_limiter.clone(),
         audit.clone(),
         tenant_settings.clone(),
+    ));
+    // The second factor (TOTP, recovery code, email or SMS one-time code) and the direct sign-ins' second-step
+    // ticket, shared by OIDC sign-in, the portal and the admin console (task #1184). The ticket signing key
+    // reuses the CSRF secret.
+    let second_factor = Arc::new(SecondFactorCheck::new(
+        authenticator_repository,
+        totp_secrets,
+        clock.clone(),
+        *config.key_encryption_key(),
+        *config.csrf_secret(),
     ));
     // The gate that lets logins finish only from registered devices (task #916, ADR-0079). Every sign-in
     // creates its SSO session through `sign_in_completion` (the portal and the admin console too), which carries it.
@@ -216,6 +229,7 @@ pub(super) fn sign_in_gates(
     ));
     SignInGates {
         credential_check,
+        second_factor,
         device_gate,
         sign_in,
         sso_restorer,

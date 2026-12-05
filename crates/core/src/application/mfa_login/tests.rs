@@ -8,8 +8,12 @@ use crate::application::code_issuance::CodeIssuanceService;
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::clock::Clock as ClockTrait;
 use crate::domain::consent::ClientConsent;
+use crate::domain::crypto;
 use crate::domain::error::Result as DomainResult;
-use crate::domain::repositories::{AuditLogSink, ClientConsentRepository, SsoSessionRepository};
+use crate::domain::rate_limit::LoginRateLimiter;
+use crate::domain::repositories::{
+    AuditLogSink, ClientConsentRepository, SsoSessionRepository, UserAuthenticatorRepository,
+};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
 use crate::domain::values::UserStatus;
@@ -415,9 +419,14 @@ impl Harness {
         ));
 
         let service = MfaLoginService::new(
-            Arc::new(FakeAuthenticators),
+            Arc::new(SecondFactorCheck::new(
+                Arc::new(FakeAuthenticators),
+                totp_secrets.clone(),
+                clock.clone(),
+                TEST_KEY,
+                CSRF_SECRET,
+            )),
             auth_sessions.clone(),
-            totp_secrets.clone(),
             users.clone(),
             Arc::new(SignInCompletion::new(
                 sso_sessions.clone(),
@@ -427,13 +436,8 @@ impl Harness {
                 audit.clone(),
                 settings.service.clone(),
             )),
-            Arc::new(CountingLimiter {
-                allowed: rate_limit_allowed,
-                calls: Mutex::new(0),
-            }),
             audit.clone(),
             clock,
-            TEST_KEY,
             Arc::new(CredentialCheck::new(
                 users.clone(),
                 Arc::new(crate::application::sign_in_fakes::NoTenantDomains),
