@@ -116,23 +116,24 @@ async fn right_password_without_totp_signs_in_and_clears_the_counter() {
     assert_eq!(w.last_sso_methods(), [AuthenticationMethod::Password]);
 }
 
-/// #1180: the portal clears the failure counter as soon as the password matches, before the TOTP step.
-/// OIDC sign-in deliberately does not (SEC3 in `login.rs`). Pinned as it is today; whether to change it is
-/// decided separately (#1181).
+/// SEC3 (#1181): the counter is not cleared while the second factor is still to come.
 #[tokio::test]
-async fn issue_1180_right_password_with_totp_clears_the_counter_before_the_second_step() {
+async fn right_password_with_totp_keeps_the_counter_until_the_second_step() {
     let w = SignInWorld::setup();
     w.give_totp();
     w.edit_user(|u| u.failed_login_count = 4);
     assert_eq!(login_name(&login(&w, PASSWORD).await), "MfaRequired");
     assert!(w.trail().is_empty(), "no audit event yet: {:?}", w.trail());
-    assert_eq!(w.failed_count(), 0, "#1180: reset before TOTP");
+    assert_eq!(
+        w.failed_count(),
+        4,
+        "SEC3: not reset before the second factor"
+    );
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
-/// The counter is cleared before the email gate too (the reset is step 6, the gate step 7).
 #[tokio::test]
-async fn unverified_email_is_refused_after_the_counter_is_cleared() {
+async fn unverified_email_is_refused_and_keeps_the_counter() {
     let w = SignInWorld::setup();
     w.edit_user(|u| {
         u.email_verified = false;
@@ -143,7 +144,7 @@ async fn unverified_email_is_refused_after_the_counter_is_cleared() {
         "EmailVerificationRequired"
     );
     assert_eq!(w.trail(), ["login.failed email_not_verified"]);
-    assert_eq!(w.failed_count(), 0);
+    assert_eq!(w.failed_count(), 3);
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
@@ -175,18 +176,18 @@ async fn forced_password_change_returns_the_username_and_issues_no_session() {
     };
     assert_eq!(username, USERNAME);
     assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
-    assert_eq!(w.failed_count(), 0);
+    assert_eq!(w.failed_count(), 2);
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
 #[tokio::test]
-async fn policy_deny_refuses_after_the_password_and_clears_the_counter() {
+async fn policy_deny_refuses_after_the_password_and_keeps_the_counter() {
     let w = SignInWorld::setup();
     w.edit_user(|u| u.failed_login_count = 2);
     w.add_policy("block-all", PolicyEffect::Deny, None);
     assert_eq!(login_name(&login(&w, PASSWORD).await), "PolicyDenied");
     assert_eq!(w.trail(), ["login.policy_denied policy=block-all"]);
-    assert_eq!(w.failed_count(), 0);
+    assert_eq!(w.failed_count(), 2);
     assert_eq!(w.sso_sessions_created(), 0);
 }
 

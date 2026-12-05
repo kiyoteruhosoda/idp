@@ -10,10 +10,12 @@ async fn recovery_code_completes_the_sign_in() {
     let w = SignInWorld::setup();
     w.give_totp();
     w.give_recovery_code();
+    w.edit_user(|u| u.failed_login_count = 4);
     let mfa_ticket = ticket(&w).await;
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "Success");
     assert_eq!(w.trail(), SIGNED_IN);
+    assert_eq!(w.failed_count(), 0, "cleared once the sign-in completes");
     assert_eq!(
         w.last_sso_methods(),
         [
@@ -23,26 +25,41 @@ async fn recovery_code_completes_the_sign_in() {
     );
 }
 
-/// #1180: a wrong second factor is only audited; the failure counter does not move and the account never
-/// locks, however many times it is tried within the ticket's life. OIDC sign-in counts these failures
-/// (`mfa_login.rs`). Pinned as it is today; whether to change it is decided separately (#1181).
+/// SEC3 (#1181): a wrong second factor counts on the same failure counter as a wrong password, locks at
+/// the limit, and a locked account stays refused at this step.
 #[tokio::test]
-async fn issue_1180_wrong_second_factor_is_not_counted_and_never_locks() {
+async fn wrong_second_factor_is_counted_and_locks_at_the_limit() {
     let w = SignInWorld::setup();
     w.give_totp();
     let mfa_ticket = ticket(&w).await;
-    let attempts = MAX_FAILED_ATTEMPTS + 2;
-    for _ in 0..attempts {
+    for _ in 1..MAX_FAILED_ATTEMPTS {
         let outcome = verify_mfa(&w, &mfa_ticket, WRONG_CODE).await;
         assert_eq!(mfa_name(&outcome), "InvalidCode");
     }
-    assert_eq!(w.failed_count(), 0, "#1180: TOTP failures are not counted");
-    assert_eq!(w.user().locked_until, None);
+    assert_eq!(w.failed_count(), MAX_FAILED_ATTEMPTS - 1);
+    let outcome = verify_mfa(&w, &mfa_ticket, WRONG_CODE).await;
+    assert_eq!(mfa_name(&outcome), "Locked");
+    assert_eq!(w.failed_count(), MAX_FAILED_ATTEMPTS);
+    assert!(w.user().locked_until.is_some_and(|until| until > now()));
     let trail = w.trail();
-    assert_eq!(trail.len(), attempts as usize);
-    assert!(
-        trail.iter().all(|e| e == "login.failed invalid_totp"),
-        "{trail:?}"
+    assert_eq!(
+        trail[trail.len() - 2..],
+        [
+            "login.failed invalid_totp",
+            "login.locked too_many_failures"
+        ]
+    );
+
+    let outcome = verify_mfa(&w, &mfa_ticket, WRONG_CODE).await;
+    assert_eq!(mfa_name(&outcome), "Locked");
+    assert_eq!(
+        w.trail().last().map(String::as_str),
+        Some("login.locked account_locked")
+    );
+    assert_eq!(
+        w.failed_count(),
+        MAX_FAILED_ATTEMPTS,
+        "not counted once locked"
     );
     assert_eq!(w.sso_sessions_created(), 0);
 }
@@ -70,15 +87,15 @@ async fn forged_ticket_is_expired() {
 }
 
 #[tokio::test]
-async fn ticket_of_a_user_locked_meanwhile_is_expired() {
+async fn ticket_of_a_user_locked_meanwhile_is_refused_as_locked() {
     let w = SignInWorld::setup();
     w.give_totp();
     w.give_recovery_code();
     let mfa_ticket = ticket(&w).await;
     w.edit_user(|u| u.locked_until = Some(now() + time::Duration::hours(1)));
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
-    assert_eq!(mfa_name(&outcome), "TicketExpired");
-    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+    assert_eq!(mfa_name(&outcome), "Locked");
+    assert_eq!(w.trail(), ["login.locked account_locked"]);
 }
 
 #[tokio::test]
