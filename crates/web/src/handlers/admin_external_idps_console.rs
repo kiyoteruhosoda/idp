@@ -46,6 +46,7 @@
 use super::locale;
 use crate::admin_dto::ExternalIdpView;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::handler_context::HandlerContext;
@@ -148,7 +149,7 @@ pub async fn list(
     let sso = sso(&headers);
     let (providers, error_key) = match state
         .api
-        .list_external_idps(&correlation.0, &tenant.0, &sso)
+        .list_external_idps(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         Ok(v) => (v, query.error.as_deref().and_then(error_key_for)),
@@ -261,7 +262,7 @@ pub async fn edit_form(
     let sso = sso(&headers);
     let providers = match state
         .api
-        .list_external_idps(&correlation.0, &tenant.0, &sso)
+        .list_external_idps(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         Ok(v) => v,
@@ -322,7 +323,7 @@ pub async fn import_metadata(
         ),
         Some(xml) => match state
             .api
-            .import_external_idp_metadata(&correlation.0, &tenant.0, &sso, &xml)
+            .import_external_idp_metadata(AdminCall::new(&correlation.0, &tenant.0, &sso), &xml)
             .await
         {
             Ok(parsed) => (
@@ -413,7 +414,7 @@ pub async fn import_discovery(
     } else {
         match state
             .api
-            .import_external_idp_discovery(&correlation.0, &tenant.0, &sso, issuer)
+            .import_external_idp_discovery(AdminCall::new(&correlation.0, &tenant.0, &sso), issuer)
             .await
         {
             Ok(imported) => (
@@ -563,7 +564,7 @@ pub async fn create(
 
     match state
         .api
-        .create_external_idp(&correlation.0, &tenant.0, &sso, body)
+        .create_external_idp(AdminCall::new(&correlation.0, &tenant.0, &sso), body)
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1")),
@@ -599,7 +600,7 @@ pub async fn update(
 
     match state
         .api
-        .update_external_idp(&correlation.0, &tenant.0, &sso, &id, body)
+        .update_external_idp(AdminCall::new(&correlation.0, &tenant.0, &sso), &id, body)
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1")),
@@ -628,7 +629,7 @@ pub async fn delete(
     }
     match state
         .api
-        .delete_external_idp(&correlation.0, &tenant.0, &sso, &id)
+        .delete_external_idp(AdminCall::new(&correlation.0, &tenant.0, &sso), &id)
         .await
     {
         Ok(()) => found(&format!("{base}?deleted=1")),

@@ -1,6 +1,7 @@
 //! Helpers of the applications console: finishing a POST, rendering the detail page, redirects and error mapping.
 
 use super::*;
+use crate::api_client::AdminCall;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,10 @@ pub(super) async fn render_detail_with(
     let sso = sso(headers);
     let detail = match state
         .api
-        .get_application(&correlation.0, &tenant.0, &sso, application_id)
+        .get_application(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            application_id,
+        )
         .await
     {
         Ok(detail) => detail,
@@ -101,14 +105,20 @@ pub(super) async fn render_detail_with(
     } else {
         state
             .api
-            .application_current_users(&correlation.0, &tenant.0, &sso, application_id)
+            .application_current_users(
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
+                application_id,
+            )
             .await
             .ok()
     };
     // Binding candidates (ADR-0067). ⚠ Even if this fails, show the screen (the screen says the candidates could not be read).
     let candidates = state
         .api
-        .application_binding_candidates(&correlation.0, &tenant.0, &sso, application_id)
+        .application_binding_candidates(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            application_id,
+        )
         .await
         .ok();
     let candidates_unavailable = candidates.is_none();
@@ -177,7 +187,7 @@ pub(super) async fn reload_list_with_error(
 ) -> Response {
     let list = state
         .api
-        .list_applications(&correlation.0, &tenant.0, sso)
+        .list_applications(AdminCall::new(&correlation.0, &tenant.0, sso))
         .await;
     let (applications, record_only) = match list {
         Ok(list) => {

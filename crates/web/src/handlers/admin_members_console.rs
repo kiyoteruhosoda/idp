@@ -9,6 +9,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -73,14 +74,14 @@ pub async fn detail(
     let sso = sso(&headers);
     let result = state
         .api
-        .get_member(&correlation.0, &tenant.0, &sso, &user_id)
+        .get_member(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
         .await;
     // Available apps need `idp.applications:read`. Admins without it are not refused the whole member screen;
     // only the apps section is hidden (notes and recovery operations are unrelated to app permissions).
     let applications = match &result {
         Ok(_) => state
             .api
-            .list_member_applications(&correlation.0, &tenant.0, &sso, &user_id)
+            .list_member_applications(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
             .await
             .ok(),
         Err(_) => None,
@@ -92,7 +93,7 @@ pub async fn detail(
     let active_tokens = match &result {
         Ok(member) if member.membership_type == "HOME" => state
             .api
-            .count_user_active_tokens(&correlation.0, &tenant.0, &sso, &user_id)
+            .count_user_active_tokens(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
             .await
             .ok(),
         _ => None,
@@ -221,7 +222,10 @@ pub async fn revoke(
     }
     let result = state
         .api
-        .revoke_member(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .revoke_member(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await;
     match result {
         Ok(()) => found(&base),
@@ -255,9 +259,7 @@ pub async fn set_status(
     let result = state
         .api
         .update_user_status(
-            &correlation.0,
-            &tenant.0,
-            &sso(&headers),
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
             &user_id,
             form.status.trim(),
         )
@@ -294,7 +296,10 @@ pub async fn reset_password(
     }
     let reset = match state
         .api
-        .reset_user_password(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .reset_user_password(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await
     {
         Ok(v) => v,
@@ -394,7 +399,11 @@ async fn set_member_status(
     };
     match state
         .api
-        .update_member_status(&correlation.0, &tenant.0, &sso(headers), user_id, status)
+        .update_member_status(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(headers)),
+            user_id,
+            status,
+        )
         .await
     {
         Ok(()) => found(&format!("{base}&notice={notice}")),
@@ -429,7 +438,10 @@ pub async fn reset_mfa(
     }
     match state
         .api
-        .reset_user_mfa(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .reset_user_mfa(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await
     {
         // Nothing configured is also success, but tell the admin the difference (prevents repeating the operation
@@ -470,7 +482,10 @@ pub async fn reissue_tokens(
     }
     match state
         .api
-        .reissue_user_tokens(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .reissue_user_tokens(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await
     {
         // Nothing to drop is also success, but tell the admin the difference (prevents repeating the operation
@@ -507,7 +522,10 @@ pub async fn unlock(
     }
     match state
         .api
-        .unlock_user(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .unlock_user(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await
     {
         // Not locked in the first place is also success, but tell the admin the difference
@@ -543,7 +561,10 @@ pub async fn delete(
     }
     let result = state
         .api
-        .delete_user(&correlation.0, &tenant.0, &sso(&headers), &user_id)
+        .delete_user(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &user_id,
+        )
         .await;
     match result {
         Ok(()) => found(&base),

@@ -7,6 +7,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{AdminSamlServiceProviderDeleteForm, AdminSamlServiceProviderForm};
@@ -52,7 +53,7 @@ pub async fn list(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     let result = state
         .api
-        .list_saml_service_providers(&correlation.0, &tenant.0, &sso)
+        .list_saml_service_providers(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let (providers, error_key) = match result {
         Ok(providers) => (providers, query.error.as_deref().and_then(error_key_for)),
@@ -108,9 +109,7 @@ pub async fn create(
     match state
         .api
         .register_saml_service_provider(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             SamlServiceProviderRegisterRequest {
                 display_name: form.display_name,
                 entity_id: form.entity_id,
@@ -213,7 +212,10 @@ pub async fn import_metadata(
     } else {
         match state
             .api
-            .import_saml_sp_metadata(&correlation.0, &tenant.0, &sso, &metadata_xml)
+            .import_saml_sp_metadata(
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
+                &metadata_xml,
+            )
             .await
         {
             Ok(parsed) => (
@@ -249,7 +251,7 @@ pub async fn import_metadata(
 
     let providers = state
         .api
-        .list_saml_service_providers(&correlation.0, &tenant.0, &sso)
+        .list_saml_service_providers(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
         .unwrap_or_default();
 
@@ -305,9 +307,7 @@ pub async fn update(
     match state
         .api
         .update_saml_service_provider(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &id,
             SamlServiceProviderUpdateRequest {
                 display_name: form.display_name,
@@ -352,7 +352,7 @@ pub async fn delete(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     match state
         .api
-        .delete_saml_service_provider(&correlation.0, &tenant.0, &sso, &id)
+        .delete_saml_service_provider(AdminCall::new(&correlation.0, &tenant.0, &sso), &id)
         .await
     {
         Ok(()) => found(&format!("{base}?deleted=1")),

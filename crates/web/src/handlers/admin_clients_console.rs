@@ -8,6 +8,7 @@
 use super::locale;
 use crate::admin_dto::{ClientCreatedView, ClientListView, ClientView};
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -133,7 +134,10 @@ pub async fn list(
     page_query.push(("grant_type", "authorization_code".to_string()));
     let result = state
         .api
-        .list_clients(&correlation.0, &tenant.0, &sso(&headers), &page_query)
+        .list_clients(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &page_query,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -303,7 +307,10 @@ pub async fn create(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .create_client(&correlation.0, &tenant.0, &sso(&headers), body)
+        .create_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            body,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -337,7 +344,7 @@ pub async fn detail(
     // Holding it across an await makes the handler's future non-Send, failing axum's `Handler`.
     let client = match state
         .api
-        .get_client(&correlation.0, &tenant.0, &sso, &client_id)
+        .get_client(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await
     {
         Ok(client) => Some(client),
@@ -365,7 +372,7 @@ pub async fn detail(
     // unreadable one could wrongly lead to re-granting "missing" permissions that are actually there.
     let permission_codes = match state
         .api
-        .list_client_permissions(&correlation.0, &tenant.0, &sso, &client_id)
+        .list_client_permissions(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await
     {
         Ok(p) => p.permission_codes,
@@ -487,9 +494,7 @@ async fn apply_permission_change(
         state
             .api
             .grant_client_permission(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 client_id,
                 &form.permission_code,
             )
@@ -498,9 +503,7 @@ async fn apply_permission_change(
         state
             .api
             .revoke_client_permission(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 client_id,
                 &form.permission_code,
             )
@@ -530,7 +533,10 @@ pub async fn edit_form(
     let admin = admin_or_return!(&state, &correlation, &tenant, &headers);
     let result = state
         .api
-        .get_client(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+        .get_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -588,7 +594,10 @@ pub async fn update(
     // Fetch the current client in case of re-display (for read-only display such as the type). ClientView is Send.
     let client = match state
         .api
-        .get_client(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+        .get_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+        )
         .await
     {
         Ok(c) => c,
@@ -648,7 +657,11 @@ pub async fn update(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .update_client(&correlation.0, &tenant.0, &sso(&headers), &client_id, body)
+        .update_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+            body,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -690,14 +703,20 @@ pub async fn delete(
     // after deletion, so read it first. Deletion proceeds even if it cannot be read (the return just becomes the integration list).
     let kind = state
         .api
-        .get_client(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+        .get_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+        )
         .await
         .map(|c| ClientKind::of(&c))
         .unwrap_or(ClientKind::RelyingParty);
     let result = state
         .api
         .for_locale(locale(&headers))
-        .delete_client(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+        .delete_client(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -727,14 +746,20 @@ pub async fn rotate_secret(
     let rotated = state
         .api
         .for_locale(locale(&headers))
-        .rotate_client_secret(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+        .rotate_client_secret(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &client_id,
+        )
         .await;
     match rotated {
         Ok(secret) => {
             // The reissue result is shown by re-fetching the details (ClientView is Send).
             let client = state
                 .api
-                .get_client(&correlation.0, &tenant.0, &sso(&headers), &client_id)
+                .get_client(
+                    AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+                    &client_id,
+                )
                 .await;
             let messages = Messages::new(locale(&headers));
             match client {

@@ -13,6 +13,7 @@ use crate::admin_dto::{
     ApplicationCurrentUserView, ApplicationDetailView,
 };
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -56,7 +57,7 @@ pub async fn list(
     let sso = sso(&headers);
     let result = state
         .api
-        .list_applications(&correlation.0, &tenant.0, &sso)
+        .list_applications(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -132,9 +133,7 @@ pub async fn create(
         .api
         .for_locale(locale(&headers))
         .create_application(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             form.display_name.trim(),
             form.assignment_mode.trim(),
             form.assign_creator.is_some(),
@@ -191,9 +190,7 @@ pub async fn update(
         .api
         .for_locale(locale(&headers))
         .update_application(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &application_id,
             form.display_name.trim(),
             form.status.trim(),
@@ -273,7 +270,10 @@ pub async fn bind(
         // owner, the api returns 409 with that app's name, so nothing is silently taken.
         let candidates = state
             .api
-            .application_binding_candidates(&correlation.0, &tenant.0, &sso, &application_id)
+            .application_binding_candidates(
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
+                &application_id,
+            )
             .await
             .map(|list| list.candidates)
             .unwrap_or_default();
@@ -302,9 +302,7 @@ pub async fn bind(
         .api
         .for_locale(locale(&headers))
         .add_application_binding(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &application_id,
             kind,
             reference,
@@ -359,7 +357,10 @@ pub async fn delete(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .delete_application(&correlation.0, &tenant.0, &sso, &application_id)
+        .delete_application(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &application_id,
+        )
         .await;
     match result {
         Ok(()) => {
@@ -416,9 +417,7 @@ pub async fn unbind(
         .api
         .for_locale(locale(&headers))
         .remove_application_binding(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &application_id,
             form.binding_id.trim(),
         )
@@ -480,9 +479,7 @@ pub async fn assign(
         .api
         .for_locale(locale(&headers))
         .assign_application_principal(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &application_id,
             form.kind.trim(),
             form.target.trim(),
@@ -538,9 +535,7 @@ pub async fn unassign(
     let result = match form.kind.trim() {
         "service_account" => {
             api.unassign_application_service_account(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 &application_id,
                 form.target.trim(),
             )
@@ -548,9 +543,7 @@ pub async fn unassign(
         }
         _ => {
             api.unassign_application_user(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 &application_id,
                 form.target.trim(),
             )

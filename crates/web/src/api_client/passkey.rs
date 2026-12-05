@@ -101,16 +101,13 @@ impl ApiClient {
     /// A 401 on exchange means not logged in (`Unauthenticated`). If the exchange passes but whoami returns 403, it is
     /// "logged in but not an admin"; being able to separate these two is also why the token exchange
     /// is done per request.
-    pub async fn admin_whoami(
-        &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso_session_id: &str,
-    ) -> AdminSession {
-        let token = match self
-            .management_token(correlation_id, tenant_id, sso_session_id)
-            .await
-        {
+    pub async fn admin_whoami(&self, call: AdminCall<'_>) -> AdminSession {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
+        let token = match self.management_token(call).await {
             Ok(token) => token.access_token,
             Err(AdminApiError::Unauthorized) => return AdminSession::Unauthenticated,
             Err(e) => {
