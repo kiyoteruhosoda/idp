@@ -17,6 +17,7 @@ pub mod i18n;
 pub mod metrics;
 pub mod openapi;
 pub mod origin;
+pub mod request_scope;
 pub mod router;
 pub mod security_headers;
 pub mod state;

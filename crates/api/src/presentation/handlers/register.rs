@@ -2,15 +2,11 @@
 
 use crate::application::email_verification::VerifyEmailOutcome;
 use crate::application::register::{RegisterCommand, RegisterError};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{RegisterRequest, RegisterResponse, VerifyEmailRequest};
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
-use crate::presentation::state::AppState;
-use crate::presentation::tenant::ResolvedTenant;
-use axum::extract::{Extension, State};
-use axum::http::{HeaderMap, StatusCode};
+use crate::presentation::request_scope::RequestScope;
+use axum::http::StatusCode;
 use axum::Json;
 
 #[utoipa::path(
@@ -26,13 +22,14 @@ use axum::Json;
         (status = 429, description = "レート制限超過（SEC6）"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register(
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<RegisterResponse>), ApiError> {
     let command = RegisterCommand {
@@ -42,11 +39,6 @@ pub async fn register(
         name: body.name,
     };
 
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let registered = state
         .register
         .register(tenant.context(), command, ctx.ip_address.as_deref())
@@ -85,20 +77,16 @@ pub async fn register(
         (status = 400, description = "トークンが無効・期限切れ・使用済み・別テナント"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn verify_email(
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<VerifyEmailRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     match state
         .email_verification
         .verify(tenant.context(), &body.token, &ctx)

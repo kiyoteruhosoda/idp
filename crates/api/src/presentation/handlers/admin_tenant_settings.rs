@@ -24,18 +24,16 @@ use crate::application::tenant_settings::{SettingOrigin, TenantSettingView};
 use crate::domain::error::DomainError;
 use crate::domain::system_setting::SettingKind;
 use crate::presentation::admin::{RequirePerms, TenantSettingsRead, TenantSettingsWrite};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     SettingChoiceResponse, TenantSettingResponse, TenantSettingsListResponse,
     UpdateTenantSettingRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use axum::extract::{Extension, Path, State};
-use axum::http::HeaderMap;
 use axum::Json;
 
 /// Lists the settings the tenant can override, with their source and the global value.
@@ -74,22 +72,18 @@ pub async fn list_tenant_settings(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_tenant_setting(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, key)): Path<(String, String)>,
     Json(body): Json<UpdateTenantSettingRequest>,
 ) -> Result<Json<TenantSettingsListResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     // The registered-device-only setting (task #916) is not enabled while there are people it would lock out
     // (lockout is the biggest danger; have those people register a device first).
     if key == crate::domain::effective_tenant_settings::REGISTERED_DEVICE_REQUIRED
@@ -138,21 +132,17 @@ pub async fn set_tenant_setting(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn clear_tenant_setting(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, key)): Path<(String, String)>,
 ) -> Result<Json<TenantSettingsListResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .tenant_settings
         .clear(tenant.context(), &key, &admin.actor, &ctx)

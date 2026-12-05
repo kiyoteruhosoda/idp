@@ -15,18 +15,16 @@ use crate::domain::system_setting::{
     SmtpSettingsView, UpdateSmsCommand, UpdateSmtpCommand,
 };
 use crate::presentation::admin::{IdpSystemAdmin, RequirePerms, SmtpRead, SmtpWrite};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     RuntimeSettingResponse, SmtpSettingsResponse, SystemSettingsResponse, TenantOverrideResponse,
     UpdateRuntimeSettingRequest, UpdateSmtpSettingsRequest, UpdateSystemSettingsRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::{require_root_tenant, ResolvedTenant};
 use axum::extract::{Extension, State};
-use axum::http::HeaderMap;
 use axum::Json;
 use std::collections::HashMap;
 
@@ -86,21 +84,17 @@ pub async fn get_system_settings(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_runtime_setting(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<UpdateRuntimeSettingRequest>,
 ) -> Result<Json<SystemSettingsResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .system_settings
         .update_runtime_setting(tenant.context(), &body.key, body.value, &admin.actor, &ctx)
@@ -168,20 +162,13 @@ pub async fn update_runtime_setting(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_system_settings(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    headers: HeaderMap,
+    RequestScope {
+        state, tenant, ctx, ..
+    }: RequestScope,
     Json(body): Json<UpdateSystemSettingsRequest>,
 ) -> Result<Json<SystemSettingsResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let updated = state
         .system_settings
         .update_smtp(
@@ -276,22 +263,18 @@ pub async fn get_smtp_settings(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_smtp_settings(
     RequirePerms(admin, _): RequirePerms<SmtpWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<UpdateSmtpSettingsRequest>,
 ) -> Result<Json<SmtpSettingsResponse>, ApiError> {
     require_root_tenant(&tenant, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let updated = state
         .system_settings
         .update_smtp(

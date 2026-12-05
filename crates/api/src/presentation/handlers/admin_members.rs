@@ -14,19 +14,19 @@ use crate::domain::account_note::AccountNote;
 use crate::domain::tenant_membership::TenantMember;
 use crate::domain::values::MembershipStatus;
 use crate::presentation::admin::{MembersRead, MembersWrite, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     AccountNoteResponse, MemberListQueryParams, MemberListResponse, MemberResponse,
     UpdateAccountNoteRequest, UpdateMemberStatusRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::{map_admin_account_guard_error, request_context};
+use crate::presentation::handlers::map_admin_account_guard_error;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -137,14 +137,15 @@ pub async fn list_members(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_member(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let target = Uuid::parse_str(&user_id)
@@ -159,11 +160,6 @@ pub async fn revoke_member(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .invitations
         .revoke_membership(tenant.context(), target, &admin.actor, &ctx)
@@ -192,14 +188,15 @@ pub async fn revoke_member(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_member_status(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Json(body): Json<UpdateMemberStatusRequest>,
 ) -> Result<StatusCode, ApiError> {
@@ -223,11 +220,6 @@ pub async fn update_member_status(
         .ok()
         .filter(|s| matches!(s, MembershipStatus::Active | MembershipStatus::Suspended))
         .ok_or_else(|| ApiError::BadRequest(ApiMessages::new(locale).get("api-invalid-request")))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let result = match status {
         MembershipStatus::Suspended => {
             state
@@ -265,24 +257,20 @@ pub async fn update_member_status(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_member_note(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Json(body): Json<UpdateAccountNoteRequest>,
 ) -> Result<StatusCode, ApiError> {
     let target = Uuid::parse_str(&user_id)
         .map_err(|_| ApiError::BadRequest(ApiMessages::new(locale).get("api-invalid-request")))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .account_notes
         .write(

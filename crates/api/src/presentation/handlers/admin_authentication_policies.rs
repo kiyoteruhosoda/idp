@@ -15,19 +15,17 @@ use crate::domain::values::AuthenticationMethod;
 use crate::presentation::admin::{
     AuthenticationPoliciesRead, AuthenticationPoliciesWrite, RequirePerms,
 };
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     AuthenticationPoliciesResponse, AuthenticationPolicyResponse,
     AuthenticationPolicyUpsertRequest, RequiredMethodsDto, TimeWindowDto,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, State};
-use axum::http::HeaderMap;
 use axum::Json;
 use uuid::Uuid;
 
@@ -82,22 +80,18 @@ pub async fn list_authentication_policies(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_authentication_policy(
     RequirePerms(admin, _): RequirePerms<AuthenticationPoliciesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<AuthenticationPolicyUpsertRequest>,
 ) -> Result<Json<AuthenticationPolicyResponse>, ApiError> {
     let draft = parse_draft(body, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let policy = state
         .authentication_policies_admin
         .create(tenant.context(), draft, &admin.actor, &ctx)
@@ -123,24 +117,20 @@ pub async fn create_authentication_policy(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_authentication_policy(
     RequirePerms(admin, _): RequirePerms<AuthenticationPoliciesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, policy_id)): Path<(String, String)>,
     Json(body): Json<AuthenticationPolicyUpsertRequest>,
 ) -> Result<Json<AuthenticationPolicyResponse>, ApiError> {
     let id = parse_uuid(&policy_id, locale)?;
     let draft = parse_draft(body, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let policy = state
         .authentication_policies_admin
         .update(tenant.context(), id, draft, &admin.actor, &ctx)
@@ -163,22 +153,18 @@ pub async fn update_authentication_policy(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_authentication_policy(
     RequirePerms(admin, _): RequirePerms<AuthenticationPoliciesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, policy_id)): Path<(String, String)>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let id = parse_uuid(&policy_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .authentication_policies_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)

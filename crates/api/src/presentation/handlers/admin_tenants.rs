@@ -21,20 +21,19 @@ use crate::domain::values::TenantStatus;
 use crate::presentation::admin::{
     IdpSystemAdmin, RequirePerms, TenantSettingsRead, TenantSettingsWrite,
 };
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     AddTenantDomainRequest, CreateTenantRequest, PageQueryParams, TenantAdminPasswordResetRequest,
     TenantDomainResponse, TenantListResponse, TenantResponse, UpdateTenantRequest,
     UpdateTenantSettingsRequest, UserPasswordResetResponse,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
 
@@ -88,21 +87,17 @@ pub async fn list_tenants(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_tenant(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<CreateTenantRequest>,
 ) -> Result<(StatusCode, Json<TenantResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let created = state
         .tenants_admin
         .create_tenant(
@@ -162,23 +157,19 @@ pub async fn get_tenant(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_tenant(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, child_id)): Path<(String, String)>,
     Json(body): Json<UpdateTenantRequest>,
 ) -> Result<Json<TenantResponse>, ApiError> {
     let child = parse_tenant_id(&child_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let status = body
         .status
         .as_deref()
@@ -222,22 +213,18 @@ pub async fn update_tenant(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_tenant(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, child_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let child = parse_tenant_id(&child_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .tenants_admin
         .delete_tenant(tenant.context(), child, &admin.actor, &ctx)
@@ -269,14 +256,15 @@ pub async fn delete_tenant(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_tenant_admin_password(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, child_id)): Path<(String, String)>,
     Json(body): Json<TenantAdminPasswordResetRequest>,
 ) -> Result<Json<UserPasswordResetResponse>, ApiError> {
@@ -287,11 +275,6 @@ pub async fn reset_tenant_admin_password(
         .get_child(tenant.context(), child)
         .await
         .map_err(|e| map_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let reset = state
         .users_lifecycle
         .reset_password_by_email(
@@ -349,21 +332,17 @@ pub async fn get_current_tenant(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_current_tenant(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<UpdateTenantSettingsRequest>,
 ) -> Result<Json<TenantResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let updated = state
         .tenants_admin
         .update_current_settings(
@@ -432,22 +411,18 @@ pub async fn list_tenant_domains(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add_tenant_domain(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, target_id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<AddTenantDomainRequest>,
 ) -> Result<(StatusCode, Json<TenantDomainResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let target = parse_tenant_id(&target_id, locale)?;
     let added = state
         .tenants_admin
@@ -470,21 +445,17 @@ pub async fn add_tenant_domain(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn remove_tenant_domain(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, target_id, domain_id)): Path<(String, String, Uuid)>,
-    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let target = parse_tenant_id(&target_id, locale)?;
     state
         .tenants_admin

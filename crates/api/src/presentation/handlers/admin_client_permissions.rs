@@ -13,16 +13,15 @@
 
 use crate::application::client_permission_management::ClientPermissionError;
 use crate::presentation::admin::{ClientsRead, ClientsWrite, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::GrantClientPermissionRequest;
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::{map_admin_account_guard_error, request_context};
+use crate::presentation::handlers::map_admin_account_guard_error;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::admin::ClientPermissionsResponse;
 use axum::extract::{Extension, Path, State};
-use axum::http::HeaderMap;
 use axum::Json;
 
 /// Lists the admin permission codes held by the target client.
@@ -74,14 +73,15 @@ pub async fn list_client_permissions(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant_client_permission(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id)): Path<(String, String)>,
     Json(body): Json<GrantClientPermissionRequest>,
 ) -> Result<Json<ClientPermissionsResponse>, ApiError> {
@@ -93,11 +93,6 @@ pub async fn grant_client_permission(
             tenant.tenant().is_root(),
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let codes = state
         .client_permissions_admin
         .grant(
@@ -134,14 +129,15 @@ pub async fn grant_client_permission(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_client_permission(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id, permission_code)): Path<(String, String, String)>,
 ) -> Result<Json<ClientPermissionsResponse>, ApiError> {
     state
@@ -152,11 +148,6 @@ pub async fn revoke_client_permission(
             tenant.tenant().is_root(),
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let codes = state
         .client_permissions_admin
         .revoke(

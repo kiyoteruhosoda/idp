@@ -17,7 +17,8 @@ use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{TenantSmtpSettingsResponse, UpdateSmtpSettingsRequest};
 use crate::presentation::error::ApiError;
 use crate::presentation::handlers::request_context;
-use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::i18n::ApiMessages;
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use axum::extract::{Extension, State};
@@ -66,21 +67,17 @@ pub async fn get_tenant_smtp(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_tenant_smtp(
     RequirePerms(admin, _): RequirePerms<SmtpWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<UpdateSmtpSettingsRequest>,
 ) -> Result<Json<TenantSmtpSettingsResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let view = state
         .system_settings
         .update_tenant_smtp(

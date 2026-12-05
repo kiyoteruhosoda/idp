@@ -9,6 +9,7 @@
 use crate::application::app_approval::AppApproverError;
 use crate::application::audit::RequestContext;
 use crate::presentation::correlation::CorrelationId;
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
@@ -134,13 +135,15 @@ pub struct SubmitKeyResponse {
         (status = 410, description = "受付が切れた"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn submit_key(
-    State(state): State<AppState>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    Extension(correlation): Extension<CorrelationId>,
+    RequestScope {
+        state,
+        correlation,
+        tenant,
+        headers,
+        ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<SubmitKeyRequest>,
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
@@ -196,13 +199,15 @@ pub struct ActivateResponse {
         (status = 409, description = "まだ確認されていない・二重の送信"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn activate(
-    State(state): State<AppState>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    Extension(correlation): Extension<CorrelationId>,
+    RequestScope {
+        state,
+        correlation,
+        tenant,
+        headers,
+        ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<ActivateRequest>,
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
@@ -296,13 +301,15 @@ pub struct ApproveResponse {
         (status = 410, description = "切れた"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn approve(
-    State(state): State<AppState>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    Extension(correlation): Extension<CorrelationId>,
+    RequestScope {
+        state,
+        correlation,
+        tenant,
+        headers,
+        ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<DecisionRequest>,
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
@@ -336,13 +343,15 @@ pub async fn approve(
         (status = 403, description = "署名が合わない・鍵が無い", body = AppApproverErrorResponse),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn deny(
-    State(state): State<AppState>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    Extension(correlation): Extension<CorrelationId>,
+    RequestScope {
+        state,
+        correlation,
+        tenant,
+        headers,
+        ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<DecisionRequest>,
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
@@ -405,13 +414,15 @@ pub struct RevokeRequest {
         (status = 404, description = "もう無い"),
     )
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke(
-    State(state): State<AppState>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    Extension(correlation): Extension<CorrelationId>,
+    RequestScope {
+        state,
+        correlation,
+        tenant,
+        headers,
+        ..
+    }: RequestScope,
     Path((_tenant_id, key_id)): Path<(String, String)>,
-    headers: HeaderMap,
     Json(body): Json<RevokeRequest>,
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
