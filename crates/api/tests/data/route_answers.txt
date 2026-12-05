@@ -208,6 +208,11 @@ anonymous POST /internal/authenticate/admin/change-password 401
 anonymous PUT /internal/authenticate/admin/change-password 401
 anonymous PATCH /internal/authenticate/admin/change-password 401
 anonymous DELETE /internal/authenticate/admin/change-password 401
+anonymous GET /internal/authenticate/admin/mfa 401
+anonymous POST /internal/authenticate/admin/mfa 401
+anonymous PUT /internal/authenticate/admin/mfa 401
+anonymous PATCH /internal/authenticate/admin/mfa 401
+anonymous DELETE /internal/authenticate/admin/mfa 401
 anonymous GET /internal/authenticate/portal 401
 anonymous POST /internal/authenticate/portal 401
 anonymous PUT /internal/authenticate/portal 401

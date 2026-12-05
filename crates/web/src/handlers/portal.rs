@@ -417,7 +417,7 @@ pub async fn mfa_page(
     let csrf = portal_csrf_token(&csrf_id, state.config.csrf_secret());
     Html(render(&PortalMfa {
         messages: &messages,
-        tenant_prefix: &tenant.prefix(),
+        action: &format!("{}/login/mfa", tenant.prefix()),
         csrf: &csrf,
         error_key: None,
     }))
@@ -488,7 +488,7 @@ pub async fn mfa_submit(
     };
     let outcome = match state
         .api
-        .authenticate_portal_mfa(&ctx.correlation_id, &request)
+        .authenticate_second_step(&ctx.correlation_id, &request)
         .await
     {
         Ok(o) => o,

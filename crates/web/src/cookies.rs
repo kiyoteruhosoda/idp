@@ -32,6 +32,8 @@ pub const PORTAL_CSRF_COOKIE: &str = "portal_csrf_id";
 /// Cookie holding the `mfa_ticket` (signed short-lived ticket) during the portal's TOTP input step.
 /// **Origin-bound** (SEC5).
 pub const PORTAL_MFA_COOKIE: &str = "portal_mfa_ticket";
+/// Cookie holding the `mfa_ticket` during the admin console's second step (task #1184). **Origin-bound** (SEC5).
+pub const ADMIN_MFA_COOKIE: &str = "admin_mfa_ticket";
 /// The "enrollment ticket" when signing in correctly from an unregistered device (task #916. 10 minutes. Set with an origin-bound name).
 pub const DEVICE_ENROLLMENT_COOKIE: &str = "device_enrollment";
 /// Cookie holding the SAML SSO progress state id. Used to return to the flow on successful login after

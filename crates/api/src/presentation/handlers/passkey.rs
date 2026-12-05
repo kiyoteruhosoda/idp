@@ -401,7 +401,7 @@ pub async fn portal_login_complete(
 }
 
 /// Name for logging an outcome that should be unreachable (internal log, so the ops language = English, no PII).
-fn admin_outcome_label(outcome: &AdminLoginOutcome) -> &'static str {
+pub(crate) fn admin_outcome_label(outcome: &AdminLoginOutcome) -> &'static str {
     match outcome {
         AdminLoginOutcome::Success { .. } => "success",
         AdminLoginOutcome::PasswordChangeRequired { .. } => "password_change_required",
@@ -415,7 +415,9 @@ fn admin_outcome_label(outcome: &AdminLoginOutcome) -> &'static str {
         AdminLoginOutcome::DeviceEnrollmentRequired { .. } => "device_enrollment_required",
         AdminLoginOutcome::PasskeyChallengeNotFound => "passkey_challenge_not_found",
         AdminLoginOutcome::MfaEnrollmentRequired => "mfa_enrollment_required",
-        AdminLoginOutcome::MfaRequired => "mfa_required",
+        AdminLoginOutcome::MfaRequired { .. } => "mfa_required",
+        AdminLoginOutcome::InvalidCode => "invalid_code",
+        AdminLoginOutcome::TicketExpired => "ticket_expired",
         AdminLoginOutcome::Internal(_) => "internal",
     }
 }

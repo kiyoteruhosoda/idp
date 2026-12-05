@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 mod change_password;
 mod password;
+mod second_step;
 
 /// Permission store that answers "holds tenant admin" from one switch.
 struct FakePermissions {
@@ -79,7 +80,7 @@ impl AdminWorld {
             w.passkey_assertion.clone(),
             w.sso_sessions.clone(),
             self.permissions.clone(),
-            w.totp_secrets.clone(),
+            w.second_factor(),
             w.policy_gate.clone(),
             w.hasher.clone(),
             w.password_policy.clone(),
@@ -132,6 +133,40 @@ impl AdminWorld {
         name(&outcome)
     }
 
+    /// Signs in with the right password and returns the second-step ticket (panics on any other outcome).
+    async fn ticket(&self) -> String {
+        let outcome = self
+            .service()
+            .login(
+                self.w.tenant,
+                AdminLoginCommand {
+                    username: USERNAME.to_string(),
+                    password: PASSWORD.to_string(),
+                },
+                &self.w.ctx(),
+            )
+            .await;
+        match outcome {
+            AdminLoginOutcome::MfaRequired { mfa_ticket } => mfa_ticket,
+            other => panic!("expected MfaRequired, got {}", name(&other)),
+        }
+    }
+
+    async fn verify_mfa(&self, mfa_ticket: &str, code: &str) -> String {
+        let outcome = self
+            .service()
+            .verify_mfa(
+                self.w.tenant,
+                AdminMfaCommand {
+                    mfa_ticket: mfa_ticket.to_string(),
+                    totp_code: code.to_string(),
+                },
+                &self.w.ctx(),
+            )
+            .await;
+        name(&outcome)
+    }
+
     async fn passkey_login(&self) -> String {
         let outcome = self
             .service()
@@ -164,7 +199,9 @@ fn name(outcome: &AdminLoginOutcome) -> String {
         AdminLoginOutcome::PolicyDenied => "PolicyDenied".into(),
         AdminLoginOutcome::PasskeyChallengeNotFound => "PasskeyChallengeNotFound".into(),
         AdminLoginOutcome::MfaEnrollmentRequired => "MfaEnrollmentRequired".into(),
-        AdminLoginOutcome::MfaRequired => "MfaRequired".into(),
+        AdminLoginOutcome::MfaRequired { .. } => "MfaRequired".into(),
+        AdminLoginOutcome::InvalidCode => "InvalidCode".into(),
+        AdminLoginOutcome::TicketExpired => "TicketExpired".into(),
         AdminLoginOutcome::DeviceEnrollmentRequired { .. } => "DeviceEnrollmentRequired".into(),
         AdminLoginOutcome::Internal(e) => format!("Internal({e})"),
     }

@@ -94,14 +94,17 @@ async fn right_password_signs_in_and_clears_the_counter() {
     assert_eq!(a.w.last_sso_methods(), [AuthenticationMethod::Password]);
 }
 
-/// The admin console has no TOTP step: a password alone signs in a user who has TOTP set up, unless a
-/// policy requires MFA (pinned as it is today).
+/// Like the portal and OIDC sign-in, a user with TOTP set up goes to the second step whatever the policy
+/// says (task #1184 point 1). No session yet, and the counter is not cleared before the second factor.
 #[tokio::test]
-async fn totp_user_signs_in_with_the_password_alone() {
+async fn totp_user_goes_to_the_second_step() {
     let a = AdminWorld::setup();
     a.w.give_totp();
-    assert_eq!(a.login(PASSWORD).await, "Success");
-    assert_eq!(a.w.trail(), SIGNED_IN);
+    a.w.edit_user(|u| u.failed_login_count = 2);
+    assert_eq!(a.login(PASSWORD).await, "MfaRequired");
+    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+    assert_eq!(a.w.failed_count(), 2);
+    assert_eq!(a.w.sso_sessions_created(), 0);
 }
 
 /// Like the portal and OIDC sign-in, an unverified email is refused right after the password (SEC6b; task
@@ -209,15 +212,12 @@ async fn required_mfa_without_totp_asks_for_enrollment() {
 }
 
 #[tokio::test]
-async fn required_mfa_with_totp_points_to_the_portal() {
+async fn required_mfa_with_totp_goes_to_the_second_step() {
     let a = AdminWorld::setup();
     a.w.give_totp();
     a.w.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
     assert_eq!(a.login(PASSWORD).await, "MfaRequired");
-    assert_eq!(
-        a.w.trail(),
-        ["login.policy_denied policy=need-mfa reason=mfa_step_not_available"]
-    );
+    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
     assert_eq!(a.w.sso_sessions_created(), 0);
 }
 
@@ -230,21 +230,28 @@ async fn required_method_met_by_the_password_signs_in() {
 }
 
 #[tokio::test]
-async fn required_method_totp_could_meet_points_to_the_portal() {
+async fn required_method_totp_could_meet_goes_to_the_second_step() {
     let a = AdminWorld::setup();
     a.w.give_totp();
     a.w.require_method("need-totp", AuthenticationMethod::Totp);
     assert_eq!(a.login(PASSWORD).await, "MfaRequired");
-    assert_eq!(
-        a.w.trail(),
-        ["login.policy_denied policy=need-totp reason=method_required required=totp"]
-    );
+    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+}
+
+/// A method requirement is checked against the final methods on the second step (as on the portal and
+/// OIDC sign-in), so a user with TOTP goes there first.
+#[tokio::test]
+async fn required_method_of_a_totp_user_is_left_to_the_second_step() {
+    let a = AdminWorld::setup();
+    a.w.give_totp();
+    a.w.require_method("need-key", AuthenticationMethod::WebAuthn);
+    assert_eq!(a.login(PASSWORD).await, "MfaRequired");
+    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
 }
 
 #[tokio::test]
 async fn required_method_nothing_here_can_meet_is_refused() {
     let a = AdminWorld::setup();
-    a.w.give_totp();
     a.w.require_method("need-key", AuthenticationMethod::WebAuthn);
     assert_eq!(a.login(PASSWORD).await, "PolicyDenied");
     assert_eq!(

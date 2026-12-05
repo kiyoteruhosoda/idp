@@ -98,6 +98,7 @@ impl AdminLoginService {
                 user_id,
                 &[AuthenticationMethod::WebAuthn],
                 true,
+                false,
                 ctx,
             )
             .await

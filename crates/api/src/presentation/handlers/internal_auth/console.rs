@@ -55,7 +55,9 @@ pub async fn authenticate_admin(
         AdminLoginOutcome::MfaEnrollmentRequired => {
             InternalAdminAuthenticateResponse::MfaEnrollmentRequired
         }
-        AdminLoginOutcome::MfaRequired => InternalAdminAuthenticateResponse::MfaRequired,
+        AdminLoginOutcome::MfaRequired { mfa_ticket } => {
+            InternalAdminAuthenticateResponse::MfaRequired { mfa_ticket }
+        }
         AdminLoginOutcome::WeakPassword(_) => {
             tracing::error!("unexpected WeakPassword outcome from admin authenticate");
             InternalAdminAuthenticateResponse::Internal
@@ -65,6 +67,11 @@ pub async fn authenticate_admin(
             tracing::error!(
                 "unexpected PasskeyChallengeNotFound outcome from admin password login"
             );
+            InternalAdminAuthenticateResponse::Internal
+        }
+        // Outcomes that only occur on the second step.
+        AdminLoginOutcome::InvalidCode | AdminLoginOutcome::TicketExpired => {
+            tracing::error!("unexpected second-step outcome from admin password login");
             InternalAdminAuthenticateResponse::Internal
         }
         AdminLoginOutcome::Internal(e) => {
@@ -327,7 +334,9 @@ pub async fn admin_change_password(
         AdminLoginOutcome::MfaEnrollmentRequired => {
             InternalAdminChangePasswordResponse::MfaEnrollmentRequired
         }
-        AdminLoginOutcome::MfaRequired => InternalAdminChangePasswordResponse::MfaRequired,
+        AdminLoginOutcome::MfaRequired { mfa_ticket } => {
+            InternalAdminChangePasswordResponse::MfaRequired { mfa_ticket }
+        }
         AdminLoginOutcome::PasswordChangeRequired { .. } => {
             tracing::error!("unexpected PasswordChangeRequired outcome from admin change-password");
             InternalAdminChangePasswordResponse::Internal
@@ -339,9 +348,73 @@ pub async fn admin_change_password(
             );
             InternalAdminChangePasswordResponse::Internal
         }
+        // Outcomes that only occur on the second step.
+        AdminLoginOutcome::InvalidCode | AdminLoginOutcome::TicketExpired => {
+            tracing::error!("unexpected second-step outcome from admin change-password");
+            InternalAdminChangePasswordResponse::Internal
+        }
         AdminLoginOutcome::Internal(e) => {
             tracing::error!(error = %e, "internal admin change-password failed with internal error");
             InternalAdminChangePasswordResponse::Internal
+        }
+    }))
+}
+
+/// The admin console's second step (`POST /internal/authenticate/admin/mfa`, task #1184). Verifies the
+/// `mfa_ticket` and the code, and returns the SSO session id on success.
+pub async fn authenticate_admin_mfa(
+    State(state): State<AppState>,
+    Extension(correlation): Extension<CorrelationId>,
+    Json(req): Json<InternalAdminMfaRequest>,
+) -> Result<Json<InternalAdminMfaResponse>, Response> {
+    let ctx = RequestContext {
+        correlation_id: correlation.0,
+        ip_address: req.ip_address,
+        user_agent: req.user_agent,
+    };
+    let tenant =
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
+    let outcome = state
+        .sign_in
+        .admin_login
+        .verify_mfa(
+            tenant,
+            AdminMfaCommand {
+                mfa_ticket: req.mfa_ticket,
+                totp_code: req.totp_code,
+            },
+            &ctx,
+        )
+        .await;
+    Ok(Json(match outcome {
+        AdminLoginOutcome::Success {
+            sso_session_id,
+            sso_absolute_ttl_secs,
+        } => InternalAdminMfaResponse::Success {
+            sso_session_id,
+            sso_absolute_ttl_secs,
+        },
+        AdminLoginOutcome::InvalidCode => InternalAdminMfaResponse::InvalidCode,
+        AdminLoginOutcome::Locked => InternalAdminMfaResponse::Locked,
+        AdminLoginOutcome::Forbidden => InternalAdminMfaResponse::Forbidden,
+        AdminLoginOutcome::TicketExpired => InternalAdminMfaResponse::TicketExpired,
+        AdminLoginOutcome::PolicyDenied => InternalAdminMfaResponse::PolicyDenied,
+        AdminLoginOutcome::RateLimited => InternalAdminMfaResponse::RateLimited,
+        AdminLoginOutcome::DeviceEnrollmentRequired { ticket } => {
+            InternalAdminMfaResponse::DeviceEnrollmentRequired { ticket }
+        }
+        AdminLoginOutcome::Internal(e) => {
+            tracing::error!(error = %e, "internal admin mfa failed with internal error");
+            InternalAdminMfaResponse::Internal
+        }
+        // Outcomes of the password step only (unreachable on the second step).
+        other => {
+            tracing::error!(
+                outcome = crate::presentation::handlers::passkey::admin_outcome_label(&other),
+                "unexpected outcome from admin mfa"
+            );
+            InternalAdminMfaResponse::Internal
         }
     }))
 }

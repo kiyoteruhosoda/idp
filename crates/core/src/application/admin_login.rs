@@ -20,12 +20,13 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
-use crate::application::credential_check::{Attempt, CredentialCheck, Refusal};
+use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
@@ -34,9 +35,7 @@ use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
 use crate::domain::permission;
-use crate::domain::repositories::{
-    SsoSessionRepository, TotpSecretRepository, UserPermissionRepository, UserRepository,
-};
+use crate::domain::repositories::{SsoSessionRepository, UserPermissionRepository, UserRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
@@ -44,6 +43,7 @@ use crate::domain::user::User;
 use crate::domain::values::AuthenticationMethod;
 use std::sync::Arc;
 
+mod mfa;
 mod passkey;
 mod password;
 
@@ -95,6 +95,20 @@ impl std::fmt::Debug for AdminChangePasswordCommand {
     }
 }
 
+/// Command for the second step of an admin console sign-in (presenting the ticket from the password step).
+pub struct AdminMfaCommand {
+    pub mfa_ticket: String,
+    /// TOTP, recovery code, or email / SMS one-time code (one input, like the portal).
+    pub totp_code: String,
+}
+
+/// ⚠ Do not print the code in `Debug` (task #593).
+impl std::fmt::Debug for AdminMfaCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AdminMfaCommand").finish_non_exhaustive()
+    }
+}
+
 /// Result of admin login. Presentation maps it to the screen (HTML).
 pub enum AdminLoginOutcome {
     /// Authenticated and holds `idp.tenant.admin`. Issues the SSO cookie and 302s to the admin console.
@@ -127,13 +141,17 @@ pub enum AdminLoginOutcome {
     /// The passkey challenge is missing, expired, or for another purpose (passkey path only). Prompts a retry.
     PasskeyChallengeNotFound,
     /// An authentication policy required MFA, but there is no usable authenticator (confirmed TOTP) (AP2).
-    /// The admin console has no TOTP input step, so admins required to use MFA must register an
-    /// authenticator via the portal, or pass the second factor via portal login.
+    /// The user registers an authenticator via the portal first.
     MfaEnrollmentRequired,
-    /// An authentication policy required MFA and the user has an authenticator (AP2). Admin console login
-    /// has no second-factor input step, so it guides the user to go through MFA via portal login (`/{tenant_id}/login`)
-    /// before entering the admin console.
-    MfaRequired,
+    /// The password passed and the user has TOTP set up: go to the second step with `mfa_ticket` (task #1184
+    /// point 1; same rule as the portal and OIDC sign-in). No SSO yet.
+    MfaRequired {
+        mfa_ticket: String,
+    },
+    /// The second step: the code was wrong (counted as a failed sign-in; can retry while the ticket is valid).
+    InvalidCode,
+    /// The second step: the ticket is invalid or expired, or its user can no longer sign in (start over).
+    TicketExpired,
     /// Authenticated, but on an unregistered device in an organization limited to registered devices (task #916). No SSO was created.
     DeviceEnrollmentRequired {
         ticket: String,
@@ -147,7 +165,8 @@ pub struct AdminLoginService {
     passkey_assertion: Arc<PasskeyAssertionService>,
     sso_sessions: Arc<dyn SsoSessionRepository>,
     permissions: Arc<dyn UserPermissionRepository>,
-    totp_secrets: Arc<dyn TotpSecretRepository>,
+    /// The second step: its ticket and the second factor (shared with the portal).
+    second_factor: Arc<SecondFactorCheck>,
     /// Authentication policy evaluation (fetching inputs and evaluating; `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Hashes the new password on a forced change.
@@ -178,7 +197,7 @@ impl AdminLoginService {
         passkey_assertion: Arc<PasskeyAssertionService>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
         permissions: Arc<dyn UserPermissionRepository>,
-        totp_secrets: Arc<dyn TotpSecretRepository>,
+        second_factor: Arc<SecondFactorCheck>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
@@ -192,7 +211,7 @@ impl AdminLoginService {
             passkey_assertion,
             sso_sessions,
             permissions,
-            totp_secrets,
+            second_factor,
             policy_gate,
             hasher,
             password_policy,
@@ -214,18 +233,19 @@ impl AdminLoginService {
     ///
     /// `Ok(())` means it may be issued. `Err(outcome)` becomes the caller's return value as is.
     ///
-    /// `used` / `user_verified` are **the authentication methods this path actually passed**. Password login is
-    /// single-factor (`[Password]`, no UV), and since the admin console has no second-factor input step,
-    /// `require_mfa` varies its guidance by whether an authenticator exists and **issues no SSO either way**. Passkey
-    /// login is `[WebAuthn]` with UV, which satisfies `require_mfa` as multi-factor (possession + User Verification),
-    /// phishing-resistant authentication (ADR-0020 §3; same rule as the passkey path).
-    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+    /// `used` / `user_verified` are **the authentication methods this path actually passed**: `[Password]` on
+    /// the password step, `[Password, <second factor>]` on the second step, `[WebAuthn]` with UV for a passkey
+    /// (multi-factor and phishing-resistant on its own; ADR-0020 §3). When `second_step_follows` (the user has
+    /// TOTP set up), only `deny` refuses here: the second step checks `require_mfa` and the method requirement
+    /// against the final methods, as on the portal and OIDC sign-in.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn check_policy(
         &self,
         tenant_id: TenantId,
         user_id: uuid::Uuid,
         used: &[AuthenticationMethod],
         user_verified: bool,
+        second_step_follows: bool,
         ctx: &RequestContext,
     ) -> Result<(), AdminLoginOutcome> {
         let decision = self
@@ -253,73 +273,31 @@ impl AdminLoginService {
                 .await;
                 Err(AdminLoginOutcome::PolicyDenied)
             }
+            _ if second_step_follows => Ok(()),
             PolicyDecision::RequireMfa { policy_code } => {
-                // A passkey alone satisfies multiple factors, so no second-factor input step is needed.
-                if used.contains(&AuthenticationMethod::WebAuthn) {
+                // A passkey with UV, or a password with a second factor, is already multi-factor.
+                if used.contains(&AuthenticationMethod::WebAuthn) || used.len() > 1 {
                     return Ok(());
                 }
-                let has_totp = match crate::application::mfa_login::user_has_confirmed_totp(
-                    self.totp_secrets.as_ref(),
+                self.record_policy_denied(
+                    tenant_id,
                     user_id,
+                    &format!("policy={policy_code} reason=mfa_not_enrolled"),
+                    ctx,
                 )
-                .await
-                {
-                    Ok(v) => v,
-                    Err(e) => return Err(AdminLoginOutcome::Internal(e.to_string())),
-                };
-                let reason = if has_totp {
-                    format!("policy={policy_code} reason=mfa_step_not_available")
-                } else {
-                    format!("policy={policy_code} reason=mfa_not_enrolled")
-                };
-                self.record_policy_denied(tenant_id, user_id, &reason, ctx)
-                    .await;
-                Err(if has_totp {
-                    AdminLoginOutcome::MfaRequired
-                } else {
-                    AdminLoginOutcome::MfaEnrollmentRequired
-                })
+                .await;
+                Err(AdminLoginOutcome::MfaEnrollmentRequired)
             }
-            // `require_specific_method` (AP3). Admin console login only passes password (+ TOTP) or
-            // passkey, so requirements those cannot satisfy are refused.
+            // `require_specific_method` (AP3), against the methods this path passed.
             PolicyDecision::RequireMethods { .. } => {
                 let Some(unmet) = decision.unmet_method_requirement(used, user_verified) else {
                     return Ok(());
-                };
-                // A passkey has no further factor to add on this path (there is no TOTP input step, and a method
-                // requirement a passkey cannot satisfy cannot be satisfied on other paths either). Refuse without separate guidance.
-                if used.contains(&AuthenticationMethod::WebAuthn) {
-                    let reason = format!(
-                        "policy={} reason=method_required required={}",
-                        unmet.policy_code,
-                        unmet.requirement.describe()
-                    );
-                    self.record_policy_denied(tenant_id, user_id, &reason, ctx)
-                        .await;
-                    return Err(AdminLoginOutcome::PolicyDenied);
-                }
-                // Users who could satisfy it by adding TOTP are sent to the MFA step (same as `require_mfa`).
-                // The final decision is made on the path where this method is called again after TOTP verification.
-                let has_totp = match crate::application::mfa_login::user_has_confirmed_totp(
-                    self.totp_secrets.as_ref(),
-                    user_id,
-                )
-                .await
-                {
-                    Ok(v) => v,
-                    Err(e) => return Err(AdminLoginOutcome::Internal(e.to_string())),
                 };
                 let reason = format!(
                     "policy={} reason=method_required required={}",
                     unmet.policy_code,
                     unmet.requirement.describe()
                 );
-                if has_totp && decision.satisfied_by_adding(used, AuthenticationMethod::Totp, false)
-                {
-                    self.record_policy_denied(tenant_id, user_id, &reason, ctx)
-                        .await;
-                    return Err(AdminLoginOutcome::MfaRequired);
-                }
                 self.record_policy_denied(tenant_id, user_id, &reason, ctx)
                     .await;
                 Err(AdminLoginOutcome::PolicyDenied)
@@ -434,6 +412,12 @@ impl AdminLoginService {
             return AdminLoginOutcome::Forbidden;
         }
 
+        // 6.3. A user with TOTP set up goes to the second step (task #1184 point 1; same as the portal and OIDC).
+        let has_totp = match self.second_factor.has_confirmed_totp(user.id).await {
+            Ok(v) => v,
+            Err(e) => return AdminLoginOutcome::Internal(e),
+        };
+
         // 6.4. Authentication policy evaluation (AP2). Gates after credential and permission checks, before issuing SSO.
         if let Err(outcome) = self
             .check_policy(
@@ -441,6 +425,7 @@ impl AdminLoginService {
                 user.id,
                 &[AuthenticationMethod::Password],
                 false,
+                has_totp,
                 ctx,
             )
             .await
@@ -457,6 +442,18 @@ impl AdminLoginService {
         if password_change_required(&user, &password_policy, now) {
             return AdminLoginOutcome::PasswordChangeRequired {
                 username: cmd.username,
+            };
+        }
+
+        // 6.6. The second step. The counter is not cleared before the second factor passes (SEC3).
+        if has_totp {
+            return AdminLoginOutcome::MfaRequired {
+                mfa_ticket: self.second_factor.issue_ticket(
+                    TicketPurpose::AdminConsole,
+                    tenant_id,
+                    user.id,
+                    now,
+                ),
             };
         }
 

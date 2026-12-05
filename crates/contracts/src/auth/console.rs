@@ -61,9 +61,9 @@ pub enum InternalAdminAuthenticateResponse {
     PolicyDenied,
     /// An authentication policy required MFA, but there is no usable authenticator (confirmed TOTP) (AP2).
     MfaEnrollmentRequired,
-    /// An authentication policy requires MFA and an authenticator is registered (AP2). Admin console login has no
-    /// second-factor input step, so it guides the user to pass MFA via portal login before entering.
-    MfaRequired,
+    /// The password passed and TOTP is set up: go to the second step (task #1184). web puts `mfa_ticket` in a
+    /// cookie and shows `/{tenant_id}/admin/login/mfa`. SSO is not issued yet.
+    MfaRequired { mfa_ticket: String },
     /// api internal error.
     Internal,
     /// Authenticated, but on an unregistered device in an organization limited to registered devices (task #916, ADR-0079).
@@ -112,8 +112,10 @@ pub enum InternalAdminChangePasswordResponse {
     PolicyDenied,
     /// Changed, but an authentication policy requires MFA and there is no usable authenticator (AP2).
     MfaEnrollmentRequired,
-    /// Changed, but an authentication policy requires MFA (an authenticator is registered; AP2).
-    MfaRequired,
+    /// Changed, and TOTP is set up: go to the second step with `mfa_ticket` (task #1184).
+    MfaRequired {
+        mfa_ticket: String,
+    },
     Internal,
     /// Authenticated, but on an unregistered device in an organization limited to registered devices (task #916, ADR-0079).
     /// No SSO cookie. web puts `ticket` in a cookie and sends the user to the device registration screen.
@@ -270,6 +272,47 @@ pub enum InternalPortalMfaResponse {
     /// api internal error.
     Internal,
     /// Authenticated, but on an unregistered device in an organization limited to registered devices (task #916, ADR-0079).
+    /// No SSO cookie. web puts `ticket` in a cookie and sends the user to the device registration screen.
+    DeviceEnrollmentRequired { ticket: String },
+}
+
+/// Request of the admin console's second step (`POST /internal/authenticate/admin/mfa`, task #1184).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InternalAdminMfaRequest {
+    #[serde(default)]
+    pub tenant_id: Option<String>,
+    /// The signed ticket returned in [`InternalAdminAuthenticateResponse::MfaRequired`].
+    pub mfa_ticket: String,
+    pub totp_code: String,
+    #[serde(default)]
+    pub ip_address: Option<String>,
+    #[serde(default)]
+    pub user_agent: Option<String>,
+}
+
+/// Response of the admin console's second step. On success returns the SSO session id.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum InternalAdminMfaResponse {
+    Success {
+        sso_session_id: String,
+        sso_absolute_ttl_secs: u64,
+    },
+    /// Wrong code (can retry while the ticket is valid). Counted as a failed sign-in.
+    InvalidCode,
+    /// The account is locked (this failure reached the limit, or it was already locked). Start over from login.
+    Locked,
+    /// The admin permission was revoked after the ticket was issued.
+    Forbidden,
+    /// The ticket is invalid or expired (start over from login).
+    TicketExpired,
+    /// Refused by an authentication policy (AP2; when the policy changed after the ticket was issued).
+    PolicyDenied,
+    /// Per-IP rate limit exceeded.
+    RateLimited,
+    /// api internal error.
+    Internal,
+    /// Authenticated, but on an unregistered device in an organization limited to registered devices (task #916).
     /// No SSO cookie. web puts `ticket` in a cookie and sends the user to the device registration screen.
     DeviceEnrollmentRequired { ticket: String },
 }

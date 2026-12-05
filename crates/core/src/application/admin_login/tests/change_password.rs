@@ -193,3 +193,19 @@ async fn unverified_email_is_refused_before_saving() {
     assert!(!password_was_changed(&a));
     assert_eq!(a.w.failed_count(), 2);
 }
+
+/// Like the portal, a user with TOTP saves the new password and then goes to the second step (task #1184
+/// point 1).
+#[tokio::test]
+async fn totp_user_goes_to_the_second_step_after_the_change() {
+    let a = AdminWorld::setup();
+    must_change(&a, 0);
+    a.w.give_totp();
+    assert_eq!(
+        a.change_password(PASSWORD, NEW_PASSWORD).await,
+        "MfaRequired"
+    );
+    assert_eq!(a.w.trail(), ["password.changed"]);
+    assert!(password_was_changed(&a));
+    assert_eq!(a.w.sso_sessions_created(), 0);
+}

@@ -110,7 +110,7 @@ pub(super) fn reshow_mfa(
         status,
         Html(render(&PortalMfa {
             messages,
-            tenant_prefix,
+            action: &format!("{tenant_prefix}/login/mfa"),
             csrf,
             error_key: Some(error_key),
         })),

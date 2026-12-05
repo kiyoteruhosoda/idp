@@ -10,6 +10,11 @@ pub(super) fn entry() -> Router<WebState> {
             "/admin/login",
             get(admin_console::login_page).post(admin_console::login),
         )
+        // The second step after the password (task #1184).
+        .route(
+            "/admin/login/mfa",
+            get(admin_console::mfa_page).post(admin_console::mfa_submit),
+        )
         .route(
             "/admin/password-change",
             get(admin_console::password_change_page).post(admin_console::password_change),

@@ -24,7 +24,7 @@ use crate::application::account_security::{
 use crate::application::account_tenants::ListTenantsOutcome;
 use crate::application::account_theme::{UpdateThemeCommand, UpdateThemeOutcome};
 use crate::application::admin_login::{
-    AdminChangePasswordCommand, AdminLoginCommand, AdminLoginOutcome,
+    AdminChangePasswordCommand, AdminLoginCommand, AdminLoginOutcome, AdminMfaCommand,
 };
 use crate::application::audit::RequestContext;
 use crate::application::authenticator_management::AuthenticatorManagementError;
@@ -60,14 +60,14 @@ use assay_contracts::auth::{
     InternalAccountUpdateNameResponse, InternalAccountUpdateThemeRequest,
     InternalAccountUpdateThemeResponse, InternalAdminAuthenticateRequest,
     InternalAdminAuthenticateResponse, InternalAdminChangePasswordRequest,
-    InternalAdminChangePasswordResponse, InternalAuthenticateRequest, InternalAuthenticateResponse,
-    InternalChangePasswordRequest, InternalChangePasswordResponse, InternalLogoutRequest,
-    InternalPasswordResetCompleteRequest, InternalPasswordResetCompleteResponse,
-    InternalPasswordResetRequestRequest, InternalPasswordResetRequestResponse,
-    InternalPortalAuthenticateRequest, InternalPortalAuthenticateResponse,
-    InternalPortalChangePasswordRequest, InternalPortalChangePasswordResponse,
-    InternalPortalMfaRequest, InternalPortalMfaResponse, InternalStepUpCheckRequest,
-    InternalStepUpCheckResponse, InternalStepUpPasskeyBeginRequest,
+    InternalAdminChangePasswordResponse, InternalAdminMfaRequest, InternalAdminMfaResponse,
+    InternalAuthenticateRequest, InternalAuthenticateResponse, InternalChangePasswordRequest,
+    InternalChangePasswordResponse, InternalLogoutRequest, InternalPasswordResetCompleteRequest,
+    InternalPasswordResetCompleteResponse, InternalPasswordResetRequestRequest,
+    InternalPasswordResetRequestResponse, InternalPortalAuthenticateRequest,
+    InternalPortalAuthenticateResponse, InternalPortalChangePasswordRequest,
+    InternalPortalChangePasswordResponse, InternalPortalMfaRequest, InternalPortalMfaResponse,
+    InternalStepUpCheckRequest, InternalStepUpCheckResponse, InternalStepUpPasskeyBeginRequest,
     InternalStepUpPasskeyBeginResponse, InternalStepUpPasskeyVerifyRequest,
     InternalStepUpPasskeyVerifyResponse, InternalStepUpVerifyRequest, InternalStepUpVerifyResponse,
     PasswordRejectionReason,

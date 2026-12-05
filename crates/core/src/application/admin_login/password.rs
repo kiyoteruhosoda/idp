@@ -104,6 +104,13 @@ impl AdminLoginService {
             return AdminLoginOutcome::Forbidden;
         }
 
+        // A user with TOTP set up saves the new password and then goes to the second step (task #1184 point 1;
+        // same as the portal).
+        let has_totp = match self.second_factor.has_confirmed_totp(user.id).await {
+            Ok(v) => v,
+            Err(e) => return AdminLoginOutcome::Internal(e),
+        };
+
         // Authentication policy evaluation (AP2). This path also issues SSO, so the same rules as `login` apply.
         if let Err(outcome) = self
             .check_policy(
@@ -111,6 +118,7 @@ impl AdminLoginService {
                 user.id,
                 &[AuthenticationMethod::Password],
                 false,
+                has_totp,
                 ctx,
             )
             .await
@@ -168,6 +176,17 @@ impl AdminLoginService {
                     ctx,
                 )
                 .await;
+        }
+
+        if has_totp {
+            return AdminLoginOutcome::MfaRequired {
+                mfa_ticket: self.second_factor.issue_ticket(
+                    TicketPurpose::AdminConsole,
+                    tenant_id,
+                    user.id,
+                    now,
+                ),
+            };
         }
 
         if let Err(e) = self.credentials.clear_failures(&user).await {

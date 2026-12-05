@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// The second-step request of a direct sign-in, and the endpoint and response that go with it.
+pub trait SecondStepRequest: serde::Serialize + Sync {
+    const PATH: &'static str;
+    type Response: serde::de::DeserializeOwned;
+}
+
+impl SecondStepRequest for InternalPortalMfaRequest {
+    const PATH: &'static str = "/internal/authenticate/portal/mfa";
+    type Response = InternalPortalMfaResponse;
+}
+
+impl SecondStepRequest for InternalAdminMfaRequest {
+    const PATH: &'static str = "/internal/authenticate/admin/mfa";
+    type Response = InternalAdminMfaResponse;
+}
+
 impl ApiClient {
     /// Resumes the authorization flow (`POST /internal/authorize/resume`, ADR-0018 decision 2). Passes the single-use handle received
     /// in the handoff from `/authorize` and our domain's SSO cookie value, delegating the SSO decision and code issuance
@@ -100,14 +116,14 @@ impl ApiClient {
             .await
     }
 
-    /// Portal TOTP verification (`POST /internal/authenticate/portal/mfa`).
-    pub async fn authenticate_portal_mfa(
+    /// The second step of a direct sign-in (the portal's or the admin console's; the request type picks the
+    /// endpoint, see [`SecondStepRequest`]).
+    pub async fn authenticate_second_step<R: SecondStepRequest>(
         &self,
         correlation_id: &str,
-        req: &InternalPortalMfaRequest,
-    ) -> Result<InternalPortalMfaResponse, InternalCallError> {
-        self.post_internal("/internal/authenticate/portal/mfa", correlation_id, req)
-            .await
+        req: &R,
+    ) -> Result<R::Response, InternalCallError> {
+        self.post_internal(R::PATH, correlation_id, req).await
     }
 
     /// Portal forced password change (`POST /internal/authenticate/portal/change-password`, ADR-0009 §5).

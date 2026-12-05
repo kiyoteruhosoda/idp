@@ -42,6 +42,7 @@
 "/admin/external-idps/{id}/update",post(admin_external_idps_console::update)
 "/admin/invitations",get(admin_invitations_console::new_form).post(admin_invitations_console::create)
 "/admin/login",get(admin_console::login_page).post(admin_console::login)
+"/admin/login/mfa",get(admin_console::mfa_page).post(admin_console::mfa_submit)
 "/admin/logout",post(admin_console::logout)
 "/admin/logs",get(admin_status_console::application_logs)
 "/admin/manifest.webmanifest",get(web_app_manifest::manifest)
