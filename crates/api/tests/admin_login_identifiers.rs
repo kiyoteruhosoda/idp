@@ -93,9 +93,12 @@ async fn audit_reasons(pool: &MySqlPool, tenant_id: &str, event_type: &str) -> V
     .collect()
 }
 
-/// Creates one user by self-registration and returns its internal ID.
+/// Creates one user by self-registration and returns its internal ID. Its email is marked verified, so the
+/// admin console's sign-in reaches the permission check (an unverified email is refused before it; task #1184
+/// point 2) and these tests see what the identifier resolved to.
 async fn register(env: &support::TestEnv, username: &str, password: &str) -> String {
     support::register_user(&env.app, &env.root_tenant_id, username, password).await;
+    support::mark_email_verified(&env.pool, &env.root_tenant_id, username).await;
     support::find_user_id_by_username(&env.pool, &env.root_tenant_id, username)
         .await
         .expect("registered user")
