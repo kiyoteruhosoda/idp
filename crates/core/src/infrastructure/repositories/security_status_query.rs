@@ -48,9 +48,9 @@ fn count(row: &MySqlRow, name: &str) -> Result<u32> {
 /// Identifies an app by (organization, client_id).
 type AppKey = (String, String);
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 #[async_trait]
 impl SecurityStatusQuery for SqlxSecurityStatusQuery {
-    #[expect(clippy::too_many_lines, reason = "legacy")]
     async fn session_contexts(&self, user_id: Uuid) -> Result<Vec<SessionContextStatus>> {
         let rows = sqlx::query(
             "SELECT x.session_hash, x.device_hash, x.country, x.passkey_verified_at, \

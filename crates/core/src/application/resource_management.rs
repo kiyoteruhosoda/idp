@@ -44,7 +44,6 @@ pub struct ResourceManagementService {
 }
 
 impl ResourceManagementService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         resources: Arc<dyn ProtectedResourceRepository>,
         audit: Arc<AuditService>,

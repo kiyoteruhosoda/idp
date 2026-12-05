@@ -11,7 +11,7 @@ for line in open(sys.argv[2], encoding="utf-8", errors="replace"):
         continue
     m = m["message"]
     code = (m.get("code") or {}).get("code") or ""
-    if not code.startswith("clippy::"):
+    if not code:
         continue
     for sp in m.get("spans", []):
         if sp.get("is_primary"):

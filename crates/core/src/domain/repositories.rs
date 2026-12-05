@@ -974,11 +974,11 @@ pub trait UserDeviceRepository: Send + Sync {
 ///
 /// Every write is "a copy for the history", and failures never stop sign-in or token issuance
 /// (callers log and continue).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 #[async_trait]
 pub trait SignInHistoryRepository: Send + Sync {
     /// Writes a successful sign-in. If the same `sid` already exists, does nothing and returns
     /// `false` (a duplicate request).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_success(&self, sign_in: &SignInSuccess) -> Result<bool>;
     /// Writes a refused sign-in.
     async fn record_failure(&self, failure: &SignInFailure) -> Result<()>;
@@ -1345,10 +1345,10 @@ pub trait ClientPermissionRepository: Send + Sync {
 /// The three tables share one trait so that half-finished states such as **an app removed with only
 /// its bindings left** are never created. Neither bindings nor assignments mean anything without
 /// identifying the app.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 #[async_trait]
 pub trait ApplicationRepository: Send + Sync {
     /// Registers an app.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn create(&self, application: &Application) -> Result<()>;
     /// Looks up an app in the tenant by surrogate key. Rows of other tenants give `None`.
     async fn find_by_id(&self, tenant_id: TenantId, id: Uuid) -> Result<Option<Application>>;
@@ -2102,9 +2102,9 @@ pub trait ApproverEnrollmentRepository: Send + Sync {
 
 /// A "continue with the app" request (5 minutes). Each state transition happens once via "write
 /// only when in the previous state".
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 #[async_trait]
 pub trait ApprovalRequestRepository: Send + Sync {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn insert(&self, request: &crate::domain::app_approver::ApprovalRequest) -> Result<()>;
     async fn find(
         &self,
