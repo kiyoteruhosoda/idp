@@ -17,24 +17,15 @@ impl PortalLoginService {
         let now = self.clock.now();
         let tenant_id = tenant.tenant_id();
 
-        // The first half up to the account checks (`credential_check`). An account that cannot sign in is turned
-        // away without an audit entry or a password check (`Screening::PasswordChange`; task #1184 point 3).
+        // The first half up to the account checks (`credential_check`, same as sign-in: an account that cannot
+        // sign in spends one password check and is audited. Task #1184 point 3).
         let attempt = self.attempt(tenant_id, now, ctx);
-        if let Err(refusal) = self
-            .credentials
-            .admit(&attempt, RateLimitAudit::Record)
-            .await
-        {
+        if let Err(refusal) = self.credentials.admit(&attempt).await {
             return refusal.into();
         }
         let user = match self
             .credentials
-            .find_account(
-                &attempt,
-                &cmd.username,
-                &cmd.current_password,
-                Screening::PasswordChange,
-            )
+            .find_account(&attempt, &cmd.username, &cmd.current_password)
             .await
         {
             Ok(user) => user,

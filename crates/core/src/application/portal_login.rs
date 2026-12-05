@@ -31,9 +31,7 @@ use crate::application::authentication_policy_gate::{
 use crate::application::authenticator_management::{
     consume_single_use_code, is_blocked_in_registry,
 };
-use crate::application::credential_check::{
-    Attempt, CredentialCheck, FailureCount, RateLimitAudit, Refusal, Screening,
-};
+use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::passkey_assertion::{

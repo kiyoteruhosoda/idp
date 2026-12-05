@@ -28,9 +28,9 @@ async fn change_saves_the_password_signs_in_and_clears_the_counter() {
     assert_eq!(a.w.failed_count(), 0);
 }
 
-/// Unlike `login`, a rate-limited change records no audit event (pinned as it is today).
+/// Like `login`, a rate-limited change is audited (task #1184 point 4).
 #[tokio::test]
-async fn rate_limited_change_is_not_audited() {
+async fn rate_limited_change_is_audited_and_stops() {
     let a = AdminWorld::setup();
     must_change(&a, 0);
     a.w.block_rate_limit();
@@ -39,12 +39,12 @@ async fn rate_limited_change_is_not_audited() {
         a.change_password(PASSWORD, NEW_PASSWORD).await,
         "RateLimited"
     );
-    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+    assert_eq!(a.w.trail(), ["login.failed ip_rate_limited"]);
     assert_eq!(verifies(), 0);
 }
 
 #[tokio::test]
-async fn unknown_user_spends_one_password_check_without_audit() {
+async fn unknown_user_spends_one_password_check_and_is_audited() {
     let a = AdminWorld::setup();
     a.w.edit_user(|u| u.preferred_username = Some("someone-else".to_string()));
     reset_verifies();
@@ -52,20 +52,21 @@ async fn unknown_user_spends_one_password_check_without_audit() {
         a.change_password(PASSWORD, NEW_PASSWORD).await,
         "InvalidCredentials"
     );
-    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+    assert_eq!(a.w.trail(), ["login.failed unknown_user"]);
     assert_eq!(verifies(), 1);
 }
 
-/// Unlike `login`, the locked and disabled branches spend no password check and record no audit event
-/// (pinned as it is today).
+/// Like `login`, the locked and disabled branches spend one password check (so the response time does not
+/// tell them apart; task #590) and are audited with their reason (task #1184 point 3).
 #[tokio::test]
-async fn locked_and_disabled_users_are_refused_without_a_password_check() {
+async fn locked_and_disabled_users_spend_one_password_check_and_are_audited() {
     let a = AdminWorld::setup();
     must_change(&a, 2);
     a.w.edit_user(|u| u.locked_until = Some(now() + time::Duration::hours(1)));
     reset_verifies();
     assert_eq!(a.change_password(PASSWORD, NEW_PASSWORD).await, "Locked");
-    assert_eq!(verifies(), 0, "locked");
+    assert_eq!(verifies(), 1, "locked");
+    assert_eq!(a.w.trail(), ["login.locked account_locked"]);
     assert_eq!(a.w.failed_count(), 2);
 
     let a = AdminWorld::setup();
@@ -76,8 +77,8 @@ async fn locked_and_disabled_users_are_refused_without_a_password_check() {
         a.change_password(PASSWORD, NEW_PASSWORD).await,
         "InvalidCredentials"
     );
-    assert_eq!(verifies(), 0, "disabled");
-    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+    assert_eq!(verifies(), 1, "disabled");
+    assert_eq!(a.w.trail(), ["login.failed account_not_active"]);
 }
 
 #[tokio::test]
@@ -128,14 +129,14 @@ async fn resubmitted_change_signs_in_without_saving_again() {
     assert_eq!(a.w.trail(), SIGNED_IN);
 }
 
-/// Unlike `login`, a non-admin is refused here without an audit event (pinned as it is today).
+/// Like `login`, a non-admin is refused with an audit event (task #1184 point 4).
 #[tokio::test]
-async fn non_admin_is_forbidden_without_audit_and_without_saving() {
+async fn non_admin_is_forbidden_with_audit_and_without_saving() {
     let a = AdminWorld::setup();
     must_change(&a, 0);
     a.revoke_admin();
     assert_eq!(a.change_password(PASSWORD, NEW_PASSWORD).await, "Forbidden");
-    assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
+    assert_eq!(a.w.trail(), ["login.failed missing_admin_permission"]);
     assert!(!password_was_changed(&a));
 }
 

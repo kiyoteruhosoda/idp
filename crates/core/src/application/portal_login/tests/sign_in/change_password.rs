@@ -43,27 +43,28 @@ async fn rate_limited_change_is_audited_and_stops() {
 }
 
 #[tokio::test]
-async fn unknown_user_spends_one_password_check_without_audit() {
+async fn unknown_user_spends_one_password_check_and_is_audited() {
     let w = SignInWorld::setup();
     w.edit_user(|u| u.preferred_username = Some("someone-else".to_string()));
     reset_verifies();
     let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
     assert_eq!(change_name(&outcome), "InvalidCredentials");
-    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+    assert_eq!(w.trail(), ["login.failed unknown_user"]);
     assert_eq!(verifies(), 1);
 }
 
-/// Unlike `login`, the locked and disabled branches of this path spend no password check and record no
-/// audit event (pinned as it is today).
+/// Like `login`, the locked and disabled branches of this path spend one password check (so the response
+/// time does not tell them apart; task #590) and are audited with their reason (task #1184 point 3).
 #[tokio::test]
-async fn locked_and_disabled_users_are_refused_without_a_password_check() {
+async fn locked_and_disabled_users_spend_one_password_check_and_are_audited() {
     let w = SignInWorld::setup();
     must_change(&w, 2);
     w.edit_user(|u| u.locked_until = Some(now() + time::Duration::hours(1)));
     reset_verifies();
     let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
     assert_eq!(change_name(&outcome), "Locked");
-    assert_eq!(verifies(), 0, "locked");
+    assert_eq!(verifies(), 1, "locked");
+    assert_eq!(w.trail(), ["login.locked account_locked"]);
     assert_eq!(w.failed_count(), 2);
 
     let w = SignInWorld::setup();
@@ -72,8 +73,8 @@ async fn locked_and_disabled_users_are_refused_without_a_password_check() {
     reset_verifies();
     let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
     assert_eq!(change_name(&outcome), "InvalidCredentials");
-    assert_eq!(verifies(), 0, "disabled");
-    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+    assert_eq!(verifies(), 1, "disabled");
+    assert_eq!(w.trail(), ["login.failed account_not_active"]);
 }
 
 #[tokio::test]
