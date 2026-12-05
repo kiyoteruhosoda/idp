@@ -11,7 +11,6 @@
 use super::{api_internal_error, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::dto::{LoginForm, LoginPageQuery};
 use crate::handler_context::HandlerContext;
 use crate::handler_context::HandlerRef;
@@ -26,7 +25,7 @@ use assay_contracts::auth::{
     InternalAuthorizeResumeRequest, InternalAuthorizeResumeResponse,
 };
 use assay_contracts::csrf::login_csrf_token;
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
@@ -329,14 +328,16 @@ fn render_form(
 }
 
 /// Performs login. Calls the api's internal authentication and, on success, issues the SSO cookie and 302s to `redirect_to`.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn login(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
     Extension(rp_context): Extension<RpLoginContext>,
-    headers: HeaderMap,
     Form(form): Form<LoginForm>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

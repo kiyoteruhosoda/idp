@@ -344,14 +344,16 @@ pub async fn verify_page(
 }
 
 /// TOTP input processing (`POST /mfa/totp`). Verifies the code and, on success, issues the SSO cookie and redirects.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn verify(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
     Extension(rp_context): Extension<RpLoginContext>,
-    headers: HeaderMap,
     Form(form): Form<TotpLoginForm>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

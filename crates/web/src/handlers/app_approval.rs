@@ -180,13 +180,15 @@ pub struct CompleteQuery {
 }
 
 /// Browser opened by the authenticator app (`GET /{tenant_id}/login/app/complete`).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn complete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Query(query): Query<CompleteQuery>,
 ) -> Response {
     let loc = locale(&headers);
