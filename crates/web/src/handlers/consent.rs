@@ -8,6 +8,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::dto::ConsentForm;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, see_other};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -86,13 +87,15 @@ pub async fn consent_page(
 }
 
 /// Processes the consent form. `action` = `approve` grants consent, `deny` denies it.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn consent(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ConsentForm>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

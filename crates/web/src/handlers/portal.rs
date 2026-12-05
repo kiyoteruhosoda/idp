@@ -11,7 +11,6 @@
 use super::{api_internal_error, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_valid, portal_csrf_token, portal_csrf_valid};
 use crate::dto::{ForcedPasswordChangeForm, LoginForm, LogoutForm, PortalTotpForm};
 use crate::handler_context::HandlerContext;
@@ -234,13 +233,15 @@ pub async fn password_change_page(Extension(tenant): Extension<WebTenant>) -> Re
 
 /// Performs the portal forced password change (`POST /{tenant_id}/login/password-change`, ADR-0009 §5).
 /// On success issues the SSO cookie and 302s to the account screen (reuses the same shared screen as the admin console).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn password_change(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ForcedPasswordChangeForm>,
 ) -> Response {
     // CSRF verification (compared with the same portal_csrf seed as at login).
@@ -424,13 +425,15 @@ pub async fn mfa_page(
 }
 
 /// Portal TOTP verification (`POST /{tenant_id}/login/mfa`).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn mfa_submit(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<PortalTotpForm>,
 ) -> Response {
     // Note: `Messages` (FluentBundle) is !Send, so it is not held across the api await

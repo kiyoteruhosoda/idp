@@ -7,14 +7,13 @@
 use super::{api_internal_error, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::dto::{FormPageQuery, PasswordChangeForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{form_retry_error_key, forwarded_context, found, see_other};
 use crate::i18n::Messages;
 use crate::login_context::RpLoginContext;
 use crate::state::WebState;
 use crate::templates::{render, MessagePage, PasswordChangeTemplate};
-use crate::tenant::WebTenant;
 use assay_contracts::auth::{InternalChangePasswordRequest, InternalChangePasswordResponse};
 use assay_contracts::csrf::login_csrf_token;
 use axum::extract::{Extension, Query, State};
@@ -52,14 +51,16 @@ pub async fn page(
 }
 
 /// Performs the password change. On success it issues the SSO cookie like `LoginService` → 302 to `redirect_to`.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn submit(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
     Extension(rp_context): Extension<RpLoginContext>,
-    headers: HeaderMap,
     Form(form): Form<PasswordChangeForm>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

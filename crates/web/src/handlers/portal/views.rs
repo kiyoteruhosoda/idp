@@ -1,6 +1,7 @@
 //! Rendering the portal's forms again with a message.
 
 use super::*;
+use crate::correlation::CorrelationId;
 
 pub(super) fn render_login_form(
     messages: &Messages,

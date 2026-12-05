@@ -155,12 +155,14 @@ pub struct DetailQuery {
 }
 
 /// Screen for one service account (`GET /{tenant_id}/admin/service-accounts/{client_id}`).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn service_account_detail(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Query(query): Query<DetailQuery>,
 ) -> Response {

@@ -366,13 +366,15 @@ pub struct LoginCompleteJsonResponse {
     pub error: Option<String>,
 }
 
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn login_complete_api(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Json(body): Json<LoginCompleteBody>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

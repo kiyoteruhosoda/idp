@@ -11,21 +11,18 @@
 use super::{api_internal_error, internal_call_status};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::device_observation::DEVICE_COOKIE;
 use crate::handler_context::HandlerContext;
 use crate::handler_context::HandlerRef;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::Messages;
-use crate::state::WebState;
 use crate::templates::{
     browser_summary, duration_label, render, AppTokensView, BelongingView, ConnectedAppView,
     PolicyView, SecurityApproverKeyView, SecurityDeviceView, SecuritySessionView,
     SecuritySshKeyView, SecurityStatusView, SessionStatusView, SignInAppView, SignInRefreshView,
     SignInView, UserSecurity, WarningView,
 };
-use crate::tenant::WebTenant;
 use assay_contracts::auth::{
     AccountAppTokens, AccountBelonging, AccountOccurrences, AccountSessionStatus,
     AccountSignInEntry, InternalAccountDevicesRequest, InternalAccountDevicesResponse,
@@ -42,8 +39,8 @@ use assay_contracts::auth::{
     InternalAccountSshKeysRequest, InternalAccountSshKeysResponse,
 };
 use assay_contracts::utc::UtcInstant;
-use axum::extract::{Extension, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Extension, Query};
+use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
 use serde::Deserialize;
@@ -113,13 +110,15 @@ pub struct ReissueTokensForm {
 }
 
 /// Security screen (`GET /{tenant_id}/settings/security`).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn page(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Query(query): Query<SecurityQuery>,
 ) -> Response {
     let locale = locale(&headers);

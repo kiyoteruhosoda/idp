@@ -162,13 +162,15 @@ pub async fn login_page(
 }
 
 /// Admin login processing (`POST /{tenant_id}/admin/login`). CSRF is verified in web; credentials are delegated to the api.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn login(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<LoginForm>,
 ) -> Response {
     // CSRF verification (recompute the token from the cookie seed and compare). FluentBundle is not Send, so create it per branch.
@@ -311,13 +313,15 @@ pub async fn password_change_page(Extension(tenant): Extension<WebTenant>) -> Re
 }
 
 /// Performs the forced password change (`POST /{tenant_id}/admin/password-change`, ADR-0009 §5).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn password_change(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ForcedPasswordChangeForm>,
 ) -> Response {
     let csrf_id = cookies::get(
