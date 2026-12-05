@@ -307,6 +307,9 @@ pub async fn admin_login_complete(
             InternalAdminPasskeyLoginCompleteResponse::InvalidCredential
         }
         AdminLoginOutcome::Forbidden => InternalAdminPasskeyLoginCompleteResponse::Forbidden,
+        AdminLoginOutcome::EmailVerificationRequired => {
+            InternalAdminPasskeyLoginCompleteResponse::EmailVerificationRequired
+        }
         AdminLoginOutcome::PolicyDenied => InternalAdminPasskeyLoginCompleteResponse::PolicyDenied,
         AdminLoginOutcome::DeviceEnrollmentRequired { ticket } => {
             InternalAdminPasskeyLoginCompleteResponse::DeviceEnrollmentRequired { ticket }
@@ -406,6 +409,7 @@ fn admin_outcome_label(outcome: &AdminLoginOutcome) -> &'static str {
         AdminLoginOutcome::InvalidCredentials => "invalid_credentials",
         AdminLoginOutcome::Locked => "locked",
         AdminLoginOutcome::Forbidden => "forbidden",
+        AdminLoginOutcome::EmailVerificationRequired => "email_verification_required",
         AdminLoginOutcome::WeakPassword(_) => "weak_password",
         AdminLoginOutcome::PolicyDenied => "policy_denied",
         AdminLoginOutcome::DeviceEnrollmentRequired { .. } => "device_enrollment_required",

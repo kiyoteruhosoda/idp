@@ -226,6 +226,8 @@ pub enum InternalAdminPasskeyLoginCompleteResponse {
     InvalidCredential,
     /// The passkey is correct but no tenant admin permission is held.
     Forbidden,
+    /// The passkey is correct but the email is unverified (SEC6b). Guides the user to follow the confirmation link.
+    EmailVerificationRequired,
     /// Refused by an authentication policy (AP2; spec §7.4 `deny`).
     PolicyDenied,
     /// Per-IP rate limit exceeded.

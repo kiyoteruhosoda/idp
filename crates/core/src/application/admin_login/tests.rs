@@ -159,6 +159,7 @@ fn name(outcome: &AdminLoginOutcome) -> String {
         AdminLoginOutcome::InvalidCredentials => "InvalidCredentials".into(),
         AdminLoginOutcome::Locked => "Locked".into(),
         AdminLoginOutcome::Forbidden => "Forbidden".into(),
+        AdminLoginOutcome::EmailVerificationRequired => "EmailVerificationRequired".into(),
         AdminLoginOutcome::WeakPassword(_) => "WeakPassword".into(),
         AdminLoginOutcome::PolicyDenied => "PolicyDenied".into(),
         AdminLoginOutcome::PasskeyChallengeNotFound => "PasskeyChallengeNotFound".into(),

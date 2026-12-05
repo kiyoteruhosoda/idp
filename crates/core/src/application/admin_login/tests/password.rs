@@ -104,12 +104,39 @@ async fn totp_user_signs_in_with_the_password_alone() {
     assert_eq!(a.w.trail(), SIGNED_IN);
 }
 
-/// The admin console has no email verification gate (the portal has one; pinned as it is today).
+/// Like the portal and OIDC sign-in, an unverified email is refused right after the password (SEC6b; task
+/// #1184 point 2). The password was right, so the counter is neither raised nor cleared.
 #[tokio::test]
-async fn unverified_email_still_signs_in() {
+async fn unverified_email_is_refused_after_the_password() {
+    let a = AdminWorld::setup();
+    a.w.edit_user(|u| {
+        u.email_verified = false;
+        u.failed_login_count = 2;
+    });
+    assert_eq!(a.login(PASSWORD).await, "EmailVerificationRequired");
+    assert_eq!(a.w.trail(), ["login.failed email_not_verified"]);
+    assert_eq!(a.w.failed_count(), 2);
+    assert_eq!(a.w.sso_sessions_created(), 0);
+}
+
+/// The email gate comes before the permission check, as on the portal (where it follows the password).
+#[tokio::test]
+async fn unverified_email_is_checked_before_the_permission() {
+    let a = AdminWorld::setup();
+    a.revoke_admin();
+    a.w.edit_user(|u| u.email_verified = false);
+    assert_eq!(a.login(PASSWORD).await, "EmailVerificationRequired");
+    assert_eq!(a.w.trail(), ["login.failed email_not_verified"]);
+}
+
+/// A wrong password of an unverified user is counted like anyone else's (the gate follows the password).
+#[tokio::test]
+async fn wrong_password_of_an_unverified_user_is_counted() {
     let a = AdminWorld::setup();
     a.w.edit_user(|u| u.email_verified = false);
-    assert_eq!(a.login(PASSWORD).await, "Success");
+    assert_eq!(a.login("wrong").await, "InvalidCredentials");
+    assert_eq!(a.w.trail(), ["login.failed invalid_password"]);
+    assert_eq!(a.w.failed_count(), 1);
 }
 
 #[tokio::test]

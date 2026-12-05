@@ -52,6 +52,8 @@ pub enum InternalAdminAuthenticateResponse {
     Locked,
     /// Credentials are correct but no tenant admin permission is held.
     Forbidden,
+    /// Credentials are correct but the email is unverified (SEC6b). Guides the user to follow the confirmation link.
+    EmailVerificationRequired,
     /// Authenticated and holds admin permission, but `must_change_password` (ADR-0009 §5). Leads to the password change screen.
     /// `username` returns the input as is for redisplaying the form. SSO is not issued yet.
     PasswordChangeRequired { username: String },
@@ -99,6 +101,8 @@ pub enum InternalAdminChangePasswordResponse {
     InvalidCredentials,
     Locked,
     Forbidden,
+    /// The current password is correct but the email is unverified (SEC6b). Nothing was saved.
+    EmailVerificationRequired,
     /// The new password does not satisfy the policy (length, breached, reused).
     WeakPassword {
         #[serde(default)]

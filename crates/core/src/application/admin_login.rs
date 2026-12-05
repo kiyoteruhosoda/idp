@@ -40,6 +40,7 @@ use crate::domain::repositories::{
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
+use crate::domain::user::User;
 use crate::domain::values::AuthenticationMethod;
 use std::sync::Arc;
 
@@ -115,6 +116,9 @@ pub enum AdminLoginOutcome {
     Locked,
     /// Credentials are correct but no tenant admin permission is held.
     Forbidden,
+    /// Credentials are correct but the account's email is unverified (SEC6b; same gate as the portal and OIDC
+    /// sign-in). Guides the user to follow the confirmation link.
+    EmailVerificationRequired,
     /// The new password does not meet strength requirements (`change_password` only).
     /// The new password does not satisfy the policy (length, breached, reused; AP7).
     WeakPassword(PasswordRejection),
@@ -323,6 +327,32 @@ impl AdminLoginService {
         }
     }
 
+    /// Email verification gate (SEC6b; task #1184 point 2). Same check and audit reason as the portal and OIDC
+    /// sign-in. Called only after the credentials were verified, so the verification state is not observable
+    /// without them (enumeration prevention).
+    async fn ensure_email_verified(
+        &self,
+        tenant_id: TenantId,
+        user: &User,
+        ctx: &RequestContext,
+    ) -> Result<(), AdminLoginOutcome> {
+        if user.email_verified {
+            return Ok(());
+        }
+        self.audit
+            .record(
+                AuditEventType::LoginFailed,
+                AuditResult::Failure,
+                Some(tenant_id),
+                Some(user.id),
+                None,
+                Some("email_not_verified"),
+                ctx,
+            )
+            .await;
+        Err(AdminLoginOutcome::EmailVerificationRequired)
+    }
+
     /// Records a policy refusal in the audit (AP2; same event type and reason format as OIDC login).
     async fn record_policy_denied(
         &self,
@@ -367,6 +397,11 @@ impl AdminLoginService {
             Ok(user) => user,
             Err(refusal) => return refusal.into(),
         };
+
+        // 5.5. Email verification gate (SEC6b), right after the password like the portal and OIDC sign-in.
+        if let Err(outcome) = self.ensure_email_verified(tenant_id, &user, ctx).await {
+            return outcome;
+        }
 
         // 6. Permission check (lock out users with correct credentials but no admin permission).
         //    Decided by exact match of admin permission scoped to the logged-in tenant (ADR-0009 §4;
