@@ -177,3 +177,19 @@ async fn weak_new_password_is_refused_without_saving() {
     assert_eq!(a.change_password(PASSWORD, "short").await, "WeakPassword");
     assert!(a.w.trail().is_empty(), "no audit event: {:?}", a.w.trail());
 }
+
+/// Like the portal, the forced change refuses an unverified email after the current password and before
+/// saving (SEC6b; task #1184 point 2).
+#[tokio::test]
+async fn unverified_email_is_refused_before_saving() {
+    let a = AdminWorld::setup();
+    must_change(&a, 2);
+    a.w.edit_user(|u| u.email_verified = false);
+    assert_eq!(
+        a.change_password(PASSWORD, NEW_PASSWORD).await,
+        "EmailVerificationRequired"
+    );
+    assert_eq!(a.w.trail(), ["login.failed email_not_verified"]);
+    assert!(!password_was_changed(&a));
+    assert_eq!(a.w.failed_count(), 2);
+}
