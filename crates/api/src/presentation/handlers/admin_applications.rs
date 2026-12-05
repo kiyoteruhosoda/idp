@@ -22,7 +22,6 @@ use crate::domain::values::{ApplicationStatus, AssignmentMode};
 use crate::presentation::admin::{
     ApplicationsRead, ApplicationsWrite, ManagementPrincipal, RequirePerms,
 };
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     AccountApplicationListResponse, AccountApplicationResponse, ApplicationAssignmentResponse,
     ApplicationBindingCandidateListResponse, ApplicationBindingCandidateResponse,
@@ -33,13 +32,13 @@ use crate::presentation::dto::{
     CreateApplicationBindingRequest, CreateApplicationRequest, UpdateApplicationRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
 
@@ -225,14 +224,15 @@ pub async fn get_application(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<CreateApplicationRequest>,
 ) -> Result<(StatusCode, Json<ApplicationResponse>), ApiError> {
     // ⚠ "Individual" when omitted. With "everyone" as the default, an app someone forgot to restrict would stay open to all.
@@ -240,11 +240,6 @@ pub async fn create_application(
         Some(raw) => parse_assignment_mode(raw, locale)?,
         None => AssignmentMode::Individual,
     };
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let application = state
         .applications_admin
         .create(
@@ -284,25 +279,21 @@ pub async fn create_application(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Json(body): Json<UpdateApplicationRequest>,
 ) -> Result<Json<ApplicationResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let status = parse_status(&body.status, locale)?;
     let assignment_mode = parse_assignment_mode(&body.assignment_mode, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .update(
@@ -340,22 +331,18 @@ pub async fn update_application(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)
@@ -381,23 +368,19 @@ pub async fn delete_application(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add_binding(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Json(body): Json<CreateApplicationBindingRequest>,
 ) -> Result<Json<ApplicationResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     // ⚠ `ApiMessages` (FluentBundle) is not `Send`. It can't be held across await, so
     // **fully decide what to add first** before entering the async call.
     let request = parse_binding_request(&body, locale)?;
@@ -530,23 +513,19 @@ fn parse_binding_request(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn remove_binding(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id, binding_id)): Path<(String, String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let binding = parse_id(&binding_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .unbind(tenant.context(), id, binding, &admin.actor, &ctx)
@@ -572,24 +551,20 @@ pub async fn remove_binding(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign_user(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Json(body): Json<CreateApplicationAssignmentRequest>,
 ) -> Result<Json<ApplicationDetailResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let request = parse_assignment_request(&body, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .assign(tenant.context(), id, request, &admin.actor, &ctx)
@@ -655,23 +630,19 @@ fn parse_assignment_request(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_user(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id, user_id)): Path<(String, String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let user = parse_user_id(&user_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .unassign_user(tenant.context(), id, user, &admin.actor, &ctx)
@@ -698,22 +669,18 @@ pub async fn unassign_user(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_service_account(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, application_id, client_id)): Path<(String, String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .applications_admin
         .unassign_service_account(tenant.context(), id, &client_id, &admin.actor, &ctx)

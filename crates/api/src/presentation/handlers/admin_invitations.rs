@@ -8,16 +8,12 @@
 
 use crate::application::invitation::InvitationError;
 use crate::presentation::admin::{MembersWrite, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{CreateInvitationRequest, InvitationCreatedResponse};
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
-use crate::presentation::state::AppState;
-use crate::presentation::tenant::ResolvedTenant;
+use crate::presentation::request_scope::RequestScope;
 use assay_contracts::utc::UtcInstant;
-use axum::extract::{Extension, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 
 /// Creates a guest invitation and returns the invitation token **only in this response**.
@@ -36,21 +32,17 @@ use axum::Json;
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_invitation(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<CreateInvitationRequest>,
 ) -> Result<(StatusCode, Json<InvitationCreatedResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let created = state
         .invitations
         .create_invitation(tenant.context(), &body.invitee, &admin.actor, &ctx)

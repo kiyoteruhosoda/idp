@@ -10,19 +10,19 @@ use crate::application::client_management::{
 use crate::domain::client::Client;
 use crate::domain::values::{ClientStatus, ClientType, GrantType, TokenEndpointAuthMethod};
 use crate::presentation::admin::{ClientsRead, ClientsWrite, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     ClientCreatedResponse, ClientListQueryParams, ClientListResponse, ClientRegisterRequest,
     ClientResponse, ClientSecretResponse, ClientStatusResponse, ClientUpdateRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::{map_admin_account_guard_error, request_context};
+use crate::presentation::handlers::map_admin_account_guard_error;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 
 /// Registers a client. `client_id` is auto-assigned. For confidential clients, returns `client_secret` in plaintext.
@@ -39,21 +39,17 @@ use axum::Json;
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_client(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<ClientRegisterRequest>,
 ) -> Result<(StatusCode, Json<ClientCreatedResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let client_type = ClientType::parse(&body.client_type).map_err(|_| {
         ApiError::BadRequest(ApiMessages::new(locale).get("api-client-type-invalid"))
     })?;
@@ -188,22 +184,18 @@ pub async fn get_client(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_client(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id)): Path<(String, String)>,
     Json(body): Json<ClientUpdateRequest>,
 ) -> Result<Json<ClientResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .admin_account_guard
         .ensure_may_manage_client(
@@ -258,21 +250,17 @@ pub async fn update_client(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn rotate_client_secret(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<Json<ClientSecretResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .admin_account_guard
         .ensure_may_manage_client(
@@ -312,21 +300,17 @@ pub async fn rotate_client_secret(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_client(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .admin_account_guard
         .ensure_may_manage_client(

@@ -13,15 +13,15 @@ use crate::application::login_identifier_management::{
 };
 use crate::domain::login_identifier::{LoginIdentifierType, UserLoginIdentifier};
 use crate::presentation::admin::{RequirePerms, UsersRead, UsersWrite};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::{map_admin_account_guard_error, request_context};
+use crate::presentation::handlers::map_admin_account_guard_error;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -135,15 +135,16 @@ pub async fn list_login_identifiers(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, Uuid)>,
-    headers: HeaderMap,
     Json(body): Json<LoginIdentifierCreateRequest>,
 ) -> Result<(StatusCode, Json<LoginIdentifierResponse>), ApiError> {
     state
@@ -156,11 +157,6 @@ pub async fn add_login_identifier(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let identifier_type =
         LoginIdentifierType::parse(body.identifier_type.trim()).map_err(|_| {
             ApiError::BadRequest(ApiMessages::new(locale).get("api-login-identifier-type-invalid"))
@@ -197,15 +193,16 @@ pub async fn add_login_identifier(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, Uuid, Uuid)>,
-    headers: HeaderMap,
     Json(body): Json<LoginIdentifierUpdateRequest>,
 ) -> Result<Json<LoginIdentifierResponse>, ApiError> {
     state
@@ -218,11 +215,6 @@ pub async fn update_login_identifier(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let updated = state
         .login_identifiers_admin
         .set_active(
@@ -257,15 +249,16 @@ pub async fn update_login_identifier(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn promote_primary_email(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, Uuid, Uuid)>,
-    headers: HeaderMap,
 ) -> Result<Json<LoginIdentifierResponse>, ApiError> {
     state
         .admin_account_guard
@@ -277,11 +270,6 @@ pub async fn promote_primary_email(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let promoted = state
         .login_identifiers_admin
         .promote_email(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)
@@ -303,15 +291,16 @@ pub async fn promote_primary_email(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, Uuid, Uuid)>,
-    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     state
         .admin_account_guard
@@ -323,11 +312,6 @@ pub async fn delete_login_identifier(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .login_identifiers_admin
         .remove(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)

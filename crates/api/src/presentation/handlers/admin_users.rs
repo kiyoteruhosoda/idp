@@ -12,7 +12,6 @@ use crate::application::user_management::{CreateUserCommand, UserManagementError
 use crate::domain::user::User;
 use crate::domain::values::UserStatus;
 use crate::presentation::admin::{RequirePerms, UsersRead, UsersWrite};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     CreateUserRequest, UpdateUserProfileRequest, UpdateUserStatusRequest, UserActiveTokensResponse,
     UserCreatedResponse, UserMfaResetResponse, UserPasswordResetResponse, UserSummaryResponse,
@@ -20,14 +19,15 @@ use crate::presentation::dto::{
 };
 use crate::presentation::error::ApiError;
 use crate::presentation::handlers::{
-    map_admin_account_guard_error, map_permission_management_error, request_context,
+    map_admin_account_guard_error, map_permission_management_error,
 };
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -57,21 +57,17 @@ pub struct UserSearchQuery {
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<CreateUserRequest>,
 ) -> Result<(StatusCode, Json<UserCreatedResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let created = state
         .users_admin
         .create_user(
@@ -186,14 +182,15 @@ pub async fn get_user(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_user_status(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Json(body): Json<UpdateUserStatusRequest>,
 ) -> Result<Json<UserSummaryResponse>, ApiError> {
@@ -211,11 +208,6 @@ pub async fn update_user_status(
     let status = UserStatus::parse(&body.status).map_err(|_| {
         ApiError::BadRequest(ApiMessages::new(locale).get("api-user-status-invalid"))
     })?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .users_lifecycle
         .set_status(tenant.context(), target, status, &admin.actor, &ctx)
@@ -251,14 +243,15 @@ pub async fn update_user_status(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_user_profile(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Json(body): Json<UpdateUserProfileRequest>,
 ) -> Result<Json<UserSummaryResponse>, ApiError> {
@@ -273,11 +266,6 @@ pub async fn update_user_profile(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let updated = state
         .users_lifecycle
         .update_profile(
@@ -311,14 +299,15 @@ pub async fn update_user_profile(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
@@ -332,11 +321,6 @@ pub async fn delete_user(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .users_lifecycle
         .delete_user(tenant.context(), target, &admin.actor, &ctx)
@@ -361,14 +345,15 @@ pub async fn delete_user(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_user_password(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<Json<UserPasswordResetResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
@@ -382,11 +367,6 @@ pub async fn reset_user_password(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let reset = state
         .users_lifecycle
         .reset_password(tenant.context(), target, &admin.actor, &ctx)
@@ -416,14 +396,15 @@ pub async fn reset_user_password(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_user_mfa(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<Json<UserMfaResetResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
@@ -437,11 +418,6 @@ pub async fn reset_user_mfa(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let reset = state
         .users_lifecycle
         .reset_mfa(tenant.context(), target, &admin.actor, &ctx)
@@ -473,14 +449,15 @@ pub async fn reset_user_mfa(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reissue_user_tokens(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<Json<UserTokenReissueResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
@@ -494,11 +471,6 @@ pub async fn reissue_user_tokens(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let reissue = state
         .users_lifecycle
         .reissue_tokens(tenant.context(), target, &admin.actor, &ctx)
@@ -566,14 +538,15 @@ pub async fn count_user_active_tokens(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unlock_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, user_id)): Path<(String, String)>,
 ) -> Result<Json<UserUnlockResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
@@ -587,11 +560,6 @@ pub async fn unlock_user(
         )
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let was_locked = state
         .users_lifecycle
         .unlock_account(tenant.context(), target, &admin.actor, &ctx)

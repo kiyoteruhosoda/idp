@@ -13,18 +13,17 @@ use crate::application::resource_management::ResourceManagementError;
 use crate::domain::resource::ProtectedResource;
 use crate::domain::values::ResourceStatus;
 use crate::presentation::admin::{RequirePerms, ResourcesRead, ResourcesWrite};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     RegisterResourceRequest, ResourceListResponse, ResourceResponse, UpdateResourceStatusRequest,
 };
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
 
@@ -69,21 +68,17 @@ pub async fn list_resources(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_resource(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Json(body): Json<RegisterResourceRequest>,
 ) -> Result<(StatusCode, Json<ResourceResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let resource = state
         .resources_admin
         .register(
@@ -117,14 +112,15 @@ pub async fn register_resource(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_resource_status(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, resource_id)): Path<(String, String)>,
     Json(body): Json<UpdateResourceStatusRequest>,
 ) -> Result<Json<ResourceResponse>, ApiError> {
@@ -132,11 +128,6 @@ pub async fn update_resource_status(
     let status = ResourceStatus::parse(body.status.trim()).map_err(|_| {
         ApiError::BadRequest(ApiMessages::new(locale).get("api-resource-status-invalid"))
     })?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let resource = state
         .resources_admin
         .set_status(tenant.context(), id, status, &admin.actor, &ctx)
@@ -159,22 +150,18 @@ pub async fn update_resource_status(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_resource(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, resource_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let id = parse_resource_id(&resource_id, locale)?;
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .resources_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)

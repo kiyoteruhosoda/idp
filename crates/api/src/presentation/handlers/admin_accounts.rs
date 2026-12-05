@@ -12,20 +12,19 @@ use crate::application::account_directory::{AccountDirectoryError, AccountSearch
 use crate::application::account_note::AccountNoteError;
 use crate::domain::account::{Account, AccountKind, AccountLocator, ServiceAccount};
 use crate::presentation::admin::{ClientsRead, ClientsWrite, ManagementPrincipal, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::{
     AccountListQueryParams, AccountListResponse, AccountResponse, IdentityApplicationResponse,
     ServiceAccountResponse, UpdateAccountNoteRequest,
 };
 use crate::presentation::error::ApiError;
 use crate::presentation::handlers::admin_members::{member_response, note_response};
-use crate::presentation::handlers::request_context;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 
 /// Lists accounts (`GET /{tenant_id}/admin/accounts`).
@@ -182,22 +181,18 @@ pub async fn get_service_account(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_service_account_note(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    locale: ApiLocale,
-    headers: HeaderMap,
+    RequestScope {
+        state,
+        tenant,
+        locale,
+        ctx,
+        ..
+    }: RequestScope,
     Path((_tenant_id, client_id)): Path<(String, String)>,
     Json(body): Json<UpdateAccountNoteRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     state
         .account_notes
         .write(

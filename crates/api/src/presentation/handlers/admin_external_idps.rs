@@ -15,14 +15,13 @@ use crate::application::external_idp_management::{
 use crate::domain::external_idp::{ExternalIdentityProvider, ExternalIdpProtocol};
 use crate::domain::saml_metadata::parse_idp_metadata;
 use crate::presentation::admin::{ExternalIdpsRead, ExternalIdpsWrite, RequirePerms};
-use crate::presentation::correlation::CorrelationId;
 use crate::presentation::error::ApiError;
-use crate::presentation::handlers::request_context;
+use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
 use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -222,20 +221,13 @@ pub async fn list_external_idps(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    headers: HeaderMap,
+    RequestScope {
+        state, tenant, ctx, ..
+    }: RequestScope,
     Json(body): Json<ExternalIdpRegisterRequest>,
 ) -> Result<(StatusCode, Json<ExternalIdpResponse>), ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let provider = state
         .external_idps
         .register(
@@ -283,21 +275,14 @@ pub async fn register_external_idp(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    headers: HeaderMap,
+    RequestScope {
+        state, tenant, ctx, ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
     Json(body): Json<ExternalIdpUpdateRequest>,
 ) -> Result<Json<ExternalIdpResponse>, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound("not found".to_string()))?;
     // An empty string means the intent "remove the secret" (distinguished from unspecified = keep).
     let client_secret = body.client_secret.map(|s| {
@@ -485,20 +470,13 @@ pub async fn import_external_idp_discovery(
     ),
     security(("bearer_token" = []))
 )]
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
-    State(state): State<AppState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<ResolvedTenant>,
-    headers: HeaderMap,
+    RequestScope {
+        state, tenant, ctx, ..
+    }: RequestScope,
     Path((_tenant_id, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    let ctx = request_context(
-        &headers,
-        &correlation,
-        state.config.trust_forwarded_headers(),
-    );
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound("not found".to_string()))?;
     state
         .external_idps
