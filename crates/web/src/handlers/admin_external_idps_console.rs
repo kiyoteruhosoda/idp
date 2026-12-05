@@ -195,25 +195,13 @@ pub async fn choose_protocol(
 }
 
 /// OIDC registration form (`GET /admin/external-idps/new/oidc`).
-pub async fn new_oidc_form(
-    state: State<WebState>,
-    correlation: Extension<CorrelationId>,
-    tenant: Extension<WebTenant>,
-    headers: HeaderMap,
-    query: Query<FormQuery>,
-) -> Response {
-    new_form(state, correlation, tenant, headers, query, "oidc").await
+pub async fn new_oidc_form(context: HandlerContext, query: Query<FormQuery>) -> Response {
+    new_form(context, query, "oidc").await
 }
 
 /// SAML registration form (`GET /admin/external-idps/new/saml`). Metadata import also appears here.
-pub async fn new_saml_form(
-    state: State<WebState>,
-    correlation: Extension<CorrelationId>,
-    tenant: Extension<WebTenant>,
-    headers: HeaderMap,
-    query: Query<FormQuery>,
-) -> Response {
-    new_form(state, correlation, tenant, headers, query, "saml").await
+pub async fn new_saml_form(context: HandlerContext, query: Query<FormQuery>) -> Response {
+    new_form(context, query, "saml").await
 }
 
 /// Registration form. **The route decides the protocol** — receiving and interpreting it as a path parameter would create
