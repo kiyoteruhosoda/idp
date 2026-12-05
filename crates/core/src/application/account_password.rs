@@ -197,3 +197,6 @@ impl AccountPasswordService {
         AccountPasswordOutcome::Ok
     }
 }
+
+#[cfg(test)]
+mod tests;
