@@ -225,7 +225,7 @@ pub struct BindForm {
 ///
 /// If the chosen target is another app's binding, it is not sent right away; a "move from X" confirmation is shown. Only when
 /// resent from the confirmation (with `move_from`) is the api asked to move it — the api does detach + bind in one go.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn bind(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

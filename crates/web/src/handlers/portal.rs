@@ -84,7 +84,7 @@ pub async fn login_page(context: HandlerRef<'_>, error_key: Option<&str>) -> Res
 }
 
 /// Performs portal login (`POST /{tenant_id}/login`, without `auth_session_id`).
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn login(context: HandlerRef<'_>, client_ip: &ClientIp, form: LoginForm) -> Response {
     let HandlerRef {
         state,
