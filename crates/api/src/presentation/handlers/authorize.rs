@@ -57,7 +57,12 @@ pub async fn authorize(
         response_mode: params.response_mode,
     };
 
-    let mut response = match state.authorize.authorize(tenant.context(), request).await {
+    let mut response = match state
+        .sign_in
+        .authorize
+        .authorize(tenant.context(), request)
+        .await
+    {
         AuthorizeOutcome::ErrorRedirect { location } => found(&location),
         // web renders the login and consent screens. On receipt web immediately moves the handle into a
         // host-only cookie on its own domain and strips it from the URL (single-use, short-lived; ADR-0018 decisions 2, 3).
@@ -103,7 +108,8 @@ pub async fn authorize_resume(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .authorize
         .resume(
@@ -133,7 +139,8 @@ pub async fn authorize_continue(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .authorize
         .continue_with_sso(
@@ -198,7 +205,8 @@ pub async fn authorize_login_context(
     Json(req): Json<InternalAuthorizeLoginContextRequest>,
 ) -> Result<Json<InternalAuthorizeLoginContextResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
             .authorize

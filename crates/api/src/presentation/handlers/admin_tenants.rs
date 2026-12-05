@@ -194,7 +194,7 @@ pub async fn update_tenant(
         .map_err(|e| map_error(e, locale))?;
     // The resolution cache holds the pre-update name and status. Unless dropped, subsequent requests keep showing the old name
     // in the header and deciding with the old status for the TTL (TENANT_CACHE_TTL_SECS).
-    state.tenant_resolution.invalidate(updated.id);
+    state.platform.tenant_resolution.invalidate(updated.id);
     Ok(Json(tenant_response(&updated)))
 }
 
@@ -231,7 +231,7 @@ pub async fn delete_tenant(
         .await
         .map_err(|e| map_error(e, locale))?;
     // Drop the deleted tenant (= must never resolve again) from the resolution cache.
-    state.tenant_resolution.invalidate(child);
+    state.platform.tenant_resolution.invalidate(child);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -357,7 +357,7 @@ pub async fn update_current_tenant(
         .map_err(|e| map_error(e, locale))?;
     // Drop the resolution cache. The admin console header gets the display name from whoami (= the resolved tenant),
     // so without dropping it, right after a rename the screen shows "new name in the body, old name in the header".
-    state.tenant_resolution.invalidate(updated.id);
+    state.platform.tenant_resolution.invalidate(updated.id);
     Ok(Json(tenant_response(&updated)))
 }
 

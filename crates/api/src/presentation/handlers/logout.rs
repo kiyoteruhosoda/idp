@@ -38,7 +38,8 @@ pub async fn rp_logout(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
 
     let result = match state
         .logout

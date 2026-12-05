@@ -30,8 +30,13 @@ pub async fn account_ssh_keys(
     Json(req): Json<InternalAccountSshKeysRequest>,
 ) -> Result<Json<InternalAccountSshKeysResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
-    let outcome = state.ssh_keys.overview(tenant, &req.sso_session_id).await;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
+    let outcome = state
+        .devices
+        .ssh_keys
+        .overview(tenant, &req.sso_session_id)
+        .await;
     Ok(Json(match outcome {
         SshKeyOverviewOutcome::Ok(view) => InternalAccountSshKeysResponse::Ok {
             enabled: view.enabled,
@@ -68,7 +73,8 @@ pub async fn account_register_ssh_key(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .ssh_keys
         .register(
@@ -128,7 +134,8 @@ pub async fn account_revoke_ssh_key(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Ok(key_id) = Uuid::parse_str(&req.key_id) else {
         return Ok(Json(InternalAccountRevokeSshKeyResponse::NotFound));
     };

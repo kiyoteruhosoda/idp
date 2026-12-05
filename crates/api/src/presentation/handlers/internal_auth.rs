@@ -139,7 +139,8 @@ pub async fn authenticate(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .login
         .login(
@@ -267,7 +268,8 @@ pub async fn change_password(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .change_password
         .change(
@@ -363,7 +365,8 @@ pub async fn logout(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     state
         .admin_login
         .logout(tenant, &req.sso_session_id, &ctx)
@@ -384,7 +387,8 @@ pub async fn password_reset_request(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .password_reset
         .request_reset(tenant, &req.email, &ctx)
@@ -408,7 +412,8 @@ pub async fn password_reset_complete(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .password_reset
         .reset_password(tenant, &req.token, &req.new_password, &ctx)

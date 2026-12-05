@@ -259,7 +259,12 @@ pub async fn view_request(
     Extension(tenant): Extension<ResolvedTenant>,
     Path((_tenant_id, id)): Path<(String, String)>,
 ) -> Response {
-    match state.app_approval.view_request(tenant.context(), &id).await {
+    match state
+        .sign_in
+        .app_approval
+        .view_request(tenant.context(), &id)
+        .await
+    {
         Ok(view) => Json(ApprovalRequestResponse {
             request_id: view.request_id,
             challenge: view.challenge,
@@ -387,7 +392,7 @@ pub async fn key_state(
     State(state): State<AppState>,
     Path((_tenant_id, key_id)): Path<(String, String)>,
 ) -> Response {
-    match state.app_approval.key_is_active(&key_id).await {
+    match state.sign_in.app_approval.key_is_active(&key_id).await {
         Ok(true) => Json(KeyStateResponse { state: "active" }).into_response(),
         Ok(false) => error_response(AppApproverError::NotFound),
         Err(e) => error_response(e),

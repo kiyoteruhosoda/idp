@@ -82,7 +82,8 @@ pub async fn account_devices(
 ) -> Result<Json<InternalAccountDevicesResponse>, Response> {
     // Tenant is required (fail-closed like the other `/internal/account/*`).
     let _tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .device_registry
         .overview(&req.sso_session_id, req.device_token.as_deref())
@@ -128,7 +129,8 @@ pub async fn account_register_device(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .device_registry
         .register(
@@ -174,7 +176,8 @@ pub async fn account_revoke_device(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Ok(device_id) = Uuid::parse_str(&req.device_id) else {
         return Ok(Json(InternalAccountRevokeDeviceResponse::NotFound));
     };

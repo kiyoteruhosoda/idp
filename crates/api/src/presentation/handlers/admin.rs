@@ -74,7 +74,7 @@ async fn effective_permissions(
     held: &[String],
     tenant_is_root: bool,
 ) -> Vec<String> {
-    let mut codes = match state.permissions_admin.available_codes().await {
+    let mut codes = match state.people_admin.permissions_admin.available_codes().await {
         Ok(codes) => codes,
         Err(e) => {
             tracing::warn!(

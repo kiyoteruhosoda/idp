@@ -8,7 +8,8 @@ pub async fn account_authenticators(
     Json(req): Json<InternalAuthenticatorsRequest>,
 ) -> Result<Json<InternalAuthenticatorsResponse>, Response> {
     let _tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(user_id) = state
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
@@ -17,7 +18,7 @@ pub async fn account_authenticators(
         return Ok(Json(InternalAuthenticatorsResponse::SessionExpired));
     };
 
-    let authenticators = match state.authenticators.list(user_id).await {
+    let authenticators = match state.account.authenticators.list(user_id).await {
         Ok(list) => list,
         Err(e) => {
             tracing::error!(error = %e, "authenticator list failed");
@@ -80,7 +81,8 @@ pub async fn account_sms_otp(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
 
     let user_id = match (req.auth_session_id.as_deref(), req.mfa_ticket.as_deref()) {
         (Some(auth_session_id), _) if !auth_session_id.is_empty() => {
@@ -90,7 +92,7 @@ pub async fn account_sms_otp(
                 .await
         }
         (_, Some(ticket)) if !ticket.is_empty() => {
-            state.portal_login.pending_mfa_user(tenant, ticket)
+            state.sign_in.portal_login.pending_mfa_user(tenant, ticket)
         }
         _ => None,
     };
@@ -135,7 +137,8 @@ pub async fn account_phone_register(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(user_id) = state
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
@@ -178,7 +181,8 @@ pub async fn account_phone_confirm(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(user_id) = state
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
@@ -215,7 +219,8 @@ pub async fn account_authenticator_status(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Ok(status) = AuthenticatorStatus::parse(&req.status) else {
         return Ok(Json(InternalAuthenticatorStatusResponse::UnknownStatus));
     };
@@ -265,7 +270,8 @@ pub async fn account_recovery_codes(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(user_id) = state
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
@@ -307,7 +313,8 @@ pub async fn account_email_otp(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
 
     let user_id = match (req.auth_session_id.as_deref(), req.mfa_ticket.as_deref()) {
         (Some(auth_session_id), _) if !auth_session_id.is_empty() => {
@@ -317,7 +324,7 @@ pub async fn account_email_otp(
                 .await
         }
         (_, Some(ticket)) if !ticket.is_empty() => {
-            state.portal_login.pending_mfa_user(tenant, ticket)
+            state.sign_in.portal_login.pending_mfa_user(tenant, ticket)
         }
         _ => None,
     };

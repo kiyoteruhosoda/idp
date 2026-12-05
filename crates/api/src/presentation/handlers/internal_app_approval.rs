@@ -32,7 +32,9 @@ pub async fn start(
     Json(req): Json<InternalAppApprovalStartRequest>,
 ) -> Response {
     let tenant =
-        match require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await {
+        match require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await
+        {
             Ok(t) => t,
             Err(response) => return response,
         };
@@ -77,7 +79,9 @@ pub async fn complete(
     Json(req): Json<InternalAppApprovalCompleteRequest>,
 ) -> Response {
     let tenant =
-        match require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await {
+        match require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await
+        {
             Ok(t) => t,
             Err(response) => return response,
         };
@@ -148,7 +152,9 @@ pub async fn account_enrollment(
     Json(req): Json<InternalAccountApproverEnrollmentRequest>,
 ) -> Response {
     let tenant =
-        match require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await {
+        match require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await
+        {
             Ok(t) => t,
             Err(response) => return response,
         };
@@ -184,7 +190,9 @@ pub async fn account_confirm(
     Json(req): Json<InternalAccountApproverEnrollmentRequest>,
 ) -> Response {
     let tenant =
-        match require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await {
+        match require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await
+        {
             Ok(t) => t,
             Err(response) => return response,
         };
@@ -219,11 +227,11 @@ pub async fn account_keys(
     Json(req): Json<InternalAccountApproverKeysRequest>,
 ) -> Response {
     if let Err(response) =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref()).await
     {
         return response;
     }
-    let enabled = state.app_approval.is_enabled();
+    let enabled = state.sign_in.app_approval.is_enabled();
     Json(
         match state
             .app_approval
@@ -262,7 +270,9 @@ pub async fn account_revoke_key(
     Json(req): Json<InternalAccountRevokeApproverKeyRequest>,
 ) -> Response {
     let tenant =
-        match require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await {
+        match require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await
+        {
             Ok(t) => t,
             Err(response) => return response,
         };

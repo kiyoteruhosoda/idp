@@ -124,7 +124,12 @@ pub async fn passkey_list(
     State(state): State<AppState>,
     Json(req): Json<InternalPasskeyListRequest>,
 ) -> Json<InternalPasskeyListResponse> {
-    match state.passkey_registration.list(&req.sso_session_id).await {
+    match state
+        .account
+        .passkey_registration
+        .list(&req.sso_session_id)
+        .await
+    {
         Ok(infos) => {
             let credentials = infos
                 .into_iter()
@@ -189,7 +194,8 @@ pub async fn login_complete(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .passkey_authentication
         .complete(tenant, challenge_id, req.credential, &ctx)
@@ -267,7 +273,8 @@ pub async fn admin_login_complete(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .admin_login
         .login_with_passkey(
@@ -333,7 +340,8 @@ pub async fn portal_login_complete(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .portal_login
         .login_with_passkey(

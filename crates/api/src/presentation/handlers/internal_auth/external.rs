@@ -9,7 +9,8 @@ pub async fn external_providers(
     Json(req): Json<InternalExternalProvidersRequest>,
 ) -> Result<Json<InternalExternalProvidersResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
             .external_providers
@@ -39,7 +40,8 @@ pub async fn external_start(
     Json(req): Json<InternalExternalStartRequest>,
 ) -> Result<Json<InternalExternalStartResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
             .external_login
@@ -74,7 +76,8 @@ pub async fn external_callback(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
             .external_login
@@ -165,7 +168,8 @@ pub async fn external_saml_acs(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
             .external_login

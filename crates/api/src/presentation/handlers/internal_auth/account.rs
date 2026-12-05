@@ -60,7 +60,7 @@ pub async fn account_profile(
     State(state): State<AppState>,
     Json(req): Json<InternalAccountProfileRequest>,
 ) -> Json<InternalAccountProfileResponse> {
-    let outcome = state.account_profile.get(&req.sso_session_id).await;
+    let outcome = state.account.account_profile.get(&req.sso_session_id).await;
     Json(match outcome {
         ProfileOutcome::Ok {
             name,
@@ -113,7 +113,11 @@ pub async fn account_tenants(
     State(state): State<AppState>,
     Json(req): Json<InternalAccountTenantsRequest>,
 ) -> Json<InternalAccountTenantsResponse> {
-    let outcome = state.account_tenants.list(&req.sso_session_id).await;
+    let outcome = state
+        .account
+        .account_tenants
+        .list(&req.sso_session_id)
+        .await;
     Json(match outcome {
         ListTenantsOutcome::Ok(tenants) => InternalAccountTenantsResponse::Ok {
             tenants: tenants
@@ -141,7 +145,8 @@ pub async fn account_security(
     Json(req): Json<InternalAccountSecurityRequest>,
 ) -> Result<Json<InternalAccountSecurityResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .account_security
         .overview(tenant, &req.sso_session_id)
@@ -195,7 +200,8 @@ pub async fn account_revoke_session(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .account_security
         .revoke_session(tenant, &req.sso_session_id, &req.session_id, &ctx)
@@ -228,7 +234,8 @@ pub async fn account_revoke_consent(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .account_security
         .revoke_consent(tenant, &req.sso_session_id, &req.client_id, &ctx)
@@ -260,7 +267,8 @@ pub async fn account_reissue_tokens(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
         .account_security
         .reissue_tokens(tenant, &req.sso_session_id, &ctx)

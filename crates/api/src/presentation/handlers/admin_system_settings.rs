@@ -123,7 +123,7 @@ pub async fn update_runtime_setting(
         })?;
     // Tenant-overridable keys are read on every lookup without waiting for a restart (ADR-0058 §9). Unless the global rows'
     // cache is dropped here, decisions keep using stale values for the lifetime of the tenant-resolution cache.
-    state.tenant_settings.invalidate_global();
+    state.platform.tenant_settings.invalidate_global();
     let smtp = state
         .system_settings
         .get_smtp()
