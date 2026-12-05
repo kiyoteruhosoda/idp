@@ -111,7 +111,7 @@ impl LogoutService {
     /// - `id_token_hint`: the ID Token the RP received (G12). Signature and issuer are verified; `aud` is
     ///   used as the match target for `post_logout_redirect_uri` and `sub` to confirm "whose logout it is".
     /// - `post_logout_redirect_uri`: redirect target specified by the RP. Only registered ones are allowed.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     pub async fn logout(
         &self,
         tenant: TenantContext,

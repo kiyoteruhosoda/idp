@@ -80,6 +80,7 @@ fn decode_base64(value: &str) -> Result<Vec<u8>> {
 /// Parses AuthnRequest XML. Errors if the root element is not `AuthnRequest` or `Issuer` is
 /// missing. Namespace prefixes are implementation-dependent, so local names are used (same policy
 /// as [`crate::domain::saml_metadata`]).
+#[expect(clippy::excessive_nesting, reason = "legacy")]
 pub fn parse_authn_request(xml: &str) -> Result<ParsedAuthnRequest> {
     let mut reader = Reader::from_str(xml);
 

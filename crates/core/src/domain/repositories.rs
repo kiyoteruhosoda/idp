@@ -258,6 +258,7 @@ pub trait TenantMemberQuery: Send + Sync {
 #[async_trait]
 pub trait AccountNoteRepository: Send + Sync {
     /// Writes a note (replacing any existing one).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn save(
         &self,
         tenant_id: TenantId,
@@ -977,6 +978,7 @@ pub trait UserDeviceRepository: Send + Sync {
 pub trait SignInHistoryRepository: Send + Sync {
     /// Writes a successful sign-in. If the same `sid` already exists, does nothing and returns
     /// `false` (a duplicate request).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_success(&self, sign_in: &SignInSuccess) -> Result<bool>;
     /// Writes a refused sign-in.
     async fn record_failure(&self, failure: &SignInFailure) -> Result<()>;
@@ -1346,6 +1348,7 @@ pub trait ClientPermissionRepository: Send + Sync {
 #[async_trait]
 pub trait ApplicationRepository: Send + Sync {
     /// Registers an app.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn create(&self, application: &Application) -> Result<()>;
     /// Looks up an app in the tenant by surrogate key. Rows of other tenants give `None`.
     async fn find_by_id(&self, tenant_id: TenantId, id: Uuid) -> Result<Option<Application>>;
@@ -2101,6 +2104,7 @@ pub trait ApproverEnrollmentRepository: Send + Sync {
 /// only when in the previous state".
 #[async_trait]
 pub trait ApprovalRequestRepository: Send + Sync {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn insert(&self, request: &crate::domain::app_approver::ApprovalRequest) -> Result<()>;
     async fn find(
         &self,

@@ -350,6 +350,7 @@ impl SecurityStatusService {
 }
 
 /// Builds the status of one signed-in state (the part that does not touch the DB; split out for testability).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn session_status(
     s: &SsoSession,
     context: SessionContextStatus,

@@ -194,6 +194,7 @@ pub async fn grant_permission(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_permission(
     RequirePerms(admin, _): RequirePerms<PermissionsWrite>,
     State(state): State<AppState>,

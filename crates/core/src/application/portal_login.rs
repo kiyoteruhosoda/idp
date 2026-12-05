@@ -342,6 +342,7 @@ impl PortalLoginService {
             .await;
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn login(
         &self,
         tenant: TenantContext,
@@ -543,6 +544,7 @@ impl PortalLoginService {
     ///
     /// **The email verification gate (SEC6b) remains.** It decides not credential strength but "may this account
     /// enter the portal", and changing the authentication method is no reason to drop it.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn login_with_passkey(
         &self,
         tenant: TenantContext,
@@ -656,6 +658,7 @@ impl PortalLoginService {
     /// on success saves the new password and issues the SSO session (same approach as the admin console's `change_password`;
     /// the only difference is that the portal doesn't require admin permissions). Users in this state can't set up
     /// self-service MFA (that needs SSO), so there's no need to go to the TOTP check again after the change.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn change_password(
         &self,
         tenant: TenantContext,
@@ -900,6 +903,7 @@ impl PortalLoginService {
     }
 
     /// TOTP verification (the second step, presenting the `mfa_ticket` from password authentication).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn verify_mfa(
         &self,
         tenant: TenantContext,
@@ -1015,6 +1019,7 @@ impl PortalLoginService {
     }
 
     /// Issues the SSO session and records it in the audit (same mechanism as `login.rs` / `admin_login.rs`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn issue_sso(
         &self,
         tenant_id: TenantId,
@@ -1289,6 +1294,7 @@ fn sign_ticket(secret: &[u8; 32], tenant: Uuid, user: Uuid, exp: i64) -> String 
 }
 
 /// Verifies the `mfa_ticket` and returns `user_id` if valid (tenant match, signature match, not expired).
+#[expect(clippy::expect_used, reason = "legacy")]
 fn verify_ticket(secret: &[u8; 32], tenant: Uuid, ticket: &str, now_ts: i64) -> Option<Uuid> {
     let mut parts = ticket.splitn(4, '.');
     let tenant_str = parts.next()?;
@@ -1312,6 +1318,7 @@ fn verify_ticket(secret: &[u8; 32], tenant: Uuid, ticket: &str, now_ts: i64) -> 
     Uuid::parse_str(user_str).ok()
 }
 
+#[expect(clippy::expect_used, reason = "legacy")]
 fn ticket_signature(secret: &[u8; 32], tenant: &str, user: &str, exp: i64) -> String {
     let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
     mac.update(format!("portal-mfa:{tenant}:{user}:{exp}").as_bytes());

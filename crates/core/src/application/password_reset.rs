@@ -172,6 +172,7 @@ impl PasswordResetService {
 
     /// Requests a reset. `tenant` is the login screen's tenant (looked up home tenant first, then as a guest in host tenants).
     /// Returns `Accepted` regardless of whether the account exists or its state (enumeration prevention).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn request_reset(
         &self,
         tenant: TenantContext,
@@ -366,6 +367,7 @@ impl PasswordResetService {
     /// Consumes the token and sets a new password. On success, revokes all of the user's SSO sessions,
     /// refresh tokens and unconsumed authorization codes (a forgotten-password reset may involve leaked
     /// credentials).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn reset_password(
         &self,
         tenant: TenantContext,

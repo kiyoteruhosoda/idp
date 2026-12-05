@@ -151,6 +151,7 @@ pub async fn create(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -189,6 +190,7 @@ pub async fn update(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -221,6 +223,7 @@ pub async fn delete(
 /// Not PRG (redirect and re-show via GET) because a redirect cannot carry the input values,
 /// forcing everything to be re-entered to fix one field. Reloading resubmits, but the input remains
 /// — saving here is idempotent (full replacement), so the only harm of resubmission is "saving the same content again".
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow(
     state: &WebState,
     headers: &HeaderMap,

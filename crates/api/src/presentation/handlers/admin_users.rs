@@ -57,6 +57,7 @@ pub struct UserSearchQuery {
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -310,6 +311,7 @@ pub async fn update_user_profile(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -359,6 +361,7 @@ pub async fn delete_user(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_user_password(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -413,6 +416,7 @@ pub async fn reset_user_password(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_user_mfa(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -469,6 +473,7 @@ pub async fn reset_user_mfa(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reissue_user_tokens(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -561,6 +566,7 @@ pub async fn count_user_active_tokens(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unlock_user(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,

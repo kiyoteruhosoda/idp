@@ -74,6 +74,7 @@ impl UserInfoService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn userinfo(
         &self,
         tenant: TenantContext,

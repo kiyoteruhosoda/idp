@@ -88,6 +88,7 @@ pub async fn list_tenants(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_tenant(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
     State(state): State<AppState>,
@@ -221,6 +222,7 @@ pub async fn update_tenant(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_tenant(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
     State(state): State<AppState>,
@@ -347,6 +349,7 @@ pub async fn get_current_tenant(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_current_tenant(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
     State(state): State<AppState>,
@@ -467,6 +470,7 @@ pub async fn add_tenant_domain(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn remove_tenant_domain(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
     State(state): State<AppState>,

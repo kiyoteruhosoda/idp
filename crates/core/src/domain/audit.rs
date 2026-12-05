@@ -201,6 +201,7 @@ pub enum AuditEventType {
 }
 
 impl AuditEventType {
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::LoginSucceeded => "login.succeeded",

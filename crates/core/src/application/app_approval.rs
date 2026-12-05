@@ -275,6 +275,7 @@ impl AppApprovalService {
     }
 
     /// Verifies the key's certificate chain (base64 DER, key certificate first) and moves to waiting for the user's confirmation.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn submit_key(
         &self,
         tenant: TenantContext,
@@ -343,6 +344,7 @@ impl AppApprovalService {
     }
 
     /// Activates the intake with the code issued at the user's confirmation and the key's signature.
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     pub async fn activate(
         &self,
         tenant: TenantContext,
@@ -441,6 +443,7 @@ impl AppApprovalService {
     }
 
     /// Revokes the key from the app (`signed_at` within 5 minutes). Login states approved with that key also end.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke_by_app(
         &self,
         tenant: TenantContext,
@@ -525,6 +528,7 @@ impl AppApprovalService {
     }
 
     /// Approves. The returned code is usable once, for 30 seconds.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn approve(
         &self,
         tenant: TenantContext,
@@ -573,6 +577,7 @@ impl AppApprovalService {
     }
 
     /// Denies.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn deny(
         &self,
         tenant: TenantContext,
@@ -609,6 +614,7 @@ impl AppApprovalService {
     }
 
     /// Common checks for approve/deny: the request is alive and waiting, the key is valid, the signature matches, the owner can use this organization.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn signed_decision(
         &self,
         tenant: TenantContext,
@@ -716,6 +722,7 @@ impl AppApprovalService {
     }
 
     /// Completes in the browser the app opened, matching the code and the mark.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn complete_request(
         &self,
         tenant: TenantContext,
@@ -784,6 +791,7 @@ impl AppApprovalService {
     }
 
     /// Completion in a browser whose mark does not match: end the request, audit it, notify. No login is allowed.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn refuse_another_browser(
         &self,
         tenant: TenantContext,
@@ -843,6 +851,7 @@ impl AppApprovalService {
     }
 
     /// Runs the authentication policy, creates an SSO session (app-approved, 30 days) and continues the authorization.
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     async fn sign_in(
         &self,
         tenant: TenantContext,
@@ -962,6 +971,7 @@ impl AppApprovalService {
             .await
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn continue_authorization(
         &self,
         tenant: TenantContext,
@@ -1174,6 +1184,7 @@ impl AppApprovalService {
     /// Deletes the key and ends login states and refresh tokens approved with it. Returns the number deleted.
     ///
     /// `keep_session` is the account screen's login state (do not kick the user out of their own screen).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn remove_key(
         &self,
         tenant: TenantContext,
@@ -1300,6 +1311,7 @@ impl AppApprovalService {
     }
 
     /// Notifies (only when enabled in the home tenant; if unreadable, fall to notifying).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn alert(
         &self,
         user: &User,

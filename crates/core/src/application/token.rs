@@ -406,6 +406,7 @@ impl TokenService {
     }
 
     /// Processing of the `authorization_code` grant.
+    #[expect(clippy::too_many_lines, clippy::unwrap_used, reason = "legacy")]
     async fn exchange_code(
         &self,
         tenant: TenantContext,
@@ -666,6 +667,7 @@ impl TokenService {
     }
 
     /// Processing of the `refresh_token` grant (rotation + reuse detection).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     async fn exchange_refresh_token(
         &self,
         tenant: TenantContext,
@@ -990,6 +992,7 @@ impl TokenService {
     /// It is a flow without a user, so only an Access Token is issued, with neither ID Token nor Refresh Token.
     /// `sub` is the client itself, and `sub_type` makes it distinguishable from user-principal tokens
     /// (`/userinfo` rejects this token, and `/introspect` looks at the client's status).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     async fn issue_client_credentials(
         &self,
         tenant: TenantContext,

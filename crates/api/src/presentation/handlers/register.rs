@@ -26,6 +26,7 @@ use axum::Json;
         (status = 429, description = "レート制限超過（SEC6）"),
     )
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register(
     State(state): State<AppState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -84,6 +85,7 @@ pub async fn register(
         (status = 400, description = "トークンが無効・期限切れ・使用済み・別テナント"),
     )
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn verify_email(
     State(state): State<AppState>,
     Extension(correlation): Extension<CorrelationId>,

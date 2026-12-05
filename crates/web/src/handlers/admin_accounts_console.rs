@@ -148,6 +148,7 @@ pub struct DetailQuery {
 }
 
 /// Screen for one service account (`GET /{tenant_id}/admin/service-accounts/{client_id}`).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn service_account_detail(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -249,6 +250,7 @@ pub async fn service_account_detail(
 }
 
 /// Writes a service account's admin note (`POST .../service-accounts/{client_id}/note`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_service_account_note(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -270,6 +272,7 @@ pub async fn update_service_account_note(
 
 /// Assigns this service account to an app
 /// (`POST .../service-accounts/{client_id}/applications/{application_id}/assign`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign_service_account_application(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -293,6 +296,7 @@ pub async fn assign_service_account_application(
 
 /// Removes this service account's assignment
 /// (`POST .../service-accounts/{client_id}/applications/{application_id}/unassign`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_service_account_application(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -348,6 +352,7 @@ impl AccountTarget<'_> {
 /// Writes an admin note (shared by people and service accounts. ADR-0063 / ADR-0065).
 ///
 /// After writing, return to the same single-item screen (returning to the list would prevent re-reading right away).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) async fn write_note(
     state: &WebState,
     correlation: &CorrelationId,

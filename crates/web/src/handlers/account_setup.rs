@@ -122,6 +122,7 @@ pub async fn done_page(Extension(tenant): Extension<WebTenant>, headers: HeaderM
 ///
 /// Uses the same api as the forgotten-password reset (tokens in the same table, so they pass as is). No
 /// dedicated endpoint, so policy validation, session revocation and auditing are not duplicated.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_password(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -218,6 +219,7 @@ pub async fn passkey_begin(
 }
 
 /// Completes passkey registration (`POST /{tenant_id}/account-setup/passkey/complete`). Called from JS.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn passkey_complete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -264,6 +266,7 @@ enum Stage {
 }
 use Stage::{Done, Fatal, Open};
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn view(
     messages: &Messages,
     tenant: &WebTenant,

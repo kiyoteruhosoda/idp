@@ -97,7 +97,7 @@ pub struct ManagementTokenService {
 }
 
 impl ManagementTokenService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
     pub fn new(
         admin_access: Arc<AdminAccessService>,
         keys: Arc<KeyService>,

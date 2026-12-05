@@ -47,6 +47,7 @@ pub struct PermissionManagementService {
 }
 
 impl PermissionManagementService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         memberships: Arc<dyn TenantMembershipRepository>,
@@ -124,6 +125,7 @@ impl PermissionManagementService {
     /// Grants a permission code to the target user with the requested tenant as scope (idempotent).
     /// Returns the held codes after granting. Granting `idp.system.admin` can only be done by holders
     /// (ADR-0009 §4. scope = root is guaranteed with defense in depth by the DB CHECK constraint).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn grant(
         &self,
         tenant: TenantContext,
@@ -163,6 +165,7 @@ impl PermissionManagementService {
 
     /// Revokes a permission code scoped to the requested tenant from the target user (no error if not held).
     /// Returns the held codes after revoking. Revoking `idp.system.admin` can only be done by holders (ADR-0009 §4).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke(
         &self,
         tenant: TenantContext,

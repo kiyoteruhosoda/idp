@@ -235,6 +235,7 @@ impl StepUpService {
     }
 
     /// Re-verifies identity, and if it passes, records it in the SSO session.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn verify(
         &self,
         tenant: TenantContext,
@@ -452,6 +453,7 @@ impl StepUpService {
         StepUpVerifyOutcome::Ok
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_failure(
         &self,
         tenant: TenantContext,

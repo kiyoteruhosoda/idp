@@ -84,6 +84,7 @@ pub struct StartForm {
 /// "Continue in the app" (`POST /{tenant_id}/login/app/start`).
 ///
 /// Comes only from the login screen in the middle of authorization (checked with the login screen's CSRF token).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn start(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -176,6 +177,7 @@ pub struct CompleteQuery {
 }
 
 /// Browser opened by the authenticator app (`GET /{tenant_id}/login/app/complete`).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn complete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -344,6 +346,7 @@ fn enrolled_url(state: &WebState, enrollment: &str, result: &str) -> String {
 }
 
 /// Registration confirmation (`GET /{tenant_id}/settings/app-approver/confirm?enrollment=…`).
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn confirm_page(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -541,6 +544,7 @@ pub struct RevokeKeyForm {
 /// Revokes the authenticator app's key (`POST /{tenant_id}/settings/security/revoke-approver-key`).
 ///
 /// This also ends signed-in states approved with that key, so re-authentication is required as for revoking a device.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_key(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

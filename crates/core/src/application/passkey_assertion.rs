@@ -143,6 +143,7 @@ impl PasskeyAssertionService {
 
     /// Create one challenge for the given purpose. `Oidc` vs `Direct` is expressed by the presence of
     /// `auth_session_id`, so the login paths get the same result whichever they pass.
+    #[expect(clippy::unwrap_used, reason = "legacy")]
     async fn begin_for(
         &self,
         flow: PasskeyFlow,
@@ -181,6 +182,7 @@ impl PasskeyAssertionService {
     }
 
     /// Verify an assertion and settle its owner. The challenge is used up in one go (success or not).
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     pub async fn verify(
         &self,
         tenant_id: TenantId,

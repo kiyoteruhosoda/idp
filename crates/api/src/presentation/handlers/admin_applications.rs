@@ -225,6 +225,7 @@ pub async fn get_application(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -339,6 +340,7 @@ pub async fn update_application(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_application(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -528,6 +530,7 @@ fn parse_binding_request(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn remove_binding(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -652,6 +655,7 @@ fn parse_assignment_request(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_user(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,
@@ -694,6 +698,7 @@ pub async fn unassign_user(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_service_account(
     RequirePerms(admin, _): RequirePerms<ApplicationsWrite>,
     State(state): State<AppState>,

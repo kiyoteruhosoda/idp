@@ -91,6 +91,7 @@ impl ApplicationUserDirectoryService {
     /// Resolution is the single path "principal -> service account identity -> app". ⚠ **Permission codes do
     /// not grant it**: being bound as the identity is the reason one may read that app's roster
     /// (handing out tenant-wide `idp.applications:read` would allow reading other apps' rosters too).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn for_caller(
         &self,
         tenant: TenantContext,

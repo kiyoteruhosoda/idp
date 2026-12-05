@@ -122,6 +122,7 @@ impl AuthenticationPolicyManagementService {
     }
 
     /// Updates a policy by replacing every field. A missing target (including another tenant's) is `NotFound`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
         tenant: TenantContext,
@@ -193,6 +194,7 @@ impl AuthenticationPolicyManagementService {
         Ok(())
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record(
         &self,
         event: AuditEventType,

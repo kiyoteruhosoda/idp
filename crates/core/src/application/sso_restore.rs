@@ -50,6 +50,7 @@ pub struct SsoRestorer {
 }
 
 impl SsoRestorer {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
         users: Arc<dyn UserRepository>,

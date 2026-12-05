@@ -376,6 +376,7 @@ pub struct LoginCompleteJsonResponse {
     pub error: Option<String>,
 }
 
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn login_complete_api(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -546,6 +547,7 @@ pub async fn login_complete_api(
 ///
 /// Unlike the authorization flow's `login_complete_api`, the returned `redirect_to` is the admin console home, not the RP
 /// (no `form_post` either, since there is no authorization response to return to an RP).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn admin_login_complete_api(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -632,6 +634,7 @@ pub async fn admin_login_complete_api(
 ///
 /// Destination and cookie building go through the same decisions as the password path (SAML continuation, display language sync)
 /// (`portal::sso_success_parts`). A 302 cannot be returned, so the result is put in the JSON `redirect_to`.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn portal_login_complete_api(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

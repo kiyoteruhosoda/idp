@@ -123,6 +123,7 @@ pub enum SettingSafetyStatus {
 }
 
 #[derive(Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct Config {
     issuer: String,
     bind_addr: String,
@@ -238,6 +239,7 @@ impl Config {
         Self::from_env_and_db_settings(&HashMap::new())
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn from_env_and_db_settings(db_settings: &HashMap<String, String>) -> anyhow::Result<Self> {
         let resolver = ConfigResolver::new(db_settings);
         let (key_encryption_key, key_encryption_key_is_dev) = load_key_encryption_key()?;

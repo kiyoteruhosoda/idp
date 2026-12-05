@@ -74,6 +74,7 @@ pub struct AccessTokenVerifier {
 }
 
 impl AccessTokenVerifier {
+    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn new(
         keys: Arc<dyn SigningKeyRepository>,
         revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,

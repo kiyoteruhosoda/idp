@@ -78,6 +78,7 @@ pub async fn login_page(
 }
 
 /// Performs portal login (`POST /{tenant_id}/login`, without `auth_session_id`).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn login(
     state: &WebState,
     correlation: &CorrelationId,
@@ -228,6 +229,7 @@ pub async fn password_change_page(Extension(tenant): Extension<WebTenant>) -> Re
 
 /// Performs the portal forced password change (`POST /{tenant_id}/login/password-change`, ADR-0009 §5).
 /// On success issues the SSO cookie and 302s to the account screen (reuses the same shared screen as the admin console).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn password_change(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -417,6 +419,7 @@ pub async fn mfa_page(
 }
 
 /// Portal TOTP verification (`POST /{tenant_id}/login/mfa`).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn mfa_submit(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -559,6 +562,7 @@ pub async fn mfa_submit(
 /// it is not a 422 but falls into verification as an empty token.
 ///
 /// Logout from an RP (OIDC end_session_endpoint = `GET /logout`) is received by `rp_logout` and does not come here.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -611,6 +615,7 @@ pub async fn logout(
 ///
 /// When led to login from SAML SSO (with the `saml_request_id` cookie), it returns to `/saml/continue`
 /// instead of the account screen to complete the flow.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn sso_success_response(
     state: &WebState,
     headers: &HeaderMap,
@@ -634,6 +639,7 @@ fn sso_success_response(
 
 /// The body of [`sso_success_response`] (building cookies and deciding the destination). Only passkey login
 /// responds with JSON (received by browser JS) and cannot return a 302, so it is split out to share the same decision.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) fn sso_success_parts(
     state: &WebState,
     headers: &HeaderMap,
@@ -750,6 +756,7 @@ fn render_password_change_form(
     })
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_password_change(
     messages: &Messages,
     tenant_prefix: &str,

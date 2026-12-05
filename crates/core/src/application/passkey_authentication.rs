@@ -133,6 +133,7 @@ impl PasskeyAuthenticationService {
     }
 
     /// Completes authentication.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn complete(
         &self,
         tenant: TenantContext,

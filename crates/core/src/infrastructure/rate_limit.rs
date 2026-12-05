@@ -26,6 +26,7 @@ impl InMemoryLoginRateLimiter {
 }
 
 impl LoginRateLimiter for InMemoryLoginRateLimiter {
+    #[expect(clippy::expect_used, reason = "legacy")]
     fn check_and_record(&self, key: &str, now: OffsetDateTime) -> bool {
         let mut map = self.attempts.lock().expect("rate limiter lock poisoned");
         let cutoff = now - self.window;

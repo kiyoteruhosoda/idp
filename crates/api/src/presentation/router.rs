@@ -25,6 +25,7 @@ use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn build(state: AppState) -> Router {
     let hsts_max_age = state.config.hsts_max_age();
     let api_docs_enabled = state.config.api_docs_enabled();

@@ -33,6 +33,7 @@ use std::sync::Arc;
 
 /// Starts the app (load settings -> init logging -> connect DB -> check schema -> bootstrap signing key
 /// -> start HTTP server).
+#[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
 pub async fn run() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
 

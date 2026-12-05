@@ -142,6 +142,7 @@ impl SignInHistoryService {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn page(
         &self,
         user_id: uuid::Uuid,

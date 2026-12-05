@@ -42,6 +42,7 @@ fn clip(value: Option<&str>, max_chars: usize) -> Option<String> {
 
 #[async_trait]
 impl SignInHistoryRepository for SqlxSignInHistoryRepository {
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     async fn record_success(&self, s: &SignInSuccess) -> Result<bool> {
         // A second insert for the same sid does nothing (`id = id` doesn't change the row, so affected rows is 0).
         let result = sqlx::query(

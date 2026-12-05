@@ -133,7 +133,7 @@ pub struct SamlSsoService {
 }
 
 impl SamlSsoService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
     pub fn new(
         service_providers: Arc<dyn SamlServiceProviderRepository>,
         requests: Arc<dyn SamlSsoRequestRepository>,
@@ -161,6 +161,7 @@ impl SamlSsoService {
     }
 
     /// Validates the AuthnRequest, creates a [`SamlSsoRequest`], and issues the web handoff handle.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn begin(
         &self,
         tenant: TenantContext,
@@ -276,6 +277,7 @@ impl SamlSsoService {
 
     /// Resumes the web handoff. If SSO is valid, issues a signed SAML Response; otherwise
     /// returns a sign-in redirect (`LoginRequired`).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn resume(
         &self,
         tenant: TenantContext,
@@ -387,6 +389,7 @@ impl SamlSsoService {
     ///
     /// The assignment check (ADR-0054) is done **before building**. It is placed after consuming (claiming) the progress
     /// state so that concurrent resumes do not record the check twice for the same AuthnRequest.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn issue_response(
         &self,
         tenant: TenantContext,

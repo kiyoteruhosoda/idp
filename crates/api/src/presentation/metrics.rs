@@ -48,6 +48,7 @@ const DB_POOL_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_s
 ///
 /// The `metrics` recorder is process-global and cannot be installed twice. Integration tests build `AppState`
 /// many times in one process, so from the second time on the first handle is returned (not a failure).
+#[expect(clippy::expect_used, reason = "legacy")]
 pub fn handle() -> Option<PrometheusHandle> {
     static HANDLE: std::sync::OnceLock<Option<PrometheusHandle>> = std::sync::OnceLock::new();
     HANDLE

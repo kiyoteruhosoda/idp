@@ -172,6 +172,7 @@ impl SshKeyRegistryService {
     }
 
     /// Registers an SSH public key.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn register(
         &self,
         tenant: TenantContext,
@@ -375,6 +376,7 @@ impl SshKeyRegistryService {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn alert(
         &self,
         user: &User,

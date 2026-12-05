@@ -163,6 +163,7 @@ impl PasswordPolicyService {
             .await
     }
 
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     async fn check_reuse(
         &self,
         policy: &PasswordPolicy,

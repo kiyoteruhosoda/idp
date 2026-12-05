@@ -42,6 +42,7 @@ pub struct AdminAccountGuard {
 }
 
 impl AdminAccountGuard {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         permissions: Arc<dyn UserPermissionRepository>,

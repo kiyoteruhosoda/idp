@@ -857,6 +857,7 @@ impl ApiClient {
     }
 
     /// Partially updates a client (`PATCH /admin/clients/{id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_client(
         &self,
         correlation_id: &str,
@@ -935,6 +936,7 @@ impl ApiClient {
     }
 
     /// Grants an admin permission to a client (`POST /admin/clients/{id}/permissions`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn grant_client_permission(
         &self,
         correlation_id: &str,
@@ -955,6 +957,7 @@ impl ApiClient {
     }
 
     /// Revokes an admin permission from a client (`DELETE /admin/clients/{id}/permissions/{code}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke_client_permission(
         &self,
         correlation_id: &str,
@@ -1053,6 +1056,7 @@ impl ApiClient {
     }
 
     /// Grants a permission (`POST /admin/users/{id}/permissions`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn grant_permission(
         &self,
         correlation_id: &str,
@@ -1073,6 +1077,7 @@ impl ApiClient {
     }
 
     /// Revokes a permission (`DELETE /admin/users/{id}/permissions/{code}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke_permission(
         &self,
         correlation_id: &str,
@@ -1093,6 +1098,7 @@ impl ApiClient {
     }
 
     /// Changes a user's status (`PATCH /admin/users/{user_id}`; ACTIVE / DISABLED).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_user_status(
         &self,
         correlation_id: &str,
@@ -1115,6 +1121,7 @@ impl ApiClient {
     /// Updates a user's profile (email, login identifier, display name)
     /// (`PATCH /admin/users/{user_id}/profile`; MT25). `profile` is
     /// `{ email, preferred_username, name }` (an empty `name` means unset).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_user_profile(
         &self,
         correlation_id: &str,
@@ -1293,6 +1300,7 @@ impl ApiClient {
     }
 
     /// Partially updates an external IdP setting (`PATCH /admin/external-idps/{id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_external_idp(
         &self,
         correlation_id: &str,
@@ -1394,6 +1402,7 @@ impl ApiClient {
     }
 
     /// Adds a login identifier (`POST /admin/users/{user_id}/login-identifiers`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add_login_identifier(
         &self,
         correlation_id: &str,
@@ -1414,6 +1423,7 @@ impl ApiClient {
     }
 
     /// Enables/disables a login identifier (`PATCH .../login-identifiers/{id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_login_identifier_active(
         &self,
         correlation_id: &str,
@@ -1435,6 +1445,7 @@ impl ApiClient {
     }
 
     /// Promotes an alias email to the primary email (`POST .../login-identifiers/{id}/primary-email`; ADR-0052).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn promote_primary_email(
         &self,
         correlation_id: &str,
@@ -1455,6 +1466,7 @@ impl ApiClient {
     }
 
     /// Deletes a login identifier (`DELETE .../login-identifiers/{id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn delete_login_identifier(
         &self,
         correlation_id: &str,
@@ -1509,6 +1521,7 @@ impl ApiClient {
 
     /// Writes the admin note of a service account (`PUT /admin/service-accounts/{client_id}/note`).
     /// Empty deletes it.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_service_account_note(
         &self,
         correlation_id: &str,
@@ -1579,6 +1592,7 @@ impl ApiClient {
 
     /// Suspends/resumes a guest membership (`PATCH /admin/members/{user_id}`; MT24).
     /// `status` is `SUSPENDED` (suspend) or `ACTIVE` (resume).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_member_status(
         &self,
         correlation_id: &str,
@@ -1599,6 +1613,7 @@ impl ApiClient {
     }
 
     /// Writes an admin note (`PUT /admin/members/{user_id}/note`; ADR-0063). Empty deletes it.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_member_note(
         &self,
         correlation_id: &str,
@@ -1884,6 +1899,7 @@ impl ApiClient {
     }
 
     /// Updates an authentication policy (`PUT /admin/authentication-policies/{id}`; full replacement).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_authentication_policy(
         &self,
         correlation_id: &str,
@@ -1942,6 +1958,7 @@ impl ApiClient {
     }
 
     /// Updates a SAML SP (client) (`PUT /admin/saml-service-providers/{id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_saml_service_provider(
         &self,
         correlation_id: &str,
@@ -2039,6 +2056,7 @@ impl ApiClient {
     }
 
     /// Generates a new signing key (`POST /admin/signing-keys`). `algorithm` is `RS256` or `ES256`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn generate_signing_key(
         &self,
         correlation_id: &str,
@@ -2158,6 +2176,7 @@ impl ApiClient {
     ///
     /// `assign_creator` means "assign myself". ⚠ **Right after creating it as "individual" nobody can get in**, so
     /// the screen has it checked from the start.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn create_application(
         &self,
         correlation_id: &str,
@@ -2287,6 +2306,7 @@ impl ApiClient {
     }
 
     /// Removes a binding (`DELETE /admin/applications/{id}/bindings/{binding_id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn remove_application_binding(
         &self,
         correlation_id: &str,
@@ -2310,6 +2330,7 @@ impl ApiClient {
     ///
     /// `kind` is `user` (counterpart `user_id`) or `service_account` (counterpart `client_id`). Unknown kinds are
     /// refused by the api with 400.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn assign_application_principal(
         &self,
         correlation_id: &str,
@@ -2338,6 +2359,7 @@ impl ApiClient {
     }
 
     /// Removes a person's assignment (`DELETE /admin/applications/{id}/assignments/users/{user_id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_application_user(
         &self,
         correlation_id: &str,
@@ -2359,6 +2381,7 @@ impl ApiClient {
 
     /// Removes a service account's assignment
     /// (`DELETE /admin/applications/{id}/assignments/service-accounts/{client_id}`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_application_service_account(
         &self,
         correlation_id: &str,
@@ -2402,6 +2425,7 @@ impl ApiClient {
     }
 
     /// Registers an audience (`POST /admin/resources`).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn register_resource(
         &self,
         correlation_id: &str,
@@ -2425,6 +2449,7 @@ impl ApiClient {
     }
 
     /// Changes an audience's status (`PATCH /admin/resources/{id}`). `status` is `ACTIVE` / `DISABLED`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_resource_status(
         &self,
         correlation_id: &str,
@@ -2505,6 +2530,7 @@ impl ApiClient {
     /// for an admin token via [`Self::management_token`] and calls with Bearer and correlation_id
     /// (cookies are not forwarded; ADR-0037). The api's status is mapped to web's [`AdminApiError`],
     /// and on success the body is decoded into `T`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_send<T>(
         &self,
         method: Method,
@@ -2540,6 +2566,7 @@ impl ApiClient {
     /// Variant of `admin_send` that GETs with a query string (list paging; G7).
     /// reqwest builds it instead of string-concatenating onto the path so percent-encoding of values
     /// isn't written per caller.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_get_with_query<T>(
         &self,
         tenant_id: &str,
@@ -2570,6 +2597,7 @@ impl ApiClient {
     }
 
     /// Variant of `admin_send` expecting a success response without a body (204 etc.).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_send_no_content(
         &self,
         method: Method,
@@ -2688,6 +2716,7 @@ impl ApiClient {
 
     /// Partially updates a child tenant's display name and status (`PATCH /admin/tenants/{child_id}`;
     /// idp.system.admin required; MT23). `status` is `ACTIVE` / `DISABLED`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_tenant(
         &self,
         correlation_id: &str,
@@ -2731,6 +2760,7 @@ impl ApiClient {
     /// Reissues a child tenant admin's password
     /// (`POST /admin/tenants/{child_id}/admin-password-reset`; idp.system.admin required).
     /// Returns the setup link to hand to the user only once (ADR-0062).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn reset_tenant_admin_password(
         &self,
         correlation_id: &str,
@@ -2769,6 +2799,7 @@ impl ApiClient {
     }
 
     /// Updates our own tenant's display name (`PATCH /admin/settings/tenant`; idp.tenant-settings:write).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_current_tenant(
         &self,
         correlation_id: &str,
@@ -2814,6 +2845,7 @@ impl ApiClient {
     /// Decides a tenant value (`PUT /admin/settings/tenant/keys/{key}`; idp.tenant-settings:write).
     ///
     /// For values that could lock people out, `Conflict` (409) is returned without `confirmed`.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_tenant_setting(
         &self,
         correlation_id: &str,
@@ -2949,6 +2981,7 @@ impl ApiClient {
 
     /// Updates a runtime setting's DB override (`PUT /admin/system-settings/runtime`; idp.system.admin required).
     /// When `value` is `None` or empty, the override is removed.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_runtime_setting(
         &self,
         correlation_id: &str,

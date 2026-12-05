@@ -218,6 +218,7 @@ pub async fn new_saml_form(
 /// Registration form. **The route decides the protocol** — receiving and interpreting it as a path parameter would create
 /// a decision here about whether to round a misspelled URL to the default protocol. With two routes in the router,
 /// unknown spellings simply become 404.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn new_form(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -252,6 +253,7 @@ async fn new_form(
 ///
 /// Initial values come from the list (no extra round trip to the api). An id not in the list (deleted, another tenant)
 /// returns to the list with the reason — showing an empty form would lead to a new registration while meaning to edit.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn edit_form(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -578,6 +580,7 @@ pub async fn create(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -612,6 +615,7 @@ pub async fn update(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

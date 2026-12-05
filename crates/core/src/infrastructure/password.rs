@@ -30,6 +30,7 @@ impl Argon2PasswordHasher {
     }
 
     /// Argon2id instance used for hashing (explicit parameters).
+    #[expect(clippy::expect_used, reason = "legacy")]
     fn hasher() -> Argon2<'static> {
         let params = Params::new(MEMORY_KIB, ITERATIONS, PARALLELISM, None)
             .expect("argon2 parameters are compile-time constants within the allowed range");

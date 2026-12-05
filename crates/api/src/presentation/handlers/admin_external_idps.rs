@@ -222,6 +222,7 @@ pub async fn list_external_idps(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
     State(state): State<AppState>,
@@ -282,6 +283,7 @@ pub async fn register_external_idp(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
     State(state): State<AppState>,
@@ -483,6 +485,7 @@ pub async fn import_external_idp_discovery(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_external_idp(
     RequirePerms(admin, _): RequirePerms<ExternalIdpsWrite>,
     State(state): State<AppState>,

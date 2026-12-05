@@ -121,6 +121,7 @@ pub async fn setup_page(
 }
 
 /// TOTP confirmation form (`POST /account/mfa/totp/setup`). Verifies the 6-digit code and enables it.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn setup_confirm(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -350,6 +351,7 @@ pub async fn verify_page(
 }
 
 /// TOTP input processing (`POST /mfa/totp`). Verifies the code and, on success, issues the SSO cookie and redirects.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn verify(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -575,6 +577,7 @@ fn render_verify_form(
 ///
 /// Passes the MFA-pending `auth_session_id` to the api and has it send a short-lived code to the registered email address.
 /// The outcome is returned via the screen banner; in either case it stays on the TOTP input screen.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn send_email_code(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -633,6 +636,7 @@ pub async fn send_email_code(
 /// Same shape as email OTP. Has a short-lived code sent to the registered phone number and returns the result via a banner.
 /// **Not registered and not configured return different wording** because what the user can do (register / ask an admin)
 /// differs; rounding both to "could not send" leaves them stuck.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn send_sms_code(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -694,6 +698,7 @@ pub struct EmailCodeForm {
 
 /// **Attach the same CSP as the first render.** With the default one, only resubmission from a form re-shown after
 /// a mistyped code would be unable to return to the RP.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_verify_form(
     messages: &Messages,
     status: StatusCode,

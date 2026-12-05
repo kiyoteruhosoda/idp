@@ -123,6 +123,7 @@ pub async fn page(
 }
 
 /// Self-service password change (`POST /{tenant_id}/settings/password`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn change_password(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

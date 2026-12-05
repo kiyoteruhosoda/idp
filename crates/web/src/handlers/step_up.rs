@@ -84,6 +84,7 @@ enum Gate {
 }
 
 /// Confines the gate decision to one place (both HTML and JSON paths go through here).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn evaluate(
     state: &WebState,
     correlation: &CorrelationId,
@@ -128,6 +129,7 @@ async fn evaluate(
 ///
 /// `Ok(())` means the operation may proceed. `Err(response)` is returned by the caller as is (a redirect to the
 /// re-verification screen, or leading to the login screen when not signed in).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn require_step_up(
     state: &WebState,
     correlation: &CorrelationId,
@@ -150,6 +152,7 @@ pub async fn require_step_up(
 /// authenticators is the JSON endpoint, which a caller holding a stolen cookie can hit directly without the screen.
 /// Returning a redirect would make `fetch` silently follow it and read HTML as JSON, so this one returns
 /// 403 carrying the destination and lets the script do the navigation.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn require_step_up_api(
     state: &WebState,
     correlation: &CorrelationId,
@@ -232,6 +235,7 @@ pub async fn page(
 }
 
 /// Performs re-verification (`POST /{tenant_id}/settings/verify`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn verify(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -353,6 +357,7 @@ pub struct PasskeyCompleteBody {
 /// Completes passkey re-verification (`POST /{tenant_id}/settings/verify/passkey/complete`).
 ///
 /// On success returns `{ redirect_to }`, and the script navigates there (equivalent to the form path's 303).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn passkey_complete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

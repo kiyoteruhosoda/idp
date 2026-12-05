@@ -506,6 +506,7 @@ impl DeviceRegistryService {
 
     /// Sends an alert (when alerts are enabled in the home tenant, or the organization is limited to registered devices. task #916).
     /// If the setting can't be read, falls to the side of alerting.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn alert(
         &self,
         user: &User,

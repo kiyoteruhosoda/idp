@@ -82,6 +82,7 @@ pub async fn list_authentication_policies(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_authentication_policy(
     RequirePerms(admin, _): RequirePerms<AuthenticationPoliciesWrite>,
     State(state): State<AppState>,
@@ -162,6 +163,7 @@ pub async fn update_authentication_policy(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_authentication_policy(
     RequirePerms(admin, _): RequirePerms<AuthenticationPoliciesWrite>,
     State(state): State<AppState>,

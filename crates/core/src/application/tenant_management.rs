@@ -80,6 +80,7 @@ pub struct TenantManagementService {
 }
 
 impl TenantManagementService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         tenants: Arc<dyn TenantRepository>,
         tenant_domains: Arc<dyn TenantDomainRepository>,
@@ -210,6 +211,7 @@ impl TenantManagementService {
     }
 
     /// Updates a child tenant's display name and status (`parent_tenant_id` is not changed. §1).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_tenant(
         &self,
         requesting: TenantContext,
@@ -261,6 +263,7 @@ impl TenantManagementService {
     /// Targets the display name and two toggles (`self_registration_enabled`, `email_login_enabled`. `None` keeps
     /// the current value); authorization is handled by Presentation's `RequirePerms<IdpAdmin>`
     /// (`idp.tenant.admin`). `parent_tenant_id` and `status` are not changed.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_current_settings(
         &self,
         current: TenantContext,
@@ -408,6 +411,7 @@ impl TenantManagementService {
     ///
     /// Uniqueness is **global**, so it is `Conflict` even if another tenant holds it. Which tenant
     /// holds it is not returned: other tenants' configuration must not be discoverable by brute-forcing domains.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add_domain(
         &self,
         requesting: TenantContext,
@@ -449,6 +453,7 @@ impl TenantManagementService {
     }
 
     /// Removes an assignment.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn remove_domain(
         &self,
         requesting: TenantContext,
@@ -486,6 +491,7 @@ impl TenantManagementService {
         Ok(())
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_domain_event(
         &self,
         event: AuditEventType,

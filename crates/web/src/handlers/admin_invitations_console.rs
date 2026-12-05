@@ -128,6 +128,7 @@ pub async fn create(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_form(
     messages: &Messages,
     tenant: &WebTenant,
@@ -147,6 +148,7 @@ fn render_form(
     })
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_form_with_message(
     messages: &Messages,
     tenant: &WebTenant,

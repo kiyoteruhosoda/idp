@@ -177,6 +177,7 @@ where
         }
     }
 
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         let level = match *event.metadata().level() {
             Level::ERROR => "ERROR",

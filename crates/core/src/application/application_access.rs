@@ -130,6 +130,7 @@ impl ApplicationAccessService {
     ///
     /// Rules, audit and staged rollout are exactly as with OIDC. The audit row's counterparty column holds the SP's
     /// entityID (the same value as `saml_response.issued`, so they can be matched with the same query).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn check_saml(
         &self,
         tenant_id: TenantId,
@@ -154,6 +155,7 @@ impl ApplicationAccessService {
     ///
     /// Query failures (DB outage) also pass. **Locking everyone out** when the gatekeeper fails is out of proportion to
     /// what this gate protects; a warning goes to the structured log.
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     async fn judge(
         &self,
         tenant_id: TenantId,

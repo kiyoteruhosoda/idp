@@ -219,6 +219,7 @@ impl AdminLoginService {
     /// `require_mfa` varies its guidance by whether an authenticator exists and **issues no SSO either way**. Passkey
     /// login is `[WebAuthn]` with UV, which satisfies `require_mfa` as multi-factor (possession + User Verification),
     /// phishing-resistant authentication (ADR-0020 §3; same rule as the passkey path).
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     async fn check_policy(
         &self,
         tenant_id: TenantId,
@@ -347,6 +348,7 @@ impl AdminLoginService {
             .await;
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn login(
         &self,
         tenant: TenantContext,
@@ -557,6 +559,7 @@ impl AdminLoginService {
     ///    so forcing a change is meaningless.
     ///
     /// Admin permission check, authentication policy evaluation and SSO issuance go through exactly the same steps as the password path.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn login_with_passkey(
         &self,
         tenant: TenantContext,
@@ -674,6 +677,7 @@ impl AdminLoginService {
     ///
     /// The lifetime is decided by the user's **home** tenant (`home_tenant_id`). The SSO session is shared across
     /// tenants, so it is not decided by the tenant of the screen logged in from (ADR-0058).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn issue_sso(
         &self,
         tenant_id: TenantId,
@@ -750,6 +754,7 @@ impl AdminLoginService {
     /// Forced password change (ADR-0009 §5). Fully re-verifies admin login including the current password, and on success
     /// saves the new password and issues the SSO session (the same verification as `login` is redone every time, because
     /// admin login has no temporary state like `auth_session_id`).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn change_password(
         &self,
         tenant: TenantContext,

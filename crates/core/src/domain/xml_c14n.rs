@@ -221,6 +221,7 @@ impl<'a> Walker<'a> {
         self.emitting_from.is_some() && self.skipping_from.is_none()
     }
 
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn on_start(&mut self, e: &BytesStart<'_>) -> Result<()> {
         self.scopes.push(collect_namespace_declarations(e)?);
         self.depth += 1;
@@ -303,6 +304,7 @@ impl<'a> Walker<'a> {
 
     /// Resolves a prefix (`""` = default namespace) to a URI. Undeclaring the default namespace (`xmlns=""`)
     /// is treated as `None`, not `Some("")`.
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn resolve(&self, prefix: &str) -> Option<String> {
         if prefix == "xml" {
             return Some(XML_NAMESPACE.to_string());
@@ -321,6 +323,7 @@ impl<'a> Walker<'a> {
         None
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn emit_start(&mut self, e: &BytesStart<'_>, prefix: &str) -> Result<()> {
         let qname = e.name().as_ref().to_string();
         let mut rendered = self.rendered.last().cloned().unwrap_or_default();

@@ -166,7 +166,7 @@ pub struct AuthorizeService {
 }
 
 impl AuthorizeService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
@@ -396,6 +396,7 @@ impl AuthorizeService {
     ///
     /// `prompt=login` / `prompt=select_account` always re-authenticate. A failed SSO check is not fatal;
     /// it falls back to login.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn complete_with_sso(
         &self,
         tenant: TenantContext,
@@ -476,6 +477,7 @@ impl AuthorizeService {
     }
 
     /// With the restored SSO's authentication, checks consent and issues the code (to the consent screen if not consented).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn authorize_restored(
         &self,
         tenant: TenantContext,
@@ -520,6 +522,7 @@ impl AuthorizeService {
     }
 
     /// Issues the code on an SSO restore with consent, and deletes the AuthSession.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn issue_restored_code(
         &self,
         tenant: TenantContext,
@@ -582,6 +585,7 @@ impl AuthorizeService {
     /// session established with multiple factors, and `require_specific_method` checks whether the recorded methods match
     /// the requirement. User Verification isn't recorded, so only sessions including WebAuthn are considered
     /// UV-done (passkey registration and authentication are done with UV required).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn evaluate_for_restored_session(
         &self,
         tenant: TenantContext,

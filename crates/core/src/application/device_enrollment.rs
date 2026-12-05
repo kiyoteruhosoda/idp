@@ -232,6 +232,7 @@ impl EnrollmentTicket {
         )
     }
 
+    #[expect(clippy::expect_used, reason = "legacy")]
     fn sign(&self, key: &[u8; 32]) -> String {
         let payload = self.payload();
         let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
@@ -239,6 +240,7 @@ impl EnrollmentTicket {
         format!("{payload}.{}", hex::encode(mac.finalize().into_bytes()))
     }
 
+    #[expect(clippy::expect_used, reason = "legacy")]
     fn verify(key: &[u8; 32], raw: &str, now_ts: i64) -> Option<Self> {
         if raw.len() > 512 {
             return None;
@@ -280,6 +282,7 @@ impl EnrollmentTicket {
     }
 }
 
+#[expect(clippy::expect_used, reason = "legacy")]
 fn derive_ticket_key(csrf_secret: &[u8; 32]) -> [u8; 32] {
     let mut mac = HmacSha256::new_from_slice(csrf_secret).expect("HMAC accepts any key length");
     mac.update(TICKET_PURPOSE.as_bytes());
@@ -298,6 +301,7 @@ fn method_codes(methods: &[AuthenticationMethod]) -> String {
 }
 
 /// Sends an alert (in organizations limited to registered devices, sent regardless of the `UNREGISTERED_DEVICE_ALERTS_ENABLED` setting).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn send_alert(
     alerts: &dyn SecurityAlertSink,
     user: &User,
@@ -448,6 +452,7 @@ impl DeviceEnrollmentService {
     }
 
     /// Verifies with the passkey, registers the device and creates the SSO session.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn complete(
         &self,
         tenant_id: TenantId,

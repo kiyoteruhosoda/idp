@@ -137,6 +137,7 @@ impl ChangePasswordService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn change(
         &self,
         tenant: TenantContext,

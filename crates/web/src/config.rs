@@ -32,6 +32,7 @@ pub enum LogFormat {
 }
 
 #[derive(Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct Config {
     bind_addr: String,
     api_base_url: String,

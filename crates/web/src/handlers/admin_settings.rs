@@ -36,6 +36,7 @@ use axum::Form;
 const SETTINGS_SEGMENT: &str = "/admin/settings";
 
 /// Settings screen (`GET /{tenant_id}/admin/settings`).
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn page(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

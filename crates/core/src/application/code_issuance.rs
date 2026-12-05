@@ -59,6 +59,7 @@ pub struct CodeIssuanceService {
 }
 
 impl CodeIssuanceService {
+    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn new(
         codes: Arc<dyn AuthorizationCodeRepository>,
         applications: Arc<ApplicationAccessService>,

@@ -121,6 +121,7 @@ fn method_label(method: &AuthenticationMethod) -> &'static str {
 /// Builds the notice intake's format.
 ///
 /// ⚠ The notice wording is read by the operator (owner), so it is composed in Japanese (separate from assay's user-facing i18n).
+#[expect(clippy::too_many_lines, clippy::expect_used, reason = "legacy")]
 pub(crate) fn notice_body(alert: &SecurityAlert) -> Value {
     let (headline, key_prefix) = match &alert.kind {
         SecurityAlertKind::UnregisteredDeviceSignIn { first_seen, .. } => (

@@ -284,6 +284,7 @@ impl AccountSetupService {
     }
 
     /// Completes passkey registration. On success the link is consumed (one link registers only one).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn complete_passkey(
         &self,
         tenant: TenantContext,

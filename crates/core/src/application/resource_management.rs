@@ -73,6 +73,7 @@ impl ResourceManagementService {
     }
 
     /// Registers an audience.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn register(
         &self,
         tenant: TenantContext,
@@ -117,6 +118,7 @@ impl ResourceManagementService {
     }
 
     /// Changes an audience's status (`DISABLED` makes it unusable as the target of new tokens).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_status(
         &self,
         tenant: TenantContext,

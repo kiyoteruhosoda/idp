@@ -127,6 +127,7 @@ pub async fn rewrap_secrets(
 }
 
 /// Version of [`rewrap_secrets`] that can inject a failure for tests.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn rewrap_secrets_with_faults(
     pool: &MySqlPool,
     old_key: &[u8; 32],

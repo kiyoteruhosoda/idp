@@ -105,6 +105,7 @@ pub struct ReissueTokensForm {
 }
 
 /// Security screen (`GET /{tenant_id}/settings/security`).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn page(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -456,6 +457,7 @@ pub async fn page(
 }
 
 /// Revokes a session (`POST /{tenant_id}/settings/security/revoke-session`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_session(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -526,6 +528,7 @@ pub async fn revoke_session(
 }
 
 /// Unlinks a linked app (`POST /{tenant_id}/settings/security/revoke-consent`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_consent(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -581,6 +584,7 @@ pub async fn revoke_consent(
 /// the owner's device first and lock them out, but this operation cuts no devices (nobody is locked out, and
 /// apps silently re-acquire). Putting a re-authentication wall on an operation meant to err on the safe side would make
 /// it hardest to press for the users who suspect something.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reissue_tokens(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -645,6 +649,7 @@ struct SshKeysSection {
 ///
 /// Allowed only **within 5 minutes after a passkey check**. If not yet, redirect to the re-authentication screen (passkey only),
 /// and on return the user pastes and presses again (the form contents are not carried over).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_ssh_key(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -733,6 +738,7 @@ pub async fn register_ssh_key(
 /// Revokes an SSH public key (`POST /{tenant_id}/settings/security/revoke-ssh-key`. task #885).
 ///
 /// Revocation too is only within 5 minutes of a passkey check (so a thief cannot remove the owner's key to lock them out).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_ssh_key(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -801,6 +807,7 @@ pub async fn revoke_ssh_key(
 }
 
 /// Contents of the "devices" section (carried until rendering).
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 struct DevicesSection {
     devices: Vec<SecurityDeviceView>,
     current_registered: bool,
@@ -814,6 +821,7 @@ struct DevicesSection {
 /// Allowed only **within 5 minutes after a passkey check**. If not yet, redirect to the re-authentication screen (passkey only),
 /// carrying the typed name (`resume_device`) in the return destination. If the check is fresh and this browser is unregistered,
 /// the returned screen submits the registration form automatically (task #916; it used to require pressing again, which got forgotten).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_device(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -907,6 +915,7 @@ pub async fn register_device(
 ///
 /// It also ends signed-in states created on that device, so re-authentication is required as for session revocation
 /// (prevents a thief from locking out the owner's device first).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_device(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

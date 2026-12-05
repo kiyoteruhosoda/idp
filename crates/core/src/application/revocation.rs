@@ -52,6 +52,7 @@ pub struct RevocationService {
 }
 
 impl RevocationService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
@@ -73,6 +74,7 @@ impl RevocationService {
     }
 
     /// Revokes a token. RFC 7009 §2.2: always expected to return 200 (the only error is client authentication failure).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke(
         &self,
         tenant: TenantContext,

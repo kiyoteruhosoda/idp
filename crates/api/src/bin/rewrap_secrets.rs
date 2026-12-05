@@ -33,6 +33,7 @@ use assay_api::infrastructure::secret_rewrap::{
 };
 
 #[tokio::main]
+#[expect(clippy::print_stdout, reason = "legacy")]
 async fn main() -> anyhow::Result<()> {
     let mode = match std::env::args().nth(1).as_deref() {
         Some("--check") => RewrapMode::Check,
@@ -76,6 +77,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "legacy")]
 fn print_counts(columns: &[ColumnCount]) {
     for c in columns {
         println!(

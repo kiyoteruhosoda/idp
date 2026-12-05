@@ -147,6 +147,7 @@ pub struct ResponseVerification<'a> {
 /// Verification order is "signature → status → time / audience". Values read before the signature
 /// are indistinguishable from what an attacker wrote, so **reading happens only inside elements
 /// covered by the signature**.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn consume_response(
     saml_response_b64: &str,
     verification: &ResponseVerification<'_>,
@@ -368,6 +369,7 @@ const NAME_ATTRIBUTES: [&str; 4] = [
     "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
 ];
 
+#[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
 fn read_assertion(xml: &str, assertion_id: &str) -> Result<AssertionContents> {
     let mut reader = Reader::from_reader(xml.as_bytes());
     reader.config_mut().trim_text(false);

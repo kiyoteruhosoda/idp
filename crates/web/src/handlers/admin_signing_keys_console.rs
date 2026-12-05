@@ -283,6 +283,7 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
     messages: &Messages,
     tenant: &WebTenant,
