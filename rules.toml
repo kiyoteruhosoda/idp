@@ -16,3 +16,30 @@ exclude = ["vendor/"]
 too_many_lines = 80
 excessive_nesting = 5      # impl and mod blocks count as a level: 3 levels inside a method
 too_many_arguments = 5
+
+# Which crate may depend on which (Cargo.toml: [dependencies] and [build-dependencies]; tests may
+# reach anywhere). docs/ARCHITECTURE.md describes the layers.
+[layers.crates]
+assay-contracts = []
+assay-core = ["assay-contracts"]
+assay-api = ["assay-core", "assay-contracts"]
+assay-web = ["assay-contracts"]
+
+# Inside core: who may refer to whom with `crate::<layer>`. Files outside these modules
+# (config.rs, metrics.rs, telemetry.rs, lib.rs) are not checked.
+[layers.modules."crates/core/src"]
+domain = []
+application = ["domain"]
+infrastructure = ["domain", "application"]
+
+[layers.forbid."crates/core/src/domain"]
+paths = ["sqlx", "axum", "reqwest", "std::fs", "OffsetDateTime::now_utc"]
+
+[layers.forbid."crates/core/src/application"]
+paths = ["sqlx", "axum", "reqwest"]
+
+# api re-exports core's layers under its own name, so both spellings are looked for.
+# state.rs (AppState::build) is the composition root.
+[layers.forbid."crates/api/src/presentation"]
+paths = ["crate::infrastructure", "assay_core::infrastructure"]
+allow_in = ["state.rs"]

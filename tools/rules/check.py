@@ -9,6 +9,13 @@ What it does (design: Wiki "Rust のコーディング規約を機械で守ら�
   - files that contain `unsafe`.
   None of these may get worse than the base. There is no list of numbers to maintain:
   the base commit is the baseline.
+* Counts what crosses a layer boundary (the tables under [layers] in rules.toml):
+  - a workspace crate depending on a crate it is not allowed to (Cargo.toml, exact),
+  - a dependency whose name is forbidden for that crate (Cargo.toml, exact),
+  - a module referring to a layer it may not use, a forbidden path in a directory (text scan
+    of the source without comments, strings and #[cfg(test)] items: aliases, glob imports,
+    macros and re-exports can slip through).
+  The count may not grow either, and the tables may not be widened.
 * Fails outright on anything that loosens the rules: a governed lint removed or allowed,
   a threshold raised, a member crate without `[lints] workspace = true`, a crate-level
   clippy.toml that drifts from the root one, `#[allow]` of a governed lint, a missing
@@ -324,6 +331,7 @@ class Tree:
     types: Counter = field(default_factory=Counter)  # crate::Name -> methods
     expects: Counter = field(default_factory=Counter)  # lint -> markers
     unsafe_files: list[str] = field(default_factory=list)
+    layers: Counter = field(default_factory=Counter)  # "kind: where -> what" -> occurrences
     errors: list[str] = field(default_factory=list)  # hard failures, independent of the base
 
 
@@ -368,8 +376,10 @@ def crate_dir(root: Path, rel: str) -> str:
     return "."
 
 
-def measure(root: Path, excludes: list[str]) -> Tree:
+def measure(root: Path, excludes: list[str], layers: Layers | None = None) -> Tree:
     tree = Tree()
+    if layers is not None:
+        crate_violations(root, layers, tree)
     for rel in rust_files(root, excludes):
         src = (root / rel).read_text(encoding="utf-8", errors="replace")
         code = strip_code(src)
@@ -382,6 +392,8 @@ def measure(root: Path, excludes: list[str]) -> Tree:
         if re.search(r"\bunsafe\b", code):
             tree.unsafe_files.append(rel)
         _check_attributes(tree, rel, lint_attributes(src, code))
+        if layers is not None and not is_test_path(rel):
+            source_violations(rel, code, layers, tree)
     return tree
 
 
@@ -422,6 +434,7 @@ class Rules:
     exclude: list[str]
     clippy: dict[str, int]  # governed lint -> threshold
     nesting_override: dict[str, int]  # crate directory -> nesting threshold
+    layers: Layers = field(default_factory=lambda: Layers())
 
 
 def load_rules(root: Path) -> Rules | None:
@@ -436,6 +449,7 @@ def load_rules(root: Path) -> Rules | None:
         exclude=list(size.get("exclude", [])),
         clippy={name: int(clippy[name]) for name in CLIPPY_KEYS},
         nesting_override={k.rstrip("/"): int(v) for k, v in clippy.get("nesting_override", {}).items()},
+        layers=load_layers(data.get("layers", {})),
     )
 
 
@@ -520,7 +534,201 @@ def check_not_loosened(rules: Rules, base: Rules) -> list[str]:
     for prefix in rules.exclude:
         if prefix not in base.exclude:
             errors.append(f"rules.toml: [size] exclude gained {prefix!r} (code taken out of the rules)")
+    return errors + layers_not_loosened(rules.layers, base.layers)
+
+
+# ── Layers ──────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Forbid:
+    paths: list[str]
+    allow_in: list[str]  # files (or directory prefixes) under the directory that may use the paths
+
+
+@dataclass
+class Layers:
+    """The [layers] tables of rules.toml. Empty tables check nothing."""
+
+    crates: dict[str, list[str]] = field(default_factory=dict)  # package -> workspace packages it may depend on
+    forbid_deps: dict[str, list[str]] = field(default_factory=dict)  # package -> dependency name patterns
+    modules: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # source dir -> module -> modules it may use
+    forbid: dict[str, Forbid] = field(default_factory=dict)  # directory or file -> paths that may not appear
+
+
+def load_layers(data: dict) -> Layers:
+    return Layers(
+        crates={name: list(allowed) for name, allowed in data.get("crates", {}).items()},
+        forbid_deps={name: list(patterns) for name, patterns in data.get("forbid_deps", {}).items()},
+        modules={
+            where.rstrip("/"): {module: list(allowed) for module, allowed in table.items()}
+            for where, table in data.get("modules", {}).items()
+        },
+        forbid={
+            where.rstrip("/"): Forbid(list(table.get("paths", [])), [p.rstrip("/") for p in table.get("allow_in", [])])
+            for where, table in data.get("forbid", {}).items()
+        },
+    )
+
+
+def _crate_name(name: str) -> str:
+    return name.replace("-", "_")
+
+
+def workspace_packages(root: Path) -> dict[str, dict]:
+    """Package name -> manifest, for the root package (if any) and every workspace member."""
+    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    packages = {}
+    if "package" in manifest:
+        packages[manifest["package"]["name"]] = manifest
+    for member in _workspace_members(root, manifest.get("workspace", {})):
+        path = root / member / "Cargo.toml"
+        if path.is_file():
+            member_manifest = tomllib.loads(path.read_text(encoding="utf-8"))
+            if "package" in member_manifest:
+                packages[member_manifest["package"]["name"]] = member_manifest
+    return packages
+
+
+def dependencies(manifest: dict) -> set[str]:
+    """Packages a crate is built with: [dependencies] and [build-dependencies], also per target.
+
+    [dev-dependencies] are left out on purpose: tests may reach across layers.
+    """
+    names = set()
+    tables = [manifest] + list(manifest.get("target", {}).values())
+    for table in tables:
+        for key in ("dependencies", "build-dependencies"):
+            for name, spec in table.get(key, {}).items():
+                names.add(spec.get("package", name) if isinstance(spec, dict) else name)
+    return names
+
+
+def crate_violations(root: Path, layers: Layers, tree: Tree) -> None:
+    if not layers.crates and not layers.forbid_deps:
+        return
+    packages = workspace_packages(root)
+    for name, manifest in sorted(packages.items()):
+        deps = dependencies(manifest)
+        if layers.crates:
+            if name not in layers.crates:
+                tree.errors.append(f"rules.toml: [layers.crates] has no entry for the crate {name}")
+            else:
+                for dep in sorted(deps & set(packages) - set(layers.crates[name]) - {name}):
+                    tree.layers[f"crate: {name} -> {dep}"] += 1
+        for pattern in layers.forbid_deps.get(name, []):
+            for dep in sorted(deps):
+                if fnmatch.fnmatch(_crate_name(dep), _crate_name(pattern)):
+                    tree.layers[f"dependency: {name} -> {dep}"] += 1
+    for name in list(layers.crates) + list(layers.forbid_deps):
+        if name not in packages:
+            tree.errors.append(f"rules.toml: [layers] names the crate {name}, which is not in the workspace")
+
+
+_CFG_TEST = re.compile(r"#\[cfg\(\s*(?:test|all\(\s*test\b[^\]]*)\s*\)\s*\]")
+_NEXT_ATTR = re.compile(r"\s*#\[")
+
+
+def without_test_items(code: str) -> str:
+    """Blank out every item behind `#[cfg(test)]` (works on the output of strip_code)."""
+    out, at = [], 0
+    for match in _CFG_TEST.finditer(code):
+        if match.start() < at:
+            continue
+        i = match.end()
+        while (attr := _NEXT_ATTR.match(code, i)) is not None:
+            i = match_close(code, attr.end() - 1) + 1
+        brace, semi = code.find("{", i), code.find(";", i)
+        if brace >= 0 and (semi < 0 or brace < semi):
+            end = match_close(code, brace) + 1
+        else:
+            end = len(code) if semi < 0 else semi + 1
+        out.append(code[at:match.start()])
+        out.append("".join(c if c == "\n" else " " for c in code[match.start():end]))
+        at = end
+    out.append(code[at:])
+    return "".join(out)
+
+
+def _path_pattern(path: str) -> re.Pattern:
+    return re.compile(r"(?<![\w])" + r"\s*::\s*".join(re.escape(part) for part in path.split("::")) + r"(?![\w])")
+
+
+def _under(rel: str, where: str) -> bool:
+    return rel == where or rel.startswith(where + "/") or rel == where + ".rs"
+
+
+def source_violations(rel: str, code: str, layers: Layers, tree: Tree) -> None:
+    relevant_modules = [(where, table) for where, table in layers.modules.items() if rel.startswith(where + "/")]
+    relevant_forbid = [(where, rule) for where, rule in layers.forbid.items() if _under(rel, where)]
+    if not relevant_modules and not relevant_forbid:
+        return
+    code = without_test_items(code)
+    for where, table in relevant_modules:
+        inner = rel[len(where) + 1:]
+        module = inner.split("/")[0].removesuffix(".rs")
+        if module not in table:
+            continue  # outside the layers: the composition root, shared helpers
+        for other in table:
+            if other == module or other in table[module]:
+                continue
+            hits = len(_path_pattern(f"crate::{other}").findall(code))
+            if hits:
+                tree.layers[f"module: {rel} -> {other}"] += hits
+    for where, rule in relevant_forbid:
+        if any(_under(rel, f"{where}/{allowed}") or _under(rel, allowed) for allowed in rule.allow_in):
+            continue
+        for path in rule.paths:
+            hits = len(_path_pattern(path).findall(code))
+            if hits:
+                tree.layers[f"path: {rel} -> {path}"] += hits
+
+
+def layers_not_loosened(layers: Layers, base: Layers) -> list[str]:
+    """The tables may be tightened or extended to new places, never widened."""
+    errors = []
+    for name, allowed in base.crates.items():
+        extra = sorted(set(layers.crates.get(name, allowed)) - set(allowed))
+        if extra:
+            errors.append(f"rules.toml: [layers.crates] {name} may now depend on {', '.join(extra)}")
+    for name, patterns in base.forbid_deps.items():
+        gone = sorted(set(patterns) - set(layers.forbid_deps.get(name, patterns)))
+        if gone:
+            errors.append(f"rules.toml: [layers.forbid_deps] {name} no longer forbids {', '.join(gone)}")
+    for where, table in base.modules.items():
+        if where not in layers.modules:
+            errors.append(f"rules.toml: [layers.modules] lost the table for {where}")
+            continue
+        for module, allowed in table.items():
+            if module not in layers.modules[where]:
+                errors.append(f"rules.toml: [layers.modules] {where}: {module} was taken out of the layers")
+                continue
+            extra = sorted(set(layers.modules[where][module]) - set(allowed))
+            if extra:
+                errors.append(f"rules.toml: [layers.modules] {where}: {module} may now use {', '.join(extra)}")
+    for where, rule in base.forbid.items():
+        now = layers.forbid.get(where)
+        if now is None:
+            errors.append(f"rules.toml: [layers.forbid] lost the table for {where}")
+            continue
+        gone = sorted(set(rule.paths) - set(now.paths))
+        if gone:
+            errors.append(f"rules.toml: [layers.forbid] {where} no longer forbids {', '.join(gone)}")
+        extra = sorted(set(now.allow_in) - set(rule.allow_in))
+        if extra:
+            errors.append(f"rules.toml: [layers.forbid] {where} now lets {', '.join(extra)} through")
     return errors
+
+
+def compare_layers(head: Tree, base: Tree) -> list[str]:
+    if sum(head.layers.values()) <= sum(base.layers.values()):
+        return []
+    new = head.layers - base.layers
+    listed = "; ".join(f"{key} (+{count})" for key, count in sorted(new.items())[:10])
+    return [
+        f"layers: {sum(head.layers.values())} references cross a layer boundary, {sum(base.layers.values())} on the base. "
+        f"New: {listed}. Depend on the inner layer's trait instead, or move the code to the layer it belongs to."
+    ]
 
 
 # ── Comparing with the base ─────────────────────────────────────────────────────────────
@@ -570,7 +778,7 @@ def compare(head: Tree, base: Tree, rules: Rules) -> list[str]:
     if len(head.unsafe_files) > len(base.unsafe_files):
         new = sorted(set(head.unsafe_files) - set(base.unsafe_files))
         errors.append(f"unsafe: {len(head.unsafe_files)} files contain unsafe, {len(base.unsafe_files)} on the base (new: {', '.join(new)})")
-    return errors
+    return errors + compare_layers(head, base)
 
 
 def report(head: Tree, base: Tree | None, rules: Rules) -> None:
@@ -587,6 +795,10 @@ def report(head: Tree, base: Tree | None, rules: Rules) -> None:
         if head.expects[name] or (base and base.expects[name]):
             print(f"  #[expect(clippy::{name})]: {head.expects[name]}{was(base.expects[name]) if base else ''}")
     print(f"  files containing unsafe: {len(head.unsafe_files)}{was(len(base.unsafe_files)) if base else ''}")
+    if head.layers or (base and base.layers):
+        print(f"  references across a layer boundary: {sum(head.layers.values())}{was(sum(base.layers.values())) if base else ''}")
+        for key, count in sorted(head.layers.items())[:40]:
+            print(f"      {count:6d}  {key}")
 
 
 def export_tree(repo: Path, rev: str, into: Path) -> None:
@@ -611,7 +823,7 @@ def main(argv: list[str] | None = None) -> int:
         print("rules.toml not found: this tree is not under the coding rules yet")
         return 0
 
-    head = measure(root, rules.exclude)
+    head = measure(root, rules.exclude, rules.layers)
     errors = list(head.errors) + check_config(root, rules)
 
     base = None
@@ -624,7 +836,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"The base ({args.base}) has no rules.toml: nothing to compare with yet.\n")
             else:
                 errors += check_not_loosened(rules, base_rules)
-                base = measure(base_root, rules.exclude)
+                base = measure(base_root, rules.exclude, rules.layers)
                 errors += compare(head, base, rules)
 
     report(head, base, rules)
