@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Audit reason for a second step whose ticket does not verify or whose user no longer exists.
+const MFA_TICKET_INVALID: &str = "mfa_ticket_invalid";
+
 impl PortalLoginService {
     /// TOTP verification (the second step, presenting the `mfa_ticket` from password authentication).
     #[expect(clippy::too_many_lines, reason = "legacy")]
@@ -14,40 +17,42 @@ impl PortalLoginService {
         let now = self.clock.now();
         let tenant_id = tenant.tenant_id();
 
-        // 1. Per-IP rate limit. Not audited on this step (task #1184 point 6).
+        // Every refusal on this step is audited, like the password step (task #1184 point 6).
+        // 1. Per-IP rate limit.
         let attempt = self.attempt(tenant_id, now, ctx);
-        if self
-            .credentials
-            .admit(&attempt, RateLimitAudit::Skip)
-            .await
-            .is_err()
-        {
+        if self.credentials.admit(&attempt).await.is_err() {
             return PortalMfaOutcome::RateLimited;
         }
 
         // 2. Verify the ticket (signature, tenant, expiry).
         let Some(user_id) = self.verify_ticket(tenant_id, &cmd.mfa_ticket, now) else {
+            self.credentials
+                .record_refusal(&attempt, None, MFA_TICKET_INVALID)
+                .await;
             return PortalMfaOutcome::TicketExpired;
         };
 
-        // 3. Fetch the user and check it is active.
+        // 3. Fetch the user.
         let user = match self.users.find_by_id(user_id).await {
             Ok(Some(u)) => u,
-            Ok(None) => return PortalMfaOutcome::TicketExpired,
+            Ok(None) => {
+                self.credentials
+                    .record_refusal(&attempt, None, MFA_TICKET_INVALID)
+                    .await;
+                return PortalMfaOutcome::TicketExpired;
+            }
             Err(e) => return PortalMfaOutcome::Internal(e.to_string()),
         };
-        // 3.1. Check the lock state (SEC3). The same `locked_until` as password authentication, so a lock from
-        //      wrong passwords or wrong second factors on any path stops this step too.
-        if self
-            .credentials
-            .ensure_unlocked(&attempt, &user)
-            .await
-            .is_err()
-        {
-            return PortalMfaOutcome::Locked;
-        }
-        if !user.is_active() {
-            return PortalMfaOutcome::TicketExpired;
+        // 3.1. Check the lock state and that the user is still active (SEC3). The same `locked_until` as
+        //      password authentication, so a lock from wrong passwords or wrong second factors on any path stops
+        //      this step too. A user disabled meanwhile is told the ticket expired.
+        match self.credentials.ensure_can_sign_in(&attempt, &user).await {
+            Ok(()) => {}
+            Err(Refusal::Locked) => return PortalMfaOutcome::Locked,
+            Err(Refusal::Internal(e)) => return PortalMfaOutcome::Internal(e),
+            Err(Refusal::InvalidCredentials | Refusal::RateLimited) => {
+                return PortalMfaOutcome::TicketExpired
+            }
         }
 
         // 4. Verify the second factor. Like OIDC login, one input field accepts TOTP, recovery codes or email OTP

@@ -6,12 +6,9 @@
 //! The OIDC second step ([`crate::application::mfa_login`]) uses only [`CredentialCheck::count_failure`].
 //!
 //! The steps record their own audit entries, because the event and the reason differ on every branch.
-//! The ways the entrances still differ are choices the caller makes visibly (task #1184 lists them; whether to
-//! align them is decided there, not here):
-//!
-//! - [`RateLimitAudit`]: whether a refusal by the rate limit is audited.
-//! - [`Screening`]: how an account that cannot sign in is turned away before its password is checked.
-//! - [`Attempt::client_id`]: the client recorded in the audit (only OIDC sign-in has one).
+//! Every entrance (sign-in, password change, the portal's second step) audits a refusal by the rate limit
+//! and turns away an account that cannot sign in the same way (task #1184). The one remaining difference is
+//! [`Attempt::client_id`]: the client recorded in the audit (only OIDC sign-in has one).
 //!
 //! Failure counting (SEC3, SEC13): a wrong password or a wrong second factor raises the same
 //! `users.failed_login_count`, and the account locks at the home tenant's limit. The counter is cleared only
@@ -41,25 +38,6 @@ pub struct Attempt<'a> {
     /// The time of the attempt. Every check of one attempt uses the same instant.
     pub now: OffsetDateTime,
     pub ctx: &'a RequestContext,
-}
-
-/// Whether a refusal by the per-IP rate limit is written to the audit.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum RateLimitAudit {
-    Record,
-    /// Not audited (today: the admin console's password change and the portal's second step. Task #1184).
-    Skip,
-}
-
-/// How an account that cannot sign in (no such user, locked, not active) is turned away.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Screening {
-    /// Sign-in entrances: every refusal spends one password check (so the response time doesn't tell the
-    /// cases apart. Task #590) and is audited with its reason.
-    SignIn,
-    /// Password-change entrances: only a missing user spends a password check, and nothing is audited
-    /// (today's behaviour; task #1184 point 3).
-    PasswordChange,
 }
 
 /// Why the first half turned an attempt away. Each entrance maps it to its own outcome.
@@ -111,8 +89,7 @@ impl CredentialCheck {
         }
     }
 
-    /// The whole first half of a password sign-in: rate limit (audited) -> find the user ([`Screening::SignIn`])
-    /// -> check the password -> on a mismatch count the failure (reason `invalid_password`).
+    /// The whole first half of a password sign-in: rate limit -> find the user -> check the password -> on a mismatch count the failure (reason `invalid_password`).
     ///
     /// A successful return means only that the password matched. **The failure counter is not cleared here**
     /// (SEC3): the caller clears it once the whole sign-in completes.
@@ -122,10 +99,8 @@ impl CredentialCheck {
         username: &str,
         password: &str,
     ) -> Result<User, Refusal> {
-        self.admit(attempt, RateLimitAudit::Record).await?;
-        let user = self
-            .find_account(attempt, username, password, Screening::SignIn)
-            .await?;
+        self.admit(attempt).await?;
+        let user = self.find_account(attempt, username, password).await?;
         if !self.password_matches(&user, password)? {
             return Err(self
                 .refuse_wrong_password(attempt, &user, "invalid_password")
@@ -134,37 +109,35 @@ impl CredentialCheck {
         Ok(user)
     }
 
-    /// Per-IP rate limit (before any credential is looked at).
-    pub async fn admit(&self, attempt: &Attempt<'_>, audit: RateLimitAudit) -> Result<(), Refusal> {
+    /// Per-IP rate limit (before any credential is looked at). A refusal is audited.
+    pub async fn admit(&self, attempt: &Attempt<'_>) -> Result<(), Refusal> {
         let Some(ip) = &attempt.ctx.ip_address else {
             return Ok(());
         };
         if self.rate_limiter.check_and_record(ip, attempt.now) {
             return Ok(());
         }
-        if audit == RateLimitAudit::Record {
-            self.record(
-                attempt,
-                AuditEventType::LoginFailed,
-                None,
-                "ip_rate_limited",
-            )
-            .await;
-        }
+        self.record(
+            attempt,
+            AuditEventType::LoginFailed,
+            None,
+            "ip_rate_limited",
+        )
+        .await;
         Err(Refusal::RateLimited)
     }
 
     /// Finds the user by login identifier (resolved via the AP8 registry; targets are this tenant's ACTIVE
     /// members, HOME and GUEST. ADR-0009 §8), then turns away a locked account and one that is not active.
-    /// The response is the same for a missing, ambiguous or inactive user (avoid revealing existence).
+    /// The response is the same for a missing, ambiguous or inactive user (avoid revealing existence), and
+    /// every refusal spends one password check so the response time doesn't tell the cases apart (task #590).
+    /// Each refusal is audited with its reason.
     pub async fn find_account(
         &self,
         attempt: &Attempt<'_>,
         username: &str,
         password: &str,
-        screening: Screening,
     ) -> Result<User, Refusal> {
-        let signing_in = screening == Screening::SignIn;
         let user = match resolve_login_user(
             self.users.as_ref(),
             self.tenant_domains.as_ref(),
@@ -178,39 +151,27 @@ impl CredentialCheck {
                 // Spend one argon2 verification, same as for a real user, so the user's existence can't be
                 // inferred from response time (enumeration countermeasure).
                 verify_against_dummy(self.hasher.as_ref(), password);
-                if signing_in {
-                    self.record(
-                        attempt,
-                        AuditEventType::LoginFailed,
-                        None,
-                        reason.audit_code(),
-                    )
-                    .await;
-                }
+                self.record(
+                    attempt,
+                    AuditEventType::LoginFailed,
+                    None,
+                    reason.audit_code(),
+                )
+                .await;
                 return Err(Refusal::InvalidCredentials);
             }
             Err(e) => return Err(Refusal::Internal(e.to_string())),
         };
         if user.is_locked_at(attempt.now) {
-            if signing_in {
-                // Same cost as a missing user (task #590).
-                verify_against_dummy(self.hasher.as_ref(), password);
-                self.record_locked(attempt, user.id).await;
-            }
+            // Same cost as a missing user (task #590).
+            verify_against_dummy(self.hasher.as_ref(), password);
+            self.record_locked(attempt, user.id).await;
             return Err(Refusal::Locked);
         }
         if !user.is_active() {
-            if signing_in {
-                // Same cost as a missing user (task #590).
-                verify_against_dummy(self.hasher.as_ref(), password);
-                self.record(
-                    attempt,
-                    AuditEventType::LoginFailed,
-                    Some(user.id),
-                    "account_not_active",
-                )
-                .await;
-            }
+            // Same cost as a missing user (task #590).
+            verify_against_dummy(self.hasher.as_ref(), password);
+            self.record_not_active(attempt, user.id).await;
             return Err(Refusal::InvalidCredentials);
         }
         Ok(user)
@@ -223,14 +184,30 @@ impl CredentialCheck {
             .map_err(|e| Refusal::Internal(e.to_string()))
     }
 
-    /// Turns away an account that is locked (for a step that found the user by other means, such as the
-    /// portal's second step). Audited; spends no password check.
-    pub async fn ensure_unlocked(&self, attempt: &Attempt<'_>, user: &User) -> Result<(), Refusal> {
+    /// Turns away an account that is locked or not active (for a step that found the user by other means,
+    /// such as the portal's second step). Audited with the same reasons as [`Self::find_account`]; spends no
+    /// password check (no password was sent).
+    pub async fn ensure_can_sign_in(
+        &self,
+        attempt: &Attempt<'_>,
+        user: &User,
+    ) -> Result<(), Refusal> {
         if user.is_locked_at(attempt.now) {
             self.record_locked(attempt, user.id).await;
             return Err(Refusal::Locked);
         }
+        if !user.is_active() {
+            self.record_not_active(attempt, user.id).await;
+            return Err(Refusal::InvalidCredentials);
+        }
         Ok(())
+    }
+
+    /// Audits a sign-in step refused for a reason the first half does not decide itself (for example the
+    /// portal's second step with a ticket that does not verify).
+    pub async fn record_refusal(&self, attempt: &Attempt<'_>, user_id: Option<Uuid>, reason: &str) {
+        self.record(attempt, AuditEventType::LoginFailed, user_id, reason)
+            .await;
     }
 
     /// Counts one failed sign-in (`reason` goes to the audit) and locks the account at the limit.
@@ -290,6 +267,16 @@ impl CredentialCheck {
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+
+    async fn record_not_active(&self, attempt: &Attempt<'_>, user_id: Uuid) {
+        self.record(
+            attempt,
+            AuditEventType::LoginFailed,
+            Some(user_id),
+            "account_not_active",
+        )
+        .await;
     }
 
     async fn record_locked(&self, attempt: &Attempt<'_>, user_id: Uuid) {

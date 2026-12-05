@@ -20,9 +20,7 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
-use crate::application::credential_check::{
-    Attempt, CredentialCheck, RateLimitAudit, Refusal, Screening,
-};
+use crate::application::credential_check::{Attempt, CredentialCheck, Refusal};
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,

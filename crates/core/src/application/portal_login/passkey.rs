@@ -29,7 +29,7 @@ impl PortalLoginService {
         // 1. Per-IP rate limit (same order and same limit as the password path).
         if let Err(refusal) = self
             .credentials
-            .admit(&self.attempt(tenant_id, now, ctx), RateLimitAudit::Record)
+            .admit(&self.attempt(tenant_id, now, ctx))
             .await
         {
             return refusal.into();
