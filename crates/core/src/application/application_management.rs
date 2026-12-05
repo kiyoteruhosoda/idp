@@ -8,7 +8,7 @@
 //! Decisions are made in this Application layer and only results go to Presentation (CLAUDE.md "Permission management").
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::account::{AccountLocator, AccountRef};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::application::{
@@ -467,11 +467,11 @@ impl ApplicationManagementService {
     ///   it would look "usable"
     pub async fn assign(
         &self,
-        request: AdminRequest<'_>,
+        admin_request: AdminRequest<'_>,
         id: Uuid,
         request: NewAssignment,
     ) -> Result<(), ApplicationManagementError> {
-        let AdminRequest { tenant, actor, ctx } = request;
+        let AdminRequest { tenant, actor, ctx } = admin_request;
         let application = self.load(tenant, id).await?;
         let (principal, audit_client_id) = match request {
             NewAssignment::User { user_id } => {

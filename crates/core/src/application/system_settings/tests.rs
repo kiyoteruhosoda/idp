@@ -2,6 +2,7 @@ use super::*;
 use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::repositories::AuditLogSink;
+use crate::domain::tenant_context::TenantContext;
 use std::sync::Mutex;
 use uuid::Uuid;
 

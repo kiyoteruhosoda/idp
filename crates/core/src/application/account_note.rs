@@ -12,10 +12,9 @@
 //! Only "who wrote or cleared whose note" is kept (just as `UserProfileUpdated` keeps no values).
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::account::{AccountLocator, AccountRef};
 use crate::domain::account_note::normalize_account_note;
-use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::message::MessageKey;

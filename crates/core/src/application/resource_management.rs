@@ -10,7 +10,7 @@
 //! Decisions are made in this Application layer, and only the result is passed to Presentation (CLAUDE.md "Permissions").
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;

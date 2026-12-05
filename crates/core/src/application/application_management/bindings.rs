@@ -16,12 +16,12 @@ impl ApplicationManagementService {
     /// app is not the current owner, it refuses with the current owner's name (409).
     pub async fn bind(
         &self,
-        request: AdminRequest<'_>,
+        admin_request: AdminRequest<'_>,
         id: Uuid,
         request: NewBinding,
         move_from: Option<Uuid>,
     ) -> Result<ApplicationBinding, ApplicationManagementError> {
-        let AdminRequest { tenant, .. } = request;
+        let AdminRequest { tenant, .. } = admin_request;
         let application = self.load(tenant, id).await?;
         let (target, identifier) = match request {
             NewBinding::Oidc { client_id } => {
@@ -89,7 +89,7 @@ impl ApplicationManagementService {
                 )
             }
         };
-        self.add_binding(request, &application, target, &identifier, move_from)
+        self.add_binding(admin_request, &application, target, &identifier, move_from)
             .await
     }
 

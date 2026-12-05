@@ -8,10 +8,9 @@
 //! `Clients.scopes`, used for the subset check of requested scopes, is limited to the set of supported OIDC scopes.
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::account::AccountRef;
 use crate::domain::account_note::normalize_account_note;
-use crate::domain::admin_actor::AdminActor;
 use crate::domain::application::{
     Application, ApplicationAssignment, ApplicationBinding, BindingTarget,
 };

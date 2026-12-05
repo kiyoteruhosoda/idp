@@ -5,12 +5,10 @@
 //! as already authorized when called (same policy as the other admin use cases).
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
-use crate::domain::admin_actor::AdminActor;
+use crate::application::audit::AuditService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::error::Result;
 use crate::domain::service_lifecycle::ServiceRestarter;
-use crate::domain::tenant_context::TenantContext;
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::application::admin_request::AdminRequest;
+use crate::application::audit::RequestContext;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::Result as DomainResult;
 use crate::domain::repositories::AuditLogSink;

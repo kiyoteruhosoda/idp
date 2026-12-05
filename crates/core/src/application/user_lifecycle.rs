@@ -14,7 +14,7 @@
 
 use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::stop_announcement::SessionStopAnnouncer;
 use crate::domain::admin_actor::AdminActor;

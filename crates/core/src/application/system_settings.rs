@@ -26,7 +26,6 @@ use crate::domain::system_setting::{
     SMTP_USE_TLS,
 };
 use crate::domain::tenant::TenantId;
-use crate::domain::tenant_context::TenantContext;
 use crate::domain::tenant_setting::TenantSetting;
 use std::collections::HashMap;
 use std::sync::Arc;

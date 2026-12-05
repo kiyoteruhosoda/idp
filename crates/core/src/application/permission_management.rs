@@ -8,7 +8,7 @@
 //! This service has the separate responsibility of "managing (changing) permissions" (SRP), the same role as `ClientManagementService`.
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;

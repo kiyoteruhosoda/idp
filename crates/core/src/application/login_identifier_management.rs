@@ -199,8 +199,10 @@ impl LoginIdentifierManagementService {
 
         self.record(
             AuditEventType::UserLoginIdentifierAdded,
-            AdminRequest::new(tenant_id, actor, ctx),
+            tenant_id,
+            actor,
             &format!("type={}", cmd.identifier_type.as_str()),
+            ctx,
         )
         .await;
         Ok(identifier)
@@ -230,12 +232,14 @@ impl LoginIdentifierManagementService {
         }
         self.record(
             AuditEventType::UserLoginIdentifierUpdated,
-            AdminRequest::new(tenant.tenant_id(), actor, ctx),
+            tenant.tenant_id(),
+            actor,
             &format!(
                 "type={} active={}",
                 identifier.identifier_type.as_str(),
                 is_active
             ),
+            ctx,
         )
         .await;
         Ok(UserLoginIdentifier {
@@ -268,8 +272,10 @@ impl LoginIdentifierManagementService {
         }
         self.record(
             AuditEventType::UserLoginIdentifierRemoved,
-            AdminRequest::new(tenant.tenant_id(), actor, ctx),
+            tenant.tenant_id(),
+            actor,
             &format!("type={}", identifier.identifier_type.as_str()),
+            ctx,
         )
         .await;
         Ok(())
@@ -314,8 +320,10 @@ impl LoginIdentifierManagementService {
         }
         self.record(
             AuditEventType::UserPrimaryEmailChanged,
-            AdminRequest::new(tenant.tenant_id(), actor, ctx),
+            tenant.tenant_id(),
+            actor,
             "source=login_identifier",
+            ctx,
         )
         .await;
         Ok(UserLoginIdentifier {
