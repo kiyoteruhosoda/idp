@@ -23,6 +23,7 @@ pub mod client_jwks;
 pub mod clock;
 pub mod consent;
 pub mod crypto;
+pub mod database_probe;
 pub mod der;
 pub mod dpop;
 pub mod effective_tenant_settings;

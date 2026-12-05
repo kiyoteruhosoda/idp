@@ -93,7 +93,7 @@ pub async fn run() -> anyhow::Result<()> {
 
     // Observe the DB connection pool (G6). Exhaustion is a value we want to see precisely "while nothing is happening",
     // so it is observed periodically rather than on use.
-    presentation::metrics::spawn_db_pool_metrics(pool.clone());
+    infrastructure::db::spawn_pool_metrics(pool.clone());
 
     // Write error/warning logs to the DB (CLAUDE.md "ログ"). Ingestion layer -> channel -> here.
     spawn_application_log_writer(state.application_logs.clone(), log_receiver);

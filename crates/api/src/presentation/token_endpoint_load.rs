@@ -27,7 +27,6 @@
 
 use crate::domain::clock::Clock;
 use crate::domain::rate_limit::LoginRateLimiter;
-use crate::infrastructure::rate_limit::InMemoryLoginRateLimiter;
 use crate::presentation::state::AppState;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -35,7 +34,6 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// Retry interval (seconds) sent when out of slots or rate-limited. No need to wait the whole window;
@@ -68,38 +66,16 @@ pub struct TokenEndpointLoadGate {
 }
 
 impl TokenEndpointLoadGate {
-    /// Builds from config. If both caps are `0`, the gate lets everything through.
-    pub fn from_config(config: &crate::config::Config, clock: Arc<dyn Clock>) -> Self {
-        Self {
-            slots: config
-                .token_endpoint_max_concurrency()
-                .map(|permits| Arc::new(Semaphore::new(permits))),
-            rate_limiter: config.token_endpoint_rate_limit().map(|(max, window)| {
-                Arc::new(InMemoryLoginRateLimiter::new(
-                    max,
-                    time::Duration::try_from(window)
-                        .unwrap_or_else(|_| time::Duration::seconds(60)),
-                )) as Arc<dyn LoginRateLimiter>
-            }),
-            clock,
-        }
-    }
-
-    /// Builds with caps given directly, for tests.
+    /// Builds the gate. `None` for a cap means that cap is off; with both off the gate lets
+    /// everything through. The limiter is built by the composition root (`AppState::build`).
     pub fn new(
         max_concurrency: Option<usize>,
-        rate_limit: Option<(usize, Duration)>,
+        rate_limiter: Option<Arc<dyn LoginRateLimiter>>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             slots: max_concurrency.map(|permits| Arc::new(Semaphore::new(permits))),
-            rate_limiter: rate_limit.map(|(max, window)| {
-                Arc::new(InMemoryLoginRateLimiter::new(
-                    max,
-                    time::Duration::try_from(window)
-                        .unwrap_or_else(|_| time::Duration::seconds(60)),
-                )) as Arc<dyn LoginRateLimiter>
-            }),
+            rate_limiter,
             clock,
         }
     }
@@ -203,6 +179,8 @@ fn oauth_error(status: StatusCode, description: &'static str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::infrastructure::rate_limit::per_source_limiter;
+    use std::time::Duration;
     use time::{macros::datetime, OffsetDateTime};
 
     struct FixedClock;
@@ -216,7 +194,9 @@ mod tests {
         max_concurrency: Option<usize>,
         rate_limit: Option<(usize, Duration)>,
     ) -> TokenEndpointLoadGate {
-        TokenEndpointLoadGate::new(max_concurrency, rate_limit, Arc::new(FixedClock))
+        // The in-memory limiter is what production uses; tests may reach into infrastructure.
+        let limiter = rate_limit.map(per_source_limiter);
+        TokenEndpointLoadGate::new(max_concurrency, limiter, Arc::new(FixedClock))
     }
 
     fn admitted(a: &Admission) -> bool {

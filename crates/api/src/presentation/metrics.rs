@@ -17,11 +17,10 @@
 //!   `AuditService` (`assay_core::metrics::AUDIT_EVENTS`). Instruments are not scattered across
 //!   use cases.
 //! - **HTTP duration**: this module's middleware.
-//! - **DB pool connections**: a periodic task (`spawn_db_pool_metrics`).
+//! - **DB pool connections**: a periodic task (`infrastructure::db::spawn_pool_metrics`, started in `lib.rs`).
 //!
 //! The policy of keeping label cardinality finite is written in `assay_core::metrics`.
 
-use crate::infrastructure::db::Db;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::Next;
@@ -40,9 +39,6 @@ const SERVICE: &str = "api";
 const DURATION_BUCKETS: &[f64] = &[
     0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
 ];
-
-/// Interval for observing DB pool connections. Exhaustion only matters after lasting tens of seconds, so 10 seconds is enough.
-const DB_POOL_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Installs the recorder **only once per process** and returns the handle for rendering.
 ///
@@ -129,26 +125,4 @@ pub async fn track_http_metrics(request: Request, next: Next) -> Response {
     .record(elapsed.as_secs_f64());
 
     response
-}
-
-/// Spawns a task that periodically observes the sqlx connection pool's connection count.
-///
-/// The gauge is not "written on each use" because pool exhaustion is a value we want to see precisely
-/// **while nothing is happening** (when exhausted and requests are waiting, the recorder is waiting too).
-pub fn spawn_db_pool_metrics(pool: Db) {
-    tokio::spawn(async move {
-        loop {
-            metrics::gauge!(
-                assay_core::metrics::DB_POOL_CONNECTIONS,
-                "state" => assay_core::metrics::DB_POOL_STATE_TOTAL,
-            )
-            .set(pool.size() as f64);
-            metrics::gauge!(
-                assay_core::metrics::DB_POOL_CONNECTIONS,
-                "state" => assay_core::metrics::DB_POOL_STATE_IDLE,
-            )
-            .set(pool.num_idle() as f64);
-            tokio::time::sleep(DB_POOL_SAMPLE_INTERVAL).await;
-        }
-    });
 }

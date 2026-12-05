@@ -7,7 +7,7 @@
 //! The public surface (`/healthz`, `/readyz`) carries only "which service answered"; anything more goes in
 //! `/internal/health`, because anything added to the public surface is readable worldwide without auth (ADR-0031 decision 1).
 
-use crate::infrastructure::db::{self, Db};
+use crate::domain::database_probe::DatabaseProbe;
 use crate::presentation::state::AppState;
 use assay_contracts::health::{service, HealthCheck, LivenessResponse, ServiceHealth};
 use assay_contracts::version::{
@@ -32,8 +32,8 @@ pub async fn liveness() -> (StatusCode, Json<LivenessResponse>) {
 pub async fn internal_health(State(state): State<AppState>) -> Json<ServiceHealth> {
     let mut checks = Vec::new();
 
-    match sqlx::query("SELECT 1").execute(&state.pool).await {
-        Ok(_) => checks.push(HealthCheck::pass("database")),
+    match state.database.ping().await {
+        Ok(()) => checks.push(HealthCheck::pass("database")),
         Err(e) => {
             tracing::error!(error = %e, "health check: database unreachable");
             // The raw error text is not included but sent to the log (the response stays a status summary).
@@ -41,7 +41,7 @@ pub async fn internal_health(State(state): State<AppState>) -> Json<ServiceHealt
         }
     }
 
-    checks.push(schema_check(&state.pool).await);
+    checks.push(schema_check(state.database.as_ref()).await);
 
     let provider = BuildTimeVersionInfoProvider::new(env!("CARGO_PKG_VERSION"));
     Json(ServiceHealth::new(
@@ -56,9 +56,9 @@ pub async fn internal_health(State(state): State<AppState>) -> Json<ServiceHealt
 /// Schema version consistency (same decision as the fail-fast in `CLAUDE.md` "schema-version").
 ///
 /// "DB is behind" and "DB cannot be read" are different failures, so `detail` distinguishes them.
-async fn schema_check(pool: &Db) -> HealthCheck {
-    let expected = db::embedded_schema_version();
-    match db::applied_schema_version(pool).await {
+async fn schema_check(database: &dyn DatabaseProbe) -> HealthCheck {
+    let expected = database.expected_schema_version();
+    match database.applied_schema_version().await {
         Ok(applied) => {
             if applied >= expected {
                 HealthCheck::pass("schema").with_detail(format!(
@@ -89,9 +89,9 @@ fn fmt_version(v: Option<i64>) -> String {
         .unwrap_or_else(|| "none".to_string())
 }
 
-pub async fn readiness(State(pool): State<Db>) -> (StatusCode, Json<Value>) {
-    match sqlx::query("SELECT 1").execute(&pool).await {
-        Ok(_) => (StatusCode::OK, Json(json!({ "status": "ready" }))),
+pub async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
+    match state.database.ping().await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "status": "ready" }))),
         Err(e) => {
             tracing::error!(error = %e, "readiness check failed");
             (
@@ -114,8 +114,8 @@ pub async fn version() -> Json<VersionInfo> {
 /// If the DB cannot be read, it is distinguished as `db_readable = false` (`applied = null`). **To avoid confusing
 /// "DB is behind" with "DB cannot be read (operational failure)"**, the error is not swallowed but logged too. The endpoint
 /// itself is a status report, so even on DB read failure it returns 200 with the state (unreadable) (fail-soft).
-pub async fn schema_version(State(pool): State<Db>) -> Json<SchemaVersionInfo> {
-    let (db_readable, applied) = match db::applied_schema_version(&pool).await {
+pub async fn schema_version(State(state): State<AppState>) -> Json<SchemaVersionInfo> {
+    let (db_readable, applied) = match state.database.applied_schema_version().await {
         Ok(applied) => (true, applied),
         Err(e) => {
             tracing::warn!(error = %e, "failed to read applied schema version for /version/schema");
@@ -123,7 +123,7 @@ pub async fn schema_version(State(pool): State<Db>) -> Json<SchemaVersionInfo> {
         }
     };
     Json(SchemaVersionInfo {
-        expected: db::embedded_schema_version(),
+        expected: state.database.expected_schema_version(),
         db_readable,
         applied,
     })
