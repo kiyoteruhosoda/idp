@@ -371,7 +371,7 @@ impl UserLifecycleService {
     /// `preferred_username` is the sign-in identifier (ADR-0009 §8), and changing it **changes that user's sign-in
     /// name**. An empty string means clearing, but clearing would make password sign-in impossible, so
     /// it is rejected with `Validation`.
-    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn update_profile(
         &self,
         request: AdminRequest<'_>,

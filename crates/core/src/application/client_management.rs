@@ -456,7 +456,7 @@ impl ClientManagementService {
         Ok(())
     }
 
-    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn update(
         &self,
         request: AdminRequest<'_>,

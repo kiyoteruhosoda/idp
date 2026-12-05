@@ -11,8 +11,7 @@
 //! server a stepping stone that hits arbitrary URLs (SSRF).
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
-use crate::domain::admin_actor::AdminActor;
+use crate::application::audit::AuditService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;

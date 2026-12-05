@@ -9,8 +9,7 @@
 //! with a pure domain function (`evaluate_policies`). This service only manages the rules (SRP).
 
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
-use crate::domain::admin_actor::AdminActor;
+use crate::application::audit::AuditService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::{
     AuthenticationPolicy, PolicyConditions, PolicyEffect, RequiredMethods, TimeWindow,
@@ -283,6 +282,8 @@ fn map_conflict(e: DomainError) -> AuthenticationPolicyManagementError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::audit::RequestContext;
+    use crate::domain::admin_actor::AdminActor;
     use crate::domain::audit::AuditEvent;
     use crate::domain::error::Result as DomainResult;
     use crate::domain::repositories::AuditLogSink;

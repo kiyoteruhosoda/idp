@@ -12,10 +12,9 @@
 
 use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
 use crate::application::admin_request::AdminRequest;
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::audit::AuditService;
 use crate::domain::account::AccountRef;
 use crate::domain::account_note::normalize_account_note;
-use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -304,6 +303,8 @@ fn internal(e: DomainError) -> UserManagementError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::audit::RequestContext;
+    use crate::domain::admin_actor::AdminActor;
     use crate::domain::audit::AuditEvent;
     use crate::domain::error::Result as DomainResult;
     use crate::domain::password::PasswordHasher as PasswordHasherTrait;

@@ -54,7 +54,6 @@ use crate::domain::system_setting::{
     RUNTIME_SETTING_DEFINITIONS,
 };
 use crate::domain::tenant::TenantId;
-use crate::domain::tenant_context::TenantContext;
 use crate::domain::tenant_setting::{TenantOverrideEntry, TenantSetting};
 use crate::domain::values::AssignmentEnforcement;
 use async_trait::async_trait;
