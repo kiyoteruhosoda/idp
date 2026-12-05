@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::admin_console::AdminPage;
 use crate::i18n::Locale;
 
 /// An update switching the method does not send the key left in the field (the api would reject it).
@@ -192,9 +193,11 @@ fn list_escapes_client_fields() {
         offset: 0,
     };
     let html = render_list(
-        &messages,
-        &tenant,
-        &AdminContext::for_test("admin-1", Some("Acme")),
+        AdminPage::new(
+            &messages,
+            &tenant,
+            &AdminContext::for_test("admin-1", Some("Acme")),
+        ),
         &page,
         0,
     );
@@ -214,9 +217,11 @@ fn detail_html(
     let held: Vec<String> = held.iter().map(|s| s.to_string()).collect();
     let grantable: Vec<String> = grantable.iter().map(|s| s.to_string()).collect();
     render_detail(
-        &Messages::new(Locale::Ja),
-        &WebTenant("t".into()),
-        &AdminContext::for_test("admin", Some("Root")),
+        AdminPage::new(
+            &Messages::new(Locale::Ja),
+            &WebTenant("t".into()),
+            &AdminContext::for_test("admin", Some("Root")),
+        ),
         &client_view(grant_types, &[]),
         "csrf-token",
         &held,

@@ -14,6 +14,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::{HandlerContext, HandlerRef};
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -59,9 +60,7 @@ pub async fn new_form(
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     Html(render_new_form(
-        &messages,
-        &tenant,
-        &admin,
+        AdminPage::new(&messages, &tenant, &admin),
         &csrf,
         &NewUserDraft::default(),
         None,
@@ -90,15 +89,17 @@ impl<'a> From<&'a NewUserForm> for NewUserDraft<'a> {
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form_with_message(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     csrf: &str,
     draft: &NewUserDraft,
     error: &str,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&UserForm {
         messages,
         tenant: &tenant.prefix(),
@@ -138,9 +139,7 @@ pub async fn create(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request_form(render_new_form(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &csrf,
             &NewUserDraft::from(&form),
             Some("admin-error-csrf"),
@@ -177,15 +176,13 @@ pub async fn create(
         Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => {
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request_form(render_new_form_with_message(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &csrf,
                 &NewUserDraft::from(&form),
                 &m,
             ))
         }
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -226,11 +223,11 @@ pub async fn view(
         Ok(u) => u,
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(&headers));
-            return not_found(&messages, &tenant, &admin);
+            return not_found(AdminPage::new(&messages, &tenant, &admin));
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            return map_data_error(&messages, &tenant, &admin, &headers, e);
+            return map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e);
         }
     };
     let codes = match state
@@ -241,7 +238,7 @@ pub async fn view(
         Ok(p) => p.permission_codes,
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            return map_data_error(&messages, &tenant, &admin, &headers, e);
+            return map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e);
         }
     };
     // Grantable codes (the `permissions` master) are the source of the options. Even if fetching fails, the screen
@@ -267,9 +264,7 @@ pub async fn view(
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     let error_key = query.error.as_deref().and_then(error_key_for);
     Html(render_permissions(
-        &messages,
-        &tenant,
-        &admin,
+        AdminPage::new(&messages, &tenant, &admin),
         &user,
         &codes,
         &grantable,
@@ -460,9 +455,7 @@ fn sso(headers: &HeaderMap) -> String {
 
 #[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_permissions(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     user: &UserSummaryResponse,
     codes: &[String],
     grantable: &[String],
@@ -471,6 +464,11 @@ fn render_permissions(
     error_key: Option<&str>,
     saved: bool,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&UsersPermissions {
         messages,
         tenant: &tenant.prefix(),
@@ -485,15 +483,17 @@ fn render_permissions(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     csrf: &str,
     draft: &NewUserDraft,
     error_key: Option<&str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let error = error_key.map(|k| messages.get(k));
     render(&UserForm {
         messages,
@@ -510,7 +510,12 @@ fn render_new_form(
 
 // ── Shared helpers ──────────────────────────────────────────────────────────────
 
-fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn not_found(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),
@@ -524,17 +529,16 @@ fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> R
     (StatusCode::NOT_FOUND, Html(body)).into_response()
 }
 
-fn map_data_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    headers: &HeaderMap,
-    e: AdminApiError,
-) -> Response {
+fn map_data_error(page: AdminPage<'_>, headers: &HeaderMap, e: AdminApiError) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     match e {
         AdminApiError::Unauthorized => redirect_to_login(tenant),
         AdminApiError::Forbidden => forbidden_response(headers),
-        AdminApiError::NotFound => not_found(messages, tenant, admin),
+        AdminApiError::NotFound => not_found(page),
         _ => {
             let body = render(&ConsoleNotice {
                 messages,
@@ -579,9 +583,11 @@ mod tests {
     fn permissions_html(grantable: &[String], available_load_failed: bool) -> String {
         let messages = Messages::new(Locale::Ja);
         render_permissions(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &user(),
             &["idp.admin".into()],
             grantable,
@@ -643,9 +649,11 @@ mod tests {
     fn new_form_renders_fields() {
         let messages = Messages::new(Locale::Ja);
         let html = render_new_form(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             "csrf1",
             &NewUserDraft::default(),
             None,
@@ -670,9 +678,11 @@ mod tests {
             ..NewUserDraft::default()
         };
         let html = render_new_form_with_message(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             "csrf1",
             &draft,
             "そのメールアドレスは既に使われています。",

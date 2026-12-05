@@ -16,6 +16,7 @@ use crate::dto::{MemberActionForm, MemberNoteForm, MemberStatusForm};
 use crate::handler_context::HandlerContext;
 use crate::handler_context::HandlerRef;
 use crate::handlers::admin_accounts_console::{self, AccountTarget};
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -118,7 +119,7 @@ pub async fn detail(
         Err(AdminApiError::NotFound) => {
             found(&format!("{}{MEMBERS_LIST}&error=notfound", tenant.prefix()))
         }
-        Err(_) => internal_error(&messages, &tenant, &admin),
+        Err(_) => internal_error(AdminPage::new(&messages, &tenant, &admin)),
     }
 }
 
@@ -601,7 +602,12 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),

@@ -537,6 +537,28 @@ pub(crate) struct AdminContext {
     csrf_token: String,
 }
 
+/// What every admin screen is drawn with: the messages of the language, the tenant and the signed-in admin.
+#[derive(Clone, Copy)]
+pub(crate) struct AdminPage<'a> {
+    pub messages: &'a Messages,
+    pub tenant: &'a WebTenant,
+    pub admin: &'a AdminContext,
+}
+
+impl<'a> AdminPage<'a> {
+    pub(crate) fn new(
+        messages: &'a Messages,
+        tenant: &'a WebTenant,
+        admin: &'a AdminContext,
+    ) -> Self {
+        Self {
+            messages,
+            tenant,
+            admin,
+        }
+    }
+}
+
 impl AdminContext {
     /// Context for screen rendering tests. At runtime it is always built from the api's whoami response.
     #[cfg(test)]

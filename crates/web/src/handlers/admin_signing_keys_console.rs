@@ -10,6 +10,7 @@ use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -57,10 +58,14 @@ pub async fn list(
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     match result {
-        Ok(keys) => {
-            Html(render_list(&messages, &tenant, &admin, &keys, &csrf, None)).into_response()
-        }
-        Err(e) => map_error(&messages, &tenant, &admin, &headers, e),
+        Ok(keys) => Html(render_list(
+            AdminPage::new(&messages, &tenant, &admin),
+            &keys,
+            &csrf,
+            None,
+        ))
+        .into_response(),
+        Err(e) => map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -96,9 +101,7 @@ pub async fn generate(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request(render_list(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &keys,
             &csrf,
             Some("admin-error-csrf"),
@@ -128,9 +131,7 @@ pub async fn generate(
             let messages = Messages::new(locale(&headers));
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_list(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &keys,
                 &csrf,
                 Some(&m),
@@ -138,7 +139,7 @@ pub async fn generate(
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_error(&messages, &tenant, &admin, &headers, e)
+            map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }
@@ -169,9 +170,7 @@ pub async fn retire(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request(render_list(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &keys,
             &csrf,
             Some("admin-error-csrf"),
@@ -190,7 +189,7 @@ pub async fn retire(
         }
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(&headers));
-            not_found(&messages, &tenant, &admin)
+            not_found(AdminPage::new(&messages, &tenant, &admin))
         }
         Err(AdminApiError::Validation(m)) => {
             let keys = state
@@ -201,9 +200,7 @@ pub async fn retire(
             let messages = Messages::new(locale(&headers));
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_list(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &keys,
                 &csrf,
                 Some(&m),
@@ -211,7 +208,7 @@ pub async fn retire(
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_error(&messages, &tenant, &admin, &headers, e)
+            map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }
@@ -236,9 +233,7 @@ pub async fn delete(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request(render_list(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &keys,
             &csrf,
             Some("admin-error-csrf"),
@@ -257,7 +252,7 @@ pub async fn delete(
         }
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(&headers));
-            not_found(&messages, &tenant, &admin)
+            not_found(AdminPage::new(&messages, &tenant, &admin))
         }
         Err(AdminApiError::Validation(m)) => {
             let keys = state
@@ -268,9 +263,7 @@ pub async fn delete(
             let messages = Messages::new(locale(&headers));
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_list(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &keys,
                 &csrf,
                 Some(&m),
@@ -278,7 +271,7 @@ pub async fn delete(
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_error(&messages, &tenant, &admin, &headers, e)
+            map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }
@@ -289,15 +282,17 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     keys: &[SigningKeyView],
     csrf: &str,
     error: Option<&str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&SigningKeysList {
         messages,
         tenant: &tenant.prefix(),
@@ -308,7 +303,12 @@ fn render_list(
     })
 }
 
-fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn not_found(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::NOT_FOUND,
         Html(render(&ConsoleNotice {
@@ -325,21 +325,21 @@ fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> R
         .into_response()
 }
 
-fn map_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    headers: &HeaderMap,
-    e: AdminApiError,
-) -> Response {
+fn map_error(page: AdminPage<'_>, headers: &HeaderMap, e: AdminApiError) -> Response {
+    let AdminPage { tenant, .. } = page;
     match e {
         AdminApiError::Unauthorized => redirect_to_login(tenant),
         AdminApiError::Forbidden => forbidden_response(headers),
-        _ => internal_error(messages, tenant, admin),
+        _ => internal_error(page),
     }
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Html(render(&ConsoleNotice {

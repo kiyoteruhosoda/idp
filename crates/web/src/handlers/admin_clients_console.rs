@@ -14,6 +14,7 @@ use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::HandlerContext;
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -32,76 +33,13 @@ use axum::Form;
 use serde::Deserialize;
 use serde_json::json;
 
+mod kind;
 mod support;
 
+use kind::ClientKind;
 use support::*;
 
 const CLIENTS_SEGMENT: &str = "/admin/clients";
-
-/// Registration lineage (ADR-0038). **Rows of the same `clients` table are routed to two screens by purpose.**
-///
-/// Integrations go in the `/admin/clients` list and single-item screen; service accounts go in the account list
-/// (`/admin/accounts?kind=service_account`) and the `/admin/service-accounts/{client_id}` screen
-/// (ADR-0065). Edit, secret reissue, delete and permission paths share `/admin/clients/{client_id}/*`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ClientKind {
-    /// Integration (OIDC RP). Has `authorization_code`.
-    RelyingParty,
-    /// Service account (a machine principal). Has `client_credentials`.
-    ServiceAccount,
-}
-
-impl ClientKind {
-    fn usage(self) -> &'static str {
-        match self {
-            Self::RelyingParty => client_usage::USER_LOGIN,
-            Self::ServiceAccount => client_usage::SYSTEM,
-        }
-    }
-
-    fn new_key(self) -> &'static str {
-        match self {
-            Self::RelyingParty => "admin-clients-new",
-            Self::ServiceAccount => "admin-service-accounts-new",
-        }
-    }
-
-    /// Which lineage a registered client belongs to. The presence of `client_credentials` alone decides it.
-    fn of(client: &ClientView) -> Self {
-        if is_system_client(client) {
-            Self::ServiceAccount
-        } else {
-            Self::RelyingParty
-        }
-    }
-
-    /// Reverse lookup from the purpose string (the form's hidden value). Unknown values fall back to integration.
-    fn from_usage(usage: &str) -> Self {
-        if usage == client_usage::SYSTEM {
-            Self::ServiceAccount
-        } else {
-            Self::RelyingParty
-        }
-    }
-
-    /// The new registration screen (also the form's submit target).
-    fn new_href(self, tenant: &WebTenant) -> String {
-        match self {
-            Self::RelyingParty => format!("{}{CLIENTS_SEGMENT}/new", tenant.prefix()),
-            Self::ServiceAccount => format!("{}/admin/service-accounts/new", tenant.prefix()),
-        }
-    }
-
-    /// The list to return to. Service accounts are listed in the account list (ADR-0065).
-    fn list_href(self, tenant: &WebTenant) -> String {
-        match self {
-            Self::RelyingParty => format!("{}{CLIENTS_SEGMENT}", tenant.prefix()),
-            Self::ServiceAccount => {
-                format!("{}/admin/accounts?kind=service_account", tenant.prefix())
-            }
-        }
-    }
-}
 
 /// Common preprocessing at the start of each handler: resolves the admin and returns the user_id or a redirect Response.
 macro_rules! admin_or_return {
@@ -149,8 +87,13 @@ pub async fn list(
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
-        Ok(page) => Html(render_list(&messages, &tenant, &admin, &page, offset)).into_response(),
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Ok(page) => Html(render_list(
+            AdminPage::new(&messages, &tenant, &admin),
+            &page,
+            offset,
+        ))
+        .into_response(),
+        Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -211,7 +154,10 @@ async fn new_form_of_kind(
     let mut values = ClientFormValues::default_new();
     values.usage = kind.usage().to_string();
     Html(render_new_form(
-        &messages, &tenant, &admin, &csrf, &values, None,
+        AdminPage::new(&messages, &tenant, &admin),
+        &csrf,
+        &values,
+        None,
     ))
     .into_response()
 }
@@ -280,9 +226,7 @@ pub async fn create(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request_form(render_new_form(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &csrf,
             &values,
             Some("admin-error-csrf"),
@@ -324,13 +268,20 @@ pub async fn create(
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     match result {
         Ok(created) => Html(render_secret_result(
-            &messages, &tenant, &admin, &created, true,
+            AdminPage::new(&messages, &tenant, &admin),
+            &created,
+            true,
         ))
         .into_response(),
-        Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => bad_request_form(
-            render_new_form_with_message(&messages, &tenant, &admin, &csrf, &values, &m),
-        ),
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => {
+            bad_request_form(render_new_form_with_message(
+                AdminPage::new(&messages, &tenant, &admin),
+                &csrf,
+                &values,
+                &m,
+            ))
+        }
+        Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -359,12 +310,12 @@ pub async fn detail(
         Err(AdminApiError::NotFound) => None,
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            return map_data_error(&messages, &tenant, &admin, &headers, e);
+            return map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e);
         }
     };
     let Some(client) = client else {
         let messages = Messages::new(locale(&headers));
-        return not_found(&messages, &tenant, &admin);
+        return not_found(AdminPage::new(&messages, &tenant, &admin));
     };
     // A service account's single-item screen is on the account side (ADR-0065). When returning here from an edit or
     // permission change, send it there keeping the result (`?error=`).
@@ -386,7 +337,7 @@ pub async fn detail(
         Ok(p) => p.permission_codes,
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            return map_data_error(&messages, &tenant, &admin, &headers, e);
+            return map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e);
         }
     };
     // Only integrations reach here (service accounts were sent to their own screen above). Integrations have no way to get
@@ -397,9 +348,7 @@ pub async fn detail(
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     Html(render_detail(
-        &messages,
-        &tenant,
-        &admin,
+        AdminPage::new(&messages, &tenant, &admin),
         &client,
         &csrf,
         &permission_codes,
@@ -548,12 +497,16 @@ pub async fn edit_form(
         Ok(client) => {
             let values = ClientFormValues::from_client(&client);
             Html(render_edit_form(
-                &messages, &tenant, &admin, &client, &csrf, &values, None,
+                AdminPage::new(&messages, &tenant, &admin),
+                &client,
+                &csrf,
+                &values,
+                None,
             ))
             .into_response()
         }
-        Err(AdminApiError::NotFound) => not_found(&messages, &tenant, &admin),
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Err(AdminApiError::NotFound) => not_found(AdminPage::new(&messages, &tenant, &admin)),
+        Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -605,11 +558,11 @@ pub async fn update(
         Ok(c) => c,
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(&headers));
-            return not_found(&messages, &tenant, &admin);
+            return not_found(AdminPage::new(&messages, &tenant, &admin));
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            return map_data_error(&messages, &tenant, &admin, &headers, e);
+            return map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e);
         }
     };
     let mut values = ClientFormValues::from_client(&client);
@@ -633,9 +586,7 @@ pub async fn update(
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         let err = messages.get("admin-error-csrf");
         return bad_request_form(render_edit_form(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &client,
             &csrf,
             &values,
@@ -656,24 +607,22 @@ pub async fn update(
         "token_endpoint_auth_method": form.token_endpoint_auth_method,
         "jwks": jwks_for_method(&form.token_endpoint_auth_method, &form.jwks),
     });
+    let call = AdminCall::new(&correlation.0, &tenant.0, &sso);
     let result = state
         .api
         .for_locale(locale(&headers))
-        .update_client(
-            AdminCall::new(&correlation.0, &tenant.0, &sso),
-            &client_id,
-            body,
-        )
+        .update_client(call, &client_id, body)
         .await;
     let messages = Messages::new(locale(&headers));
+    let page = AdminPage::new(&messages, &tenant, &admin);
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     match result {
         Ok(_) => found(&format!("{}{CLIENTS_SEGMENT}/{client_id}", tenant.prefix())),
-        Err(AdminApiError::NotFound) => not_found(&messages, &tenant, &admin),
-        Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => bad_request_form(
-            render_edit_form(&messages, &tenant, &admin, &client, &csrf, &values, Some(m)),
-        ),
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Err(AdminApiError::NotFound) => not_found(page),
+        Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => {
+            bad_request_form(render_edit_form(page, &client, &csrf, &values, Some(m)))
+        }
+        Err(e) => map_data_error(page, &headers, e),
     }
 }
 
@@ -699,7 +648,10 @@ pub async fn delete(
 
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         let messages = Messages::new(locale(&headers));
-        return bad_request_page(&messages, &tenant, &admin, "admin-error-csrf");
+        return bad_request_page(
+            AdminPage::new(&messages, &tenant, &admin),
+            "admin-error-csrf",
+        );
     }
     // The list to return to differs by lineage (service accounts go to the account list. ADR-0065). It cannot be looked up
     // after deletion, so read it first. Deletion proceeds even if it cannot be read (the return just becomes the integration list).
@@ -724,8 +676,8 @@ pub async fn delete(
     match result {
         // After deletion the details page is 404, so return to the list.
         Ok(()) => found(&kind.list_href(&tenant)),
-        Err(AdminApiError::NotFound) => not_found(&messages, &tenant, &admin),
-        Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+        Err(AdminApiError::NotFound) => not_found(AdminPage::new(&messages, &tenant, &admin)),
+        Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -743,7 +695,10 @@ pub async fn rotate_secret(
 
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         let messages = Messages::new(locale(&headers));
-        return bad_request_page(&messages, &tenant, &admin, "admin-error-csrf");
+        return bad_request_page(
+            AdminPage::new(&messages, &tenant, &admin),
+            "admin-error-csrf",
+        );
     }
     let rotated = state
         .api
@@ -766,27 +721,25 @@ pub async fn rotate_secret(
             let messages = Messages::new(locale(&headers));
             match client {
                 Ok(client) => Html(render_rotated_result(
-                    &messages,
-                    &tenant,
-                    &admin,
+                    AdminPage::new(&messages, &tenant, &admin),
                     &client,
                     &secret.client_secret,
                 ))
                 .into_response(),
-                Err(e) => map_data_error(&messages, &tenant, &admin, &headers, e),
+                Err(e) => map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
             }
         }
         Err(AdminApiError::Validation(m)) => {
             let messages = Messages::new(locale(&headers));
-            bad_request_page_msg(&messages, &tenant, &admin, &m)
+            bad_request_page_msg(AdminPage::new(&messages, &tenant, &admin), &m)
         }
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(&headers));
-            not_found(&messages, &tenant, &admin)
+            not_found(AdminPage::new(&messages, &tenant, &admin))
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_data_error(&messages, &tenant, &admin, &headers, e)
+            map_data_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }
