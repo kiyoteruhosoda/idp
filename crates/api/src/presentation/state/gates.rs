@@ -340,11 +340,13 @@ pub(super) fn token_gates(base: &Base, foundation: &Foundation) -> TokenGates {
     }
 }
 
-/// Back-channel logout, announcing a stop to clients, and the client for external OIDC providers.
+/// Back-channel logout, announcing a stop to clients, signing a user out everywhere, and the client for external
+/// OIDC providers.
 #[derive(Clone)]
 pub(super) struct LogoutAndExternalGates {
     pub(super) backchannel_logout: Arc<BackchannelLogoutDeliveryService>,
     pub(super) stop_announcement: Arc<StopAnnouncementService>,
+    pub(super) sign_out_everywhere: Arc<SignOutEverywhere>,
     pub(super) external_oidc_client: Arc<ReqwestExternalOidcClient>,
 }
 
@@ -359,6 +361,12 @@ pub(super) fn logout_and_external_gates(
         clock,
     } = base.clone();
     let ClientRepositories { clients, .. } = foundation.repos.clients.clone();
+    let SessionRepositories {
+        sso_sessions,
+        codes,
+        refresh_tokens,
+        ..
+    } = foundation.repos.sessions.clone();
     let CoreParts { ids, .. } = foundation.core_parts.clone();
     let SettingsAndKeys { keys, .. } = foundation.settings_and_keys.clone();
     // G5: back-channel logout send queue. Logout handlers only enqueue notification requests, and the
@@ -381,6 +389,13 @@ pub(super) fn logout_and_external_gates(
         clients.clone(),
         backchannel_logout.clone(),
     ));
+    // Ends every session and token of a user (task #1186). Shared by the password reset link, the user's own
+    // password change and the admin's lifecycle operations.
+    let sign_out_everywhere = Arc::new(SignOutEverywhere::new(
+        sso_sessions.clone(),
+        refresh_tokens.clone(),
+        codes.clone(),
+    ));
     // HTTP to external IdPs goes through one client (with timeouts, not following redirects).
     // Token exchange at login and discovery import before registration (task #77) follow the same rules.
     // Also checks the addresses a name resolves to (does not connect if internal; task #585).
@@ -390,6 +405,7 @@ pub(super) fn logout_and_external_gates(
     LogoutAndExternalGates {
         backchannel_logout,
         stop_announcement,
+        sign_out_everywhere,
         external_oidc_client,
     }
 }

@@ -21,12 +21,11 @@ pub(super) fn account_settings(base: &Base, ground: &Groundwork) -> AccountSetti
         tenants,
         ..
     } = ground.foundation.repos.identity.clone();
-    let SessionRepositories {
-        sso_sessions,
-        codes,
-        refresh_tokens,
+    let SessionRepositories { sso_sessions, .. } = ground.foundation.repos.sessions.clone();
+    let LogoutAndExternalGates {
+        sign_out_everywhere,
         ..
-    } = ground.foundation.repos.sessions.clone();
+    } = ground.logout_and_external_gates.clone();
     let CoreParts { hasher, audit, .. } = ground.foundation.core_parts.clone();
     let PasswordRules {
         password_policy, ..
@@ -35,9 +34,8 @@ pub(super) fn account_settings(base: &Base, ground: &Groundwork) -> AccountSetti
     let account_password = Arc::new(AccountPasswordService::new(
         sso_sessions.clone(),
         users.clone(),
-        // After the change, drops refresh tokens and unconsumed codes for other devices (ADR-0045).
-        refresh_tokens.clone(),
-        codes.clone(),
+        // After the change, signs the other devices out (ADR-0045).
+        sign_out_everywhere.clone(),
         hasher.clone(),
         password_policy.clone(),
         audit.clone(),
@@ -93,12 +91,11 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         reset_tokens,
         ..
     } = ground.foundation.repos.identity.clone();
-    let SessionRepositories {
-        sso_sessions,
-        codes,
-        refresh_tokens,
+    let SessionRepositories { sso_sessions, .. } = ground.foundation.repos.sessions.clone();
+    let LogoutAndExternalGates {
+        sign_out_everywhere,
         ..
-    } = ground.foundation.repos.sessions.clone();
+    } = ground.logout_and_external_gates.clone();
     let CoreParts {
         hasher,
         audit,
@@ -116,9 +113,7 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
     let password_reset = Arc::new(PasswordResetService::new(
         users.clone(),
         reset_tokens.clone(),
-        sso_sessions.clone(),
-        refresh_tokens.clone(),
-        codes.clone(),
+        sign_out_everywhere.clone(),
         hasher.clone(),
         password_policy.clone(),
         system_settings.clone(),

@@ -118,6 +118,7 @@ AuthSession（集約ルート。フィールドは非公開）
 | 認証ポリシーの評価の材料集め（宛先の読み替え・既定の効果・有効なポリシー） | `authentication_policy_gate::AuthenticationPolicyGate` |
 | 認証の前半（回数制限 → 利用者を引く → ロックと無効 → パスワードの照合 → 失敗回数を数える・0 に戻す）。入口ごとの違いは呼び出しの選択肢（`RateLimitAudit`・`Screening`・`Attempt::client_id`）で表す | `credential_check::CredentialCheck` |
 | 認証が成立した後（SSO の確立 → 認証の記録 → 同意 → code 発行） | `sign_in_completion::SignInCompletion` |
+| 全端末からのサインアウト（SSO セッションを消す → リフレッシュトークンを失効 → 未使用の認可コードを失効。3 つとも必ず試す）。呼び出し元ごとの違いは `SessionToKeep`（本人のパスワード変更だけ今のセッションを残す）と `sign_out`／`sign_out_or_fail`（失敗を記録して進むか、最初の失敗を返すか）で表す。RP への知らせと監査は呼び出し元に残す | `sign_out_everywhere::SignOutEverywhere` |
 | code の発行と、アプリの利用可否の判定（ADR-0054） | `code_issuance::CodeIssuanceService` |
 | 同意済みかの判定 | `consent::consent_is_granted` |
 
