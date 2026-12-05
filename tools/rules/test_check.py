@@ -182,6 +182,16 @@ class Tree(unittest.TestCase):
             "a type over the limit": ({"crates/core/src/a.rs": "impl A { fn a() {} fn b() {} fn c() {} }\n"}, 1, "type methods"),
             "a limit raised": ({"rules.toml": RULES.replace("file_lines = 10", "file_lines = 100")}, 1, "file_lines raised from 10 to 100"),
             "code taken out of the rules": ({"rules.toml": RULES.replace('["third_party/"]', '["third_party/", "crates/core/"]')}, 1, "exclude gained"),
+            "a test module in its own file gets the limit for tests": (
+                {"crates/core/src/a.rs": "#[cfg(test)]\nmod tests;\n", "crates/core/src/a/tests.rs": "\n" * 18},
+                0,
+                "OK",
+            ),
+            "a module in its own file keeps the limit for code": (
+                {"crates/core/src/a.rs": "mod parts;\n", "crates/core/src/a/parts.rs": "\n" * 18},
+                1,
+                "file lines",
+            ),
             "a legacy file shrinks": ({"crates/core/src/big.rs": "\n" * 12}, 0, "OK"),
             "growth paid for elsewhere in the same change": (
                 {"crates/core/src/big.rs": "\n" * 11, "crates/core/src/other.rs": "\n" * 10},
@@ -294,6 +304,23 @@ class LayerRules(unittest.TestCase):
             "an exception added": ({"rules.toml": RULES + LAYERS.replace('["clock.rs"]', '["clock.rs", "user.rs"]')}, 1, "now lets user.rs through"),
             "a crate missing from the table": ({"rules.toml": RULES + LAYERS.replace('ui = ["core"]\n', "")}, 1, "no entry for the crate ui"),
             "only a test crosses": ({"crates/core/src/domain/user.rs": "#[cfg(test)]\nmod tests {\n    use crate::infrastructure::db;\n}\n"}, 0, "OK"),
+            "only a test module in its own file crosses": (
+                {
+                    "crates/core/src/domain/user.rs": "pub struct User;\n#[cfg(test)]\nmod tests;\n",
+                    "crates/core/src/domain/user/tests.rs": "use crate::infrastructure::db;\nfn t() { OffsetDateTime::now_utc(); }\n",
+                    "crates/core/src/domain/user/tests/more.rs": "fn q() { sqlx::query(); }\n",
+                },
+                0,
+                "OK",
+            ),
+            "a module in its own file that is not test-only crosses": (
+                {
+                    "crates/core/src/domain/user.rs": "pub struct User;\nmod parts;\n",
+                    "crates/core/src/domain/user/parts.rs": "use crate::infrastructure::db;\n",
+                },
+                1,
+                "module: crates/core/src/domain/user/parts.rs -> infrastructure",
+            ),
             "a test dependency": ({"crates/core/Cargo.toml": member("core", dev='ui = { path = "../ui" }\n')}, 0, "OK"),
             "a comment or a string names the layer": ({"crates/core/src/domain/user.rs": '// crate::infrastructure\nconst A: &str = "sqlx";\n'}, 0, "OK"),
             "the file that is let through": ({"crates/core/src/domain/clock.rs": "fn now() { OffsetDateTime::now_utc(); }\n"}, 0, "OK"),
