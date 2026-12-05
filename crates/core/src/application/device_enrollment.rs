@@ -39,13 +39,11 @@ use crate::domain::user_device::{
     normalize_device_name, CountryCode, DeviceRef, RequestDevice, UserDevice,
 };
 use crate::domain::values::AuthenticationMethod;
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use assay_contracts::mac::hmac_sha256;
+use hmac::Mac;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-type HmacSha256 = Hmac<Sha256>;
 
 /// Lifetime of the enrollment ticket (seconds).
 pub const ENROLLMENT_TICKET_TTL_SECS: i64 = 600;
@@ -232,22 +230,20 @@ impl EnrollmentTicket {
         )
     }
 
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn sign(&self, key: &[u8; 32]) -> String {
         let payload = self.payload();
-        let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
+        let mut mac = hmac_sha256(key);
         mac.update(payload.as_bytes());
         format!("{payload}.{}", hex::encode(mac.finalize().into_bytes()))
     }
 
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn verify(key: &[u8; 32], raw: &str, now_ts: i64) -> Option<Self> {
         if raw.len() > 512 {
             return None;
         }
         let (payload, sig) = raw.rsplit_once('.')?;
         let sig = hex::decode(sig).ok()?;
-        let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
+        let mut mac = hmac_sha256(key);
         mac.update(payload.as_bytes());
         mac.verify_slice(&sig).ok()?;
         let mut parts = payload.split('.');
@@ -282,9 +278,8 @@ impl EnrollmentTicket {
     }
 }
 
-#[expect(clippy::expect_used, reason = "legacy")]
 fn derive_ticket_key(csrf_secret: &[u8; 32]) -> [u8; 32] {
-    let mut mac = HmacSha256::new_from_slice(csrf_secret).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(csrf_secret);
     mac.update(TICKET_PURPOSE.as_bytes());
     mac.finalize().into_bytes().into()
 }

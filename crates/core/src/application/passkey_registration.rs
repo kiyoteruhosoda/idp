@@ -17,12 +17,11 @@ use crate::domain::repositories::{
 use crate::domain::webauthn_credential::WebAuthnCredential;
 use crate::domain::webauthn_port::WebAuthnPort;
 use std::sync::Arc;
-use std::time::Duration;
 use uuid::Uuid;
 use webauthn_rs::prelude::{Passkey, PasskeyRegistration, RegisterPublicKeyCredential};
 
 /// Challenge expiry (5 minutes).
-const CHALLENGE_TTL: Duration = Duration::from_secs(300);
+const CHALLENGE_TTL: time::Duration = time::Duration::minutes(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum PasskeyRegistrationError {
@@ -113,7 +112,6 @@ impl PasskeyRegistrationService {
     /// Besides the SSO session, it is also called from account setup links issued by an admin (ADR-0062).
     /// ⚠ **The basis for identity is outside this method** ——the caller confirms, by either a session or a one-time token,
     /// that "this `user_id` may be claimed" before passing it.
-    #[expect(clippy::unwrap_used, reason = "legacy")]
     pub async fn begin_for_user(
         &self,
         user_id: Uuid,
@@ -142,7 +140,7 @@ impl PasskeyRegistrationService {
             challenge_type: PasskeyChallengeType::Register,
             state_json,
             auth_session_id_hash: None,
-            expires_at: now + time::Duration::try_from(CHALLENGE_TTL).unwrap(),
+            expires_at: now + CHALLENGE_TTL,
             created_at: now,
         };
         self.passkey_challenges.create(&challenge).await?;

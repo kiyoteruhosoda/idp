@@ -74,7 +74,6 @@ pub struct AccessTokenVerifier {
 }
 
 impl AccessTokenVerifier {
-    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn new(
         keys: Arc<dyn SigningKeyRepository>,
         revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,
@@ -87,7 +86,7 @@ impl AccessTokenVerifier {
             revoked_access_tokens,
             clock,
             base_issuer,
-            clock_skew: time::Duration::try_from(clock_skew).expect("clock skew out of range"),
+            clock_skew: crate::domain::clock::duration_from_std(clock_skew),
         }
     }
 

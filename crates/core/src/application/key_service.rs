@@ -378,7 +378,6 @@ impl KeyService {
     ///
     /// Key pair generation is offloaded to the blocking pool (`generate_keypair` below). Encrypting the private key (AES-GCM)
     /// is quick, so it runs inline.
-    #[expect(clippy::expect_used, reason = "legacy")]
     async fn new_key_material(
         &self,
         algorithm: SigningAlgorithm,
@@ -392,8 +391,7 @@ impl KeyService {
         let alg_tag = algorithm.as_str().to_lowercase().replace("256", "");
         let kid = format!(
             "{}-{}-{}",
-            now.format(time::macros::format_description!("[year][month][day]"))
-                .expect("a fixed format of a UTC instant"),
+            assay_contracts::utc::UtcInstant::to_compact_date(&now),
             alg_tag,
             crypto::random_token(6)
         );

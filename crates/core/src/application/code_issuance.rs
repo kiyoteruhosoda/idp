@@ -59,7 +59,6 @@ pub struct CodeIssuanceService {
 }
 
 impl CodeIssuanceService {
-    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn new(
         codes: Arc<dyn AuthorizationCodeRepository>,
         applications: Arc<ApplicationAccessService>,
@@ -72,7 +71,7 @@ impl CodeIssuanceService {
             applications,
             audit,
             clock,
-            ttl: Duration::try_from(ttl).expect("authorization code TTL out of range"),
+            ttl: crate::domain::clock::duration_from_std(ttl),
         }
     }
 

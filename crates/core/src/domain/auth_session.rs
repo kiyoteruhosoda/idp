@@ -559,7 +559,6 @@ impl AuthSession {
     ///
     /// `handle` is the handle by which this authorization session was looked up (already matched by the caller). Persistence is
     /// conditional on "the handle still remains" (only one of concurrent exchanges wins).
-    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn exchange_handoff(
         &mut self,
         now: OffsetDateTime,
@@ -567,9 +566,11 @@ impl AuthSession {
         if !self.handoff_is_valid_at(now) || self.is_expired_at(now) {
             return Err(HandoffUnavailable);
         }
-        let consumed = self.handoff.take().expect("validated above").handle_hash;
+        let Some(handoff) = self.handoff.take() else {
+            return Err(HandoffUnavailable);
+        };
         Ok(HandoffExchange {
-            consumed,
+            consumed: handoff.handle_hash,
             rotation: self.rotate_id(),
         })
     }

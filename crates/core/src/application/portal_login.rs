@@ -56,13 +56,11 @@ use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
 use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::values::AuthenticationMethod;
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use assay_contracts::mac::hmac_sha256;
+use hmac::Mac;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-type HmacSha256 = Hmac<Sha256>;
 
 /// Lifetime of the MFA ticket (seconds). Time allowed until TOTP input.
 const MFA_TICKET_TTL_SECS: i64 = 300;
@@ -1294,7 +1292,6 @@ fn sign_ticket(secret: &[u8; 32], tenant: Uuid, user: Uuid, exp: i64) -> String 
 }
 
 /// Verifies the `mfa_ticket` and returns `user_id` if valid (tenant match, signature match, not expired).
-#[expect(clippy::expect_used, reason = "legacy")]
 fn verify_ticket(secret: &[u8; 32], tenant: Uuid, ticket: &str, now_ts: i64) -> Option<Uuid> {
     let mut parts = ticket.splitn(4, '.');
     let tenant_str = parts.next()?;
@@ -1312,15 +1309,14 @@ fn verify_ticket(secret: &[u8; 32], tenant: Uuid, ticket: &str, now_ts: i64) -> 
     }
     // Verify the signature with HMAC constant-time verification (`verify_slice`).
     let sig_bytes = hex::decode(sig).ok()?;
-    let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(secret);
     mac.update(format!("portal-mfa:{tenant_str}:{user_str}:{exp}").as_bytes());
     mac.verify_slice(&sig_bytes).ok()?;
     Uuid::parse_str(user_str).ok()
 }
 
-#[expect(clippy::expect_used, reason = "legacy")]
 fn ticket_signature(secret: &[u8; 32], tenant: &str, user: &str, exp: i64) -> String {
-    let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(secret);
     mac.update(format!("portal-mfa:{tenant}:{user}:{exp}").as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

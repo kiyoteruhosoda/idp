@@ -37,9 +37,11 @@ pub fn per_source_limiter(
 }
 
 impl LoginRateLimiter for InMemoryLoginRateLimiter {
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn check_and_record(&self, key: &str, now: OffsetDateTime) -> bool {
-        let mut map = self.attempts.lock().expect("rate limiter lock poisoned");
+        let mut map = self
+            .attempts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cutoff = now - self.window;
         // Purge entries outside the window (also keeps the key set from growing).
         map.retain(|_, times| {

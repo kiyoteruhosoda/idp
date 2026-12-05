@@ -166,7 +166,7 @@ pub struct AuthorizeService {
 }
 
 impl AuthorizeService {
-    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
@@ -185,8 +185,7 @@ impl AuthorizeService {
             client_consents,
             code_issuance,
             clock,
-            auth_session_ttl: Duration::try_from(auth_session_ttl)
-                .expect("auth session TTL out of range"),
+            auth_session_ttl: crate::domain::clock::duration_from_std(auth_session_ttl),
             policy_gate,
             tenants,
         }
