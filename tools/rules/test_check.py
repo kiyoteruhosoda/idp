@@ -272,6 +272,17 @@ class LayerRules(unittest.TestCase):
         self.assertIn("fn a()", kept)
         self.assertIn("fn c()", kept)
 
+    def test_an_allowed_file_covers_its_child_modules(self):
+        tree = layered_tree() | {
+            "crates/core/src/domain/clock.rs": "mod system;\n",
+            "crates/core/src/domain/clock/system.rs": "fn now() { OffsetDateTime::now_utc(); }\n",
+        }
+        code, out = self.run_check(tree, base=tree)
+        self.assertEqual(code, 0, out)
+        other = layered_tree() | {"crates/core/src/domain/clocks/system.rs": "fn now() { OffsetDateTime::now_utc(); }\n"}
+        code, out = self.run_check(other, base=layered_tree())
+        self.assertEqual(code, 1, out)
+
     def test_grouped_use_is_spelled_out(self):
         code = "use crate::{\n    error::E,\n    infra::{a::A, b::{self, B}},\n};\npub(crate) use std::fs;\nfn f() {}\n"
         flat = check.flatten_uses(code)
