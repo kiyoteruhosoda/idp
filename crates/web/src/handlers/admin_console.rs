@@ -12,6 +12,7 @@
 //! Building cookies (SSO issue/expiry, CSRF seed) is done by web. CSRF is self-contained in web (`crate::csrf`).
 
 use super::{api_internal_error, internal_call_status, locale};
+use crate::api_client::AdminCall;
 use crate::api_client::{AdminIdentity, AdminSession};
 use crate::client_ip::ClientIp;
 use crate::cookies;
@@ -122,7 +123,7 @@ pub async fn login_page(
     if let Some(sso) = cookies::get(&headers, cookies::SSO_SESSION_COOKIE) {
         if let AdminSession::Authenticated(_) = state
             .api
-            .admin_whoami(&correlation.0, &tenant.0, &sso)
+            .admin_whoami(AdminCall::new(&correlation.0, &tenant.0, &sso))
             .await
         {
             return found(&admin_home_path(&tenant));
@@ -561,7 +562,7 @@ pub(crate) async fn resolve_admin(
     let sso = cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     let session = state
         .api
-        .admin_whoami(&correlation.0, &tenant.0, &sso)
+        .admin_whoami(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let csrf_token = console_csrf_token(&sso, state.config.csrf_secret());
     admin_resolution(session, csrf_token, tenant, headers)

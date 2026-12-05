@@ -8,22 +8,21 @@ impl ApiClient {
     /// Audit log search (`GET /admin/audit-logs`). Filters are passed as `(key, value)` pairs.
     pub async fn search_audit_logs(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         query: &[(&str, String)],
     ) -> Result<Vec<AuditLogView>, AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let response = self
             .with_language(
                 self.http
                     .get(format!("{}/{}/admin/audit-logs", self.base_url, tenant_id))
                     .query(query)
                     .header(REQUEST_ID_HEADER, correlation_id)
-                    .bearer_auth(
-                        self.management_token(correlation_id, tenant_id, sso)
-                            .await?
-                            .access_token,
-                    ),
+                    .bearer_auth(self.management_token(call).await?.access_token),
             )
             .send()
             .await
@@ -35,22 +34,21 @@ impl ApiClient {
     /// Read permission is enforced by the api as `idp.system.admin` (cross-tenant operational information).
     pub async fn search_application_logs(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         query: &[(&str, String)],
     ) -> Result<Vec<ApplicationLogEntryResponse>, AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let response = self
             .with_language(
                 self.http
                     .get(format!("{}/{}/admin/logs", self.base_url, tenant_id))
                     .query(query)
                     .header(REQUEST_ID_HEADER, correlation_id)
-                    .bearer_auth(
-                        self.management_token(correlation_id, tenant_id, sso)
-                            .await?
-                            .access_token,
-                    ),
+                    .bearer_auth(self.management_token(call).await?.access_token),
             )
             .send()
             .await
@@ -86,36 +84,18 @@ impl ApiClient {
     /// Client status list (`GET /admin/clients/status`).
     pub async fn list_client_status(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
     ) -> Result<Vec<ClientStatusResponse>, AdminApiError> {
-        self.admin_send(
-            Method::GET,
-            tenant_id,
-            "/admin/clients/status",
-            correlation_id,
-            sso,
-            None,
-        )
-        .await
+        self.admin_send(call, Method::GET, "/admin/clients/status", None)
+            .await
     }
 
     /// SAML SP (client) list (`GET /admin/saml-service-providers`).
     pub async fn list_saml_service_providers(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
     ) -> Result<Vec<crate::admin_dto::SamlServiceProviderView>, AdminApiError> {
-        self.admin_send(
-            Method::GET,
-            tenant_id,
-            "/admin/saml-service-providers",
-            correlation_id,
-            sso,
-            None,
-        )
-        .await
+        self.admin_send(call, Method::GET, "/admin/saml-service-providers", None)
+            .await
     }
 }

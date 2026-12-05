@@ -8,6 +8,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::config;
 use crate::cookies;
 use crate::correlation::CorrelationId;
@@ -53,22 +54,22 @@ pub async fn page(
     // FluentBundle (Messages) is !Send, so finish all api calls (awaits) before creating it.
     let tenant_result = state
         .api
-        .get_current_tenant(&correlation.0, &tenant.0, &sso)
+        .get_current_tenant(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     // Tenant setting values (ADR-0058). If unreadable (403), the section is not shown.
     let tenant_settings_result = state
         .api
-        .list_tenant_settings(&correlation.0, &tenant.0, &sso)
+        .list_tenant_settings(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     // The tenant's own mail route (ADR-0058 §8). Without `idp.smtp:read` it is 403 and the section is not shown.
     let tenant_smtp_result = state
         .api
-        .get_tenant_smtp(&correlation.0, &tenant.0, &sso)
+        .get_tenant_smtp(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     // The system settings section is root (idp.system.admin) only. 403 means "not root", so hide it.
     let system_result = state
         .api
-        .get_system_settings(&correlation.0, &tenant.0, &sso)
+        .get_system_settings(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     // Not yet applied to web (MT27): divergence between the shared settings web received at startup and those the api serves now.
     // This happens when only the api was restarted (ADR-0013 §Consequences). It is not shown to admins who cannot see
@@ -211,9 +212,7 @@ pub async fn update_tenant(
     match state
         .api
         .update_current_tenant(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             form.name.trim(),
             form.self_registration_enabled.is_some(),
             form.email_login_enabled.is_some(),
@@ -254,7 +253,12 @@ pub async fn update_tenant_setting(
     let confirmed = form.confirmed.is_some();
     match state
         .api
-        .set_tenant_setting(&correlation.0, &tenant.0, &sso, key, value, confirmed)
+        .set_tenant_setting(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            key,
+            value,
+            confirmed,
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1#tenant-values")),
@@ -267,7 +271,7 @@ pub async fn update_tenant_setting(
         Err(AdminApiError::Conflict(_)) if !confirmed => {
             let current = state
                 .api
-                .list_tenant_settings(&correlation.0, &tenant.0, &sso)
+                .list_tenant_settings(AdminCall::new(&correlation.0, &tenant.0, &sso))
                 .await
                 .ok()
                 .and_then(|list| list.settings.into_iter().find(|item| item.key == key));
@@ -312,7 +316,10 @@ pub async fn clear_tenant_setting(
     }
     match state
         .api
-        .clear_tenant_setting(&correlation.0, &tenant.0, &sso, form.key.trim())
+        .clear_tenant_setting(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            form.key.trim(),
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1#tenant-values")),
@@ -367,7 +374,7 @@ pub async fn update_tenant_smtp(
     });
     match state
         .api
-        .update_tenant_smtp(&correlation.0, &tenant.0, &sso, body)
+        .update_tenant_smtp(AdminCall::new(&correlation.0, &tenant.0, &sso), body)
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1#tenant-smtp")),
@@ -410,7 +417,7 @@ pub async fn clear_tenant_smtp(
     }
     match state
         .api
-        .clear_tenant_smtp(&correlation.0, &tenant.0, &sso)
+        .clear_tenant_smtp(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1#tenant-smtp")),
@@ -469,7 +476,7 @@ pub async fn update_system(
     });
     match state
         .api
-        .update_system_settings(&correlation.0, &tenant.0, &sso, body)
+        .update_system_settings(AdminCall::new(&correlation.0, &tenant.0, &sso), body)
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1")),
@@ -502,7 +509,11 @@ pub async fn update_runtime(
     let value = (!value.is_empty()).then_some(value);
     match state
         .api
-        .update_runtime_setting(&correlation.0, &tenant.0, &sso, form.key.trim(), value)
+        .update_runtime_setting(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            form.key.trim(),
+            value,
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1#runtime-settings")),

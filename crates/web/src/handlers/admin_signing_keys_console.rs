@@ -6,6 +6,7 @@
 use super::locale;
 use crate::admin_dto::SigningKeyView;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -44,7 +45,7 @@ pub async fn list(
     let sso = sso(&headers);
     let result = state
         .api
-        .list_signing_keys(&correlation.0, &tenant.0, &sso)
+        .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -82,7 +83,7 @@ pub async fn generate(
         // Build Messages after the await (it is non-Send, so it must not live across an await).
         let keys = state
             .api
-            .list_signing_keys(&correlation.0, &tenant.0, &sso)
+            .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
             .await
             .unwrap_or_default();
         let messages = Messages::new(locale(&headers));
@@ -101,9 +102,7 @@ pub async fn generate(
         .api
         .for_locale(locale(&headers))
         .generate_signing_key(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &form.algorithm,
             form.activate_immediately.is_some(),
         )
@@ -116,7 +115,7 @@ pub async fn generate(
         Err(AdminApiError::Validation(m)) => {
             let keys = state
                 .api
-                .list_signing_keys(&correlation.0, &tenant.0, &sso)
+                .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
                 .await
                 .unwrap_or_default();
             let messages = Messages::new(locale(&headers));
@@ -157,7 +156,7 @@ pub async fn retire(
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         let keys = state
             .api
-            .list_signing_keys(&correlation.0, &tenant.0, &sso)
+            .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
             .await
             .unwrap_or_default();
         let messages = Messages::new(locale(&headers));
@@ -175,7 +174,7 @@ pub async fn retire(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .retire_signing_key(&correlation.0, &tenant.0, &sso, &form.kid)
+        .retire_signing_key(AdminCall::new(&correlation.0, &tenant.0, &sso), &form.kid)
         .await;
     match result {
         Ok(_) => {
@@ -189,7 +188,7 @@ pub async fn retire(
         Err(AdminApiError::Validation(m)) => {
             let keys = state
                 .api
-                .list_signing_keys(&correlation.0, &tenant.0, &sso)
+                .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
                 .await
                 .unwrap_or_default();
             let messages = Messages::new(locale(&headers));
@@ -224,7 +223,7 @@ pub async fn delete(
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         let keys = state
             .api
-            .list_signing_keys(&correlation.0, &tenant.0, &sso)
+            .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
             .await
             .unwrap_or_default();
         let messages = Messages::new(locale(&headers));
@@ -242,7 +241,7 @@ pub async fn delete(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .delete_signing_key(&correlation.0, &tenant.0, &sso, &form.kid)
+        .delete_signing_key(AdminCall::new(&correlation.0, &tenant.0, &sso), &form.kid)
         .await;
     match result {
         Ok(_) => {
@@ -256,7 +255,7 @@ pub async fn delete(
         Err(AdminApiError::Validation(m)) => {
             let keys = state
                 .api
-                .list_signing_keys(&correlation.0, &tenant.0, &sso)
+                .list_signing_keys(AdminCall::new(&correlation.0, &tenant.0, &sso))
                 .await
                 .unwrap_or_default();
             let messages = Messages::new(locale(&headers));

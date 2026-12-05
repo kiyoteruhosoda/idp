@@ -255,6 +255,26 @@ fn non_empty(value: Option<String>) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// Who is calling the admin API and for which request: the three values every admin call carries.
+///
+/// Passing them as one value keeps three `&str` from being handed over in the wrong order.
+#[derive(Debug, Clone, Copy)]
+pub struct AdminCall<'a> {
+    pub correlation_id: &'a str,
+    pub tenant_id: &'a str,
+    pub sso: &'a str,
+}
+
+impl<'a> AdminCall<'a> {
+    pub fn new(correlation_id: &'a str, tenant_id: &'a str, sso: &'a str) -> Self {
+        Self {
+            correlation_id,
+            tenant_id,
+            sso,
+        }
+    }
+}
+
 /// HTTP client to the api. `reqwest::Client` contains a connection pool, so cloning is cheap.
 #[derive(Clone)]
 pub struct ApiClient {
@@ -335,10 +355,13 @@ impl ApiClient {
     /// at the cost of one extra round trip the window of "disabled but still able to operate" disappears.
     async fn management_token(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
     ) -> Result<ManagementTokenResponse, AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            sso,
+        } = call;
         let response = self
             .with_language(
                 self.http
@@ -370,28 +393,26 @@ impl ApiClient {
     /// for an admin token via [`Self::management_token`] and calls with Bearer and correlation_id
     /// (cookies are not forwarded; ADR-0037). The api's status is mapped to web's [`AdminApiError`],
     /// and on success the body is decoded into `T`.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_send<T>(
         &self,
+        call: AdminCall<'_>,
         method: Method,
-        tenant_id: &str,
         path: &str,
-        correlation_id: &str,
-        sso: &str,
         body: Option<serde_json::Value>,
     ) -> Result<T, AdminApiError>
     where
         T: serde::de::DeserializeOwned,
     {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let mut req = self.with_language(
             self.http
                 .request(method, format!("{}/{}{}", self.base_url, tenant_id, path))
                 .header(REQUEST_ID_HEADER, correlation_id)
-                .bearer_auth(
-                    self.management_token(correlation_id, tenant_id, sso)
-                        .await?
-                        .access_token,
-                ),
+                .bearer_auth(self.management_token(call).await?.access_token),
         );
         if let Some(json) = body {
             req = req.json(&json);
@@ -406,29 +427,27 @@ impl ApiClient {
     /// Variant of `admin_send` that GETs with a query string (list paging; G7).
     /// reqwest builds it instead of string-concatenating onto the path so percent-encoding of values
     /// isn't written per caller.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_get_with_query<T>(
         &self,
-        tenant_id: &str,
+        call: AdminCall<'_>,
         path: &str,
-        correlation_id: &str,
-        sso: &str,
         query: &[(&str, String)],
     ) -> Result<T, AdminApiError>
     where
         T: serde::de::DeserializeOwned,
     {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let response = self
             .with_language(
                 self.http
                     .get(format!("{}/{}{}", self.base_url, tenant_id, path))
                     .query(query)
                     .header(REQUEST_ID_HEADER, correlation_id)
-                    .bearer_auth(
-                        self.management_token(correlation_id, tenant_id, sso)
-                            .await?
-                            .access_token,
-                    ),
+                    .bearer_auth(self.management_token(call).await?.access_token),
             )
             .send()
             .await
@@ -437,25 +456,23 @@ impl ApiClient {
     }
 
     /// Variant of `admin_send` expecting a success response without a body (204 etc.).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn admin_send_no_content(
         &self,
+        call: AdminCall<'_>,
         method: Method,
-        tenant_id: &str,
         path: &str,
-        correlation_id: &str,
-        sso: &str,
         body: Option<serde_json::Value>,
     ) -> Result<(), AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let mut req = self.with_language(
             self.http
                 .request(method, format!("{}/{}{}", self.base_url, tenant_id, path))
                 .header(REQUEST_ID_HEADER, correlation_id)
-                .bearer_auth(
-                    self.management_token(correlation_id, tenant_id, sso)
-                        .await?
-                        .access_token,
-                ),
+                .bearer_auth(self.management_token(call).await?.access_token),
         );
         if let Some(json) = body {
             req = req.json(&json);

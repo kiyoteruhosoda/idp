@@ -9,50 +9,35 @@ impl ApiClient {
     /// paging conditions are passed as `(key, value)` pairs (filtering is done on the api side = DB).
     pub async fn list_accounts(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         query: &[(&str, String)],
     ) -> Result<AccountListView, AdminApiError> {
-        self.admin_get_with_query(tenant_id, "/admin/accounts", correlation_id, sso, query)
+        self.admin_get_with_query(call, "/admin/accounts", query)
             .await
     }
 
     /// One service account (`GET /admin/service-accounts/{client_id}`; ADR-0065).
     pub async fn get_service_account(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         client_id: &str,
     ) -> Result<ServiceAccountView, AdminApiError> {
-        self.admin_get_with_query(
-            tenant_id,
-            &format!("/admin/service-accounts/{client_id}"),
-            correlation_id,
-            sso,
-            &[],
-        )
-        .await
+        self.admin_get_with_query(call, &format!("/admin/service-accounts/{client_id}"), &[])
+            .await
     }
 
     /// Writes the admin note of a service account (`PUT /admin/service-accounts/{client_id}/note`).
     /// Empty deletes it.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_service_account_note(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         client_id: &str,
         note: &str,
     ) -> Result<(), AdminApiError> {
         self.admin_send_no_content(
+            call,
             Method::PUT,
-            tenant_id,
             &format!("/admin/service-accounts/{client_id}/note"),
-            correlation_id,
-            sso,
             Some(serde_json::json!({ "note": note })),
         )
         .await
@@ -61,16 +46,12 @@ impl ApiClient {
     /// Apps a service account can use (`GET /admin/service-accounts/{client_id}/applications`).
     pub async fn list_service_account_applications(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         client_id: &str,
     ) -> Result<crate::admin_dto::AccountApplicationListView, AdminApiError> {
         self.admin_get_with_query(
-            tenant_id,
+            call,
             &format!("/admin/service-accounts/{client_id}/applications"),
-            correlation_id,
-            sso,
             &[],
         )
         .await
@@ -82,11 +63,14 @@ impl ApiClient {
     /// the person we want is on.
     pub async fn get_member(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         user_id: &str,
     ) -> Result<MemberView, AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            ..
+        } = call;
         let response = self
             .with_language(
                 self.http
@@ -95,11 +79,7 @@ impl ApiClient {
                         self.base_url, tenant_id, user_id
                     ))
                     .header(REQUEST_ID_HEADER, correlation_id)
-                    .bearer_auth(
-                        self.management_token(correlation_id, tenant_id, sso)
-                            .await?
-                            .access_token,
-                    ),
+                    .bearer_auth(self.management_token(call).await?.access_token),
             )
             .send()
             .await
@@ -109,42 +89,32 @@ impl ApiClient {
 
     /// Suspends/resumes a guest membership (`PATCH /admin/members/{user_id}`; MT24).
     /// `status` is `SUSPENDED` (suspend) or `ACTIVE` (resume).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_member_status(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         user_id: &str,
         status: &str,
     ) -> Result<(), AdminApiError> {
         self.admin_send_no_content(
+            call,
             Method::PATCH,
-            tenant_id,
             &format!("/admin/members/{user_id}"),
-            correlation_id,
-            sso,
             Some(serde_json::json!({ "status": status })),
         )
         .await
     }
 
     /// Writes an admin note (`PUT /admin/members/{user_id}/note`; ADR-0063). Empty deletes it.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_member_note(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         user_id: &str,
         note: &str,
     ) -> Result<(), AdminApiError> {
         self.admin_send_no_content(
+            call,
             Method::PUT,
-            tenant_id,
             &format!("/admin/members/{user_id}/note"),
-            correlation_id,
-            sso,
             Some(serde_json::json!({ "note": note })),
         )
         .await
@@ -153,35 +123,23 @@ impl ApiClient {
     /// Apps one member can use (`GET /admin/members/{user_id}/applications`; ADR-0063).
     pub async fn list_member_applications(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         user_id: &str,
     ) -> Result<crate::admin_dto::AccountApplicationListView, AdminApiError> {
-        self.admin_get_with_query(
-            tenant_id,
-            &format!("/admin/members/{user_id}/applications"),
-            correlation_id,
-            sso,
-            &[],
-        )
-        .await
+        self.admin_get_with_query(call, &format!("/admin/members/{user_id}/applications"), &[])
+            .await
     }
 
     /// Removes a guest membership (`DELETE /admin/members/{user_id}`; HOME is not allowed).
     pub async fn revoke_member(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         user_id: &str,
     ) -> Result<(), AdminApiError> {
         self.admin_send_no_content(
+            call,
             Method::DELETE,
-            tenant_id,
             &format!("/admin/members/{user_id}"),
-            correlation_id,
-            sso,
             None,
         )
         .await
@@ -190,17 +148,13 @@ impl ApiClient {
     /// Creates a guest invitation (`POST /admin/invitations`). Returns the invitation token only once.
     pub async fn create_invitation(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         invitee: &str,
     ) -> Result<InvitationCreatedView, AdminApiError> {
         self.admin_send(
+            call,
             Method::POST,
-            tenant_id,
             "/admin/invitations",
-            correlation_id,
-            sso,
             // The invitee may be an email address or an internal ID (the api tells them apart; ADR-0061).
             Some(serde_json::json!({ "invitee": invitee })),
         )
@@ -219,11 +173,14 @@ impl ApiClient {
     /// ADR-0009 §3). Success is 204.
     pub async fn accept_invitation(
         &self,
-        correlation_id: &str,
-        tenant_id: &str,
-        sso: &str,
+        call: AdminCall<'_>,
         token: &str,
     ) -> Result<(), AdminApiError> {
+        let AdminCall {
+            correlation_id,
+            tenant_id,
+            sso,
+        } = call;
         let response = self
             .with_language(
                 self.http

@@ -7,6 +7,7 @@
 use super::locale;
 use crate::admin_dto::AuditLogView;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
@@ -81,7 +82,10 @@ pub async fn audit_logs(
 
     let result = state
         .api
-        .search_audit_logs(&correlation.0, &tenant.0, &sso(&headers), &query)
+        .search_audit_logs(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &query,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -157,7 +161,10 @@ pub async fn application_logs(
 
     let result = state
         .api
-        .search_application_logs(&correlation.0, &tenant.0, &sso(&headers), &query)
+        .search_application_logs(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &query,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -196,7 +203,7 @@ pub async fn client_status(
     };
     let result = state
         .api
-        .list_client_status(&correlation.0, &tenant.0, &sso(&headers))
+        .list_client_status(AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)))
         .await;
     let messages = Messages::new(locale(&headers));
     match result {

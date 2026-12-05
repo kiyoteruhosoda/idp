@@ -9,6 +9,7 @@
 use super::locale;
 use crate::admin_dto::ResourceView;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -47,7 +48,7 @@ pub async fn list(
     let sso = sso(&headers);
     let result = state
         .api
-        .list_resources(&correlation.0, &tenant.0, &sso)
+        .list_resources(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
@@ -100,9 +101,7 @@ pub async fn register(
         .api
         .for_locale(locale(&headers))
         .register_resource(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             form.resource_uri.trim(),
             form.display_name.trim(),
         )
@@ -163,9 +162,7 @@ pub async fn set_status(
         .api
         .for_locale(locale(&headers))
         .update_resource_status(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &form.resource_id,
             &form.status,
         )
@@ -209,7 +206,10 @@ pub async fn delete(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .delete_resource(&correlation.0, &tenant.0, &sso, &form.resource_id)
+        .delete_resource(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &form.resource_id,
+        )
         .await;
     finish(
         &state,
@@ -264,7 +264,7 @@ async fn reload_with_error(
 ) -> Response {
     let resources = state
         .api
-        .list_resources(&correlation.0, &tenant.0, sso)
+        .list_resources(AdminCall::new(&correlation.0, &tenant.0, sso))
         .await
         .map(|list| list.resources)
         .unwrap_or_default();

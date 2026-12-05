@@ -18,6 +18,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::csrf::console_csrf_valid;
 use crate::dto::AdminRestartForm;
@@ -69,7 +70,7 @@ pub async fn restart(
     // 1. Stop the api first (web is not stopped until accepted).
     if let Err(e) = state
         .api
-        .request_restart(&correlation.0, &tenant.0, &sso)
+        .request_restart(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         return match e {

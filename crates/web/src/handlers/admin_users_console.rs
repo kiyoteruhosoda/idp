@@ -9,6 +9,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -150,7 +151,10 @@ pub async fn create(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .create_user(&correlation.0, &tenant.0, &sso(&headers), body)
+        .create_user(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            body,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -209,7 +213,7 @@ pub async fn view(
 
     let user = match state
         .api
-        .get_user(&correlation.0, &tenant.0, &sso, &user_id)
+        .get_user(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
         .await
     {
         Ok(u) => u,
@@ -224,7 +228,7 @@ pub async fn view(
     };
     let codes = match state
         .api
-        .list_user_permissions(&correlation.0, &tenant.0, &sso, &user_id)
+        .list_user_permissions(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
         .await
     {
         Ok(p) => p.permission_codes,
@@ -237,7 +241,7 @@ pub async fn view(
     // is still rendered (checking/revoking held permissions can continue), and only the grant field reports the failure.
     let (available, available_load_failed) = match state
         .api
-        .available_permissions(&correlation.0, &tenant.0, &sso)
+        .available_permissions(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         Ok(a) => (a.codes, false),
@@ -306,9 +310,7 @@ pub async fn update_profile(
     match state
         .api
         .update_user_profile(
-            &correlation.0,
-            &tenant.0,
-            &sso(&headers),
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
             &user_id,
             serde_json::json!({
                 "email": form.email.trim(),
@@ -404,9 +406,7 @@ async fn apply_change(
         state
             .api
             .grant_permission(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 user_id,
                 &form.permission_code,
             )
@@ -415,9 +415,7 @@ async fn apply_change(
         state
             .api
             .revoke_permission(
-                &correlation.0,
-                &tenant.0,
-                &sso,
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
                 user_id,
                 &form.permission_code,
             )

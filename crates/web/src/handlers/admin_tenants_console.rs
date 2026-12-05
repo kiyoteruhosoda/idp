@@ -5,6 +5,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
@@ -45,9 +46,7 @@ pub async fn list(
     let page = match state
         .api
         .list_tenants(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &crate::pagination::page_query(offset),
         )
         .await
@@ -106,7 +105,10 @@ pub async fn create(
     }
     let created = match state
         .api
-        .create_tenant(&correlation.0, &tenant.0, &sso, form.name.trim())
+        .create_tenant(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            form.name.trim(),
+        )
         .await
     {
         Ok(v) => v,
@@ -155,9 +157,7 @@ pub async fn update(
     match state
         .api
         .update_tenant(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &child_id,
             form.name.trim(),
             form.status.trim(),
@@ -199,7 +199,7 @@ pub async fn delete(
     }
     match state
         .api
-        .delete_tenant(&correlation.0, &tenant.0, &sso, &child_id)
+        .delete_tenant(AdminCall::new(&correlation.0, &tenant.0, &sso), &child_id)
         .await
     {
         Ok(()) => found(&base),
@@ -242,7 +242,11 @@ pub async fn reset_admin_password(
     }
     let reset = match state
         .api
-        .reset_tenant_admin_password(&correlation.0, &tenant.0, &sso, &child_id, email)
+        .reset_tenant_admin_password(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &child_id,
+            email,
+        )
         .await
     {
         Ok(v) => v,

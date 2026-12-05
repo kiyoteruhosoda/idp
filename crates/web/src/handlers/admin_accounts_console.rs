@@ -12,6 +12,7 @@
 use super::locale;
 use crate::admin_dto::AccountListView;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -86,7 +87,10 @@ pub async fn list(
     }
     let result = state
         .api
-        .list_accounts(&correlation.0, &tenant.0, &sso(&headers), &params)
+        .list_accounts(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &params,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
@@ -166,7 +170,7 @@ pub async fn service_account_detail(
     let sso = sso(&headers);
     let account = match state
         .api
-        .get_service_account(&correlation.0, &tenant.0, &sso, &client_id)
+        .get_service_account(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await
     {
         Ok(account) => account,
@@ -188,11 +192,11 @@ pub async fn service_account_detail(
     // an empty permission list with an unreadable one could lead to wrongly re-granting permissions that are already there (ADR-0037).
     let client = state
         .api
-        .get_client(&correlation.0, &tenant.0, &sso, &client_id)
+        .get_client(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await;
     let permissions = state
         .api
-        .list_client_permissions(&correlation.0, &tenant.0, &sso, &client_id)
+        .list_client_permissions(AdminCall::new(&correlation.0, &tenant.0, &sso), &client_id)
         .await;
     let (client, permission_codes) = match (client, permissions) {
         (Ok(client), Ok(p)) => (client, p.permission_codes),
@@ -207,7 +211,7 @@ pub async fn service_account_detail(
     // Grant candidates. The screen is drawn even if they cannot be fetched (checking/revoking held permissions can continue).
     let (grantable, permissions_load_failed) = match state
         .api
-        .client_grantable_permissions(&correlation.0, &tenant.0, &sso)
+        .client_grantable_permissions(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await
     {
         Ok(a) => (
@@ -225,7 +229,10 @@ pub async fn service_account_detail(
     // Available apps need `idp.applications:read`. Admins without it are not refused the whole screen; only the section is hidden.
     let applications = state
         .api
-        .list_service_account_applications(&correlation.0, &tenant.0, &sso, &client_id)
+        .list_service_account_applications(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &client_id,
+        )
         .await
         .ok();
     let messages = Messages::new(locale(&headers));
@@ -379,13 +386,21 @@ pub(crate) async fn write_note(
         AccountTarget::User(user_id) => {
             state
                 .api
-                .update_member_note(&correlation.0, &tenant.0, &sso, user_id, &form.note)
+                .update_member_note(
+                    AdminCall::new(&correlation.0, &tenant.0, &sso),
+                    user_id,
+                    &form.note,
+                )
                 .await
         }
         AccountTarget::ServiceAccount(client_id) => {
             state
                 .api
-                .update_service_account_note(&correlation.0, &tenant.0, &sso, client_id, &form.note)
+                .update_service_account_note(
+                    AdminCall::new(&correlation.0, &tenant.0, &sso),
+                    client_id,
+                    &form.note,
+                )
                 .await
         }
     };
@@ -433,22 +448,29 @@ pub(crate) async fn change_assignment(
     let result = match (assign, target) {
         (true, _) => state
             .api
-            .assign_application_principal(&correlation.0, &tenant.0, &sso, application_id, kind, id)
+            .assign_application_principal(
+                AdminCall::new(&correlation.0, &tenant.0, &sso),
+                application_id,
+                kind,
+                id,
+            )
             .await
             .map(|_| ()),
         (false, AccountTarget::User(user_id)) => {
             state
                 .api
-                .unassign_application_user(&correlation.0, &tenant.0, &sso, application_id, user_id)
+                .unassign_application_user(
+                    AdminCall::new(&correlation.0, &tenant.0, &sso),
+                    application_id,
+                    user_id,
+                )
                 .await
         }
         (false, AccountTarget::ServiceAccount(client_id)) => {
             state
                 .api
                 .unassign_application_service_account(
-                    &correlation.0,
-                    &tenant.0,
-                    &sso,
+                    AdminCall::new(&correlation.0, &tenant.0, &sso),
                     application_id,
                     client_id,
                 )

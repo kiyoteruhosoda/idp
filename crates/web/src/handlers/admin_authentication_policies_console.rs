@@ -17,6 +17,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::authentication_policy_form::{
     format_list, format_time_windows, parse_list, parse_time_windows, selected_methods,
 };
@@ -72,7 +73,7 @@ pub async fn list(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     let result = state
         .api
-        .list_authentication_policies(&correlation.0, &tenant.0, &sso)
+        .list_authentication_policies(AdminCall::new(&correlation.0, &tenant.0, &sso))
         .await;
     let (policies, default_effect, mut error_key) = match result {
         Ok(response) => (
@@ -143,7 +144,7 @@ pub async fn create(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     match state
         .api
-        .create_authentication_policy(&correlation.0, &tenant.0, &sso, body)
+        .create_authentication_policy(AdminCall::new(&correlation.0, &tenant.0, &sso), body)
         .await
     {
         Ok(_) => found(&format!("{base}?saved=1")),
@@ -176,7 +177,11 @@ pub async fn update(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     match state
         .api
-        .update_authentication_policy(&correlation.0, &tenant.0, &sso, &policy_id, body)
+        .update_authentication_policy(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &policy_id,
+            body,
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?updated=1")),
@@ -213,7 +218,7 @@ pub async fn delete(
     let sso = crate::cookies::get(&headers, crate::cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     match state
         .api
-        .delete_authentication_policy(&correlation.0, &tenant.0, &sso, &policy_id)
+        .delete_authentication_policy(AdminCall::new(&correlation.0, &tenant.0, &sso), &policy_id)
         .await
     {
         Ok(()) => found(&format!("{base}?deleted=1")),

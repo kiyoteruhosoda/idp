@@ -7,6 +7,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
@@ -76,7 +77,10 @@ pub async fn create(
     let result = state
         .api
         .for_locale(locale(&headers))
-        .create_invitation(&correlation.0, &tenant.0, &sso(&headers), &form.invitee)
+        .create_invitation(
+            AdminCall::new(&correlation.0, &tenant.0, &sso(&headers)),
+            &form.invitee,
+        )
         .await;
     let messages = Messages::new(locale(&headers));
     match result {

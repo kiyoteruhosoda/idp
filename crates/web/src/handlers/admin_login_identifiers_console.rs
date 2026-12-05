@@ -16,6 +16,7 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
+use crate::api_client::AdminCall;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
@@ -84,7 +85,7 @@ pub async fn list(
     let sso = sso(&headers);
     let (identifiers, mut error_key) = match state
         .api
-        .list_login_identifiers(&correlation.0, &tenant.0, &sso, &user_id)
+        .list_login_identifiers(AdminCall::new(&correlation.0, &tenant.0, &sso), &user_id)
         .await
     {
         Ok(v) => (v, query.error.as_deref().and_then(error_key_for)),
@@ -162,7 +163,11 @@ pub async fn add(
     });
     match state
         .api
-        .add_login_identifier(&correlation.0, &tenant.0, &sso, &user_id, body)
+        .add_login_identifier(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &user_id,
+            body,
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?notice=added")),
@@ -193,9 +198,7 @@ pub async fn set_active(
     match state
         .api
         .set_login_identifier_active(
-            &correlation.0,
-            &tenant.0,
-            &sso,
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
             &user_id,
             &identifier_id,
             is_active,
@@ -233,7 +236,11 @@ pub async fn promote_primary_email(
     }
     match state
         .api
-        .promote_primary_email(&correlation.0, &tenant.0, &sso, &user_id, &identifier_id)
+        .promote_primary_email(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &user_id,
+            &identifier_id,
+        )
         .await
     {
         Ok(_) => found(&format!("{base}?notice=primary-email")),
@@ -262,7 +269,11 @@ pub async fn delete(
     }
     match state
         .api
-        .delete_login_identifier(&correlation.0, &tenant.0, &sso, &user_id, &identifier_id)
+        .delete_login_identifier(
+            AdminCall::new(&correlation.0, &tenant.0, &sso),
+            &user_id,
+            &identifier_id,
+        )
         .await
     {
         Ok(()) => found(&format!("{base}?notice=deleted")),
