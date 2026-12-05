@@ -331,6 +331,7 @@ class Tree:
     types: Counter = field(default_factory=Counter)  # crate::Name -> methods
     expects: Counter = field(default_factory=Counter)  # lint -> markers
     unsafe_files: list[str] = field(default_factory=list)
+    test_module_files: set[str] = field(default_factory=set)  # files behind `#[cfg(test)] mod name;`
     layers: Counter = field(default_factory=Counter)  # "kind: where -> what" -> occurrences
     errors: list[str] = field(default_factory=list)  # hard failures, independent of the base
 
@@ -342,7 +343,8 @@ def is_test_path(rel: str) -> bool:
 def is_test_target_root(rel: str) -> bool:
     """`tests/x.rs`, `examples/x.rs`, `benches/x.rs`: each is the root of its own crate."""
     parts = rel.split("/")
-    return len(parts) >= 2 and parts[-2] in TEST_DIRS
+    # A `tests` directory inside `src` holds modules of that crate, not targets of their own.
+    return len(parts) >= 2 and parts[-2] in TEST_DIRS and "src" not in parts
 
 
 def is_crate_root(rel: str) -> bool:
@@ -376,13 +378,28 @@ def crate_dir(root: Path, rel: str) -> str:
     return "."
 
 
+_TEST_MODULE_FILE = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+
+
+def test_module_prefixes(rel: str, code: str) -> list[str]:
+    """Where the files of `#[cfg(test)] mod name;` declared in this file live: `<dir>/name`."""
+    parts = rel.split("/")
+    stem = parts[-1].removesuffix(".rs")
+    base = parts[:-1] if stem in ("mod", "lib", "main") else parts[:-1] + [stem]
+    return ["/".join(base + [name]) for name in _TEST_MODULE_FILE.findall(code)]
+
+
 def measure(root: Path, excludes: list[str], layers: Layers | None = None) -> Tree:
     tree = Tree()
     if layers is not None:
         crate_violations(root, layers, tree)
+    sources = {}
+    test_modules: list[str] = []
     for rel in rust_files(root, excludes):
         src = (root / rel).read_text(encoding="utf-8", errors="replace")
-        code = strip_code(src)
+        sources[rel] = (src, strip_code(src))
+        test_modules += test_module_prefixes(rel, sources[rel][1])
+    for rel, (src, code) in sources.items():
         tree.files[rel] = src.count("\n")
         for name, count in struct_fields(code):
             tree.structs[f"{rel}::{name}"] = count
@@ -392,7 +409,10 @@ def measure(root: Path, excludes: list[str], layers: Layers | None = None) -> Tr
         if re.search(r"\bunsafe\b", code):
             tree.unsafe_files.append(rel)
         _check_attributes(tree, rel, lint_attributes(src, code))
-        if layers is not None and not is_test_path(rel):
+        # A file behind `#[cfg(test)] mod name;` is test code, like an inline test module.
+        if any(_under(rel, prefix) for prefix in test_modules):
+            tree.test_module_files.add(rel)
+        if layers is not None and not is_test_path(rel) and rel not in tree.test_module_files:
             source_violations(rel, code, layers, tree)
     return tree
 
@@ -776,7 +796,8 @@ def size_metrics(tree: Tree, rules: Rules) -> list[Metric]:
         return Metric(name, len(over), sum(value - limit_of(key) for value, key in over), sorted(over, reverse=True))
 
     def file_limit(rel: str) -> int:
-        return rules.size["test_file_lines"] if is_test_path(rel) else rules.size["file_lines"]
+        is_test = is_test_path(rel) or rel in tree.test_module_files
+        return rules.size["test_file_lines"] if is_test else rules.size["file_lines"]
 
     return [
         metric("file lines", tree.files, file_limit),
