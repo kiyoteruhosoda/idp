@@ -60,9 +60,10 @@ fn ticket_rejected_with_wrong_secret() {
 use crate::domain::authentication_policy::AuthenticationPolicy;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::passkey_challenge::PasskeyChallenge;
+use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
     AuditLogSink, AuthenticationPolicyRepository, PasskeyChallengeRepository,
-    TenantMembershipRepository, WebAuthnCredentialRepository,
+    TenantDomainRepository, TenantMembershipRepository, WebAuthnCredentialRepository,
 };
 use crate::domain::tenant_membership::TenantMembership;
 use crate::domain::totp_secret::TotpSecret;
@@ -487,7 +488,6 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
         Arc::new(NoOtherAuthenticators),
         users.clone(),
         passkey_assertion,
-        Arc::new(NoTenantDomains),
         Arc::new(AcceptingSsoSessions),
         totp_secrets,
         crate::application::authentication_policy_gate::test_support::gate(
@@ -501,7 +501,14 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
             hasher.clone(),
             clock.clone(),
         )),
-        Arc::new(AllowAll),
+        Arc::new(CredentialCheck::new(
+            users.clone(),
+            Arc::new(NoTenantDomains),
+            hasher.clone(),
+            Arc::new(AllowAll),
+            audit.clone(),
+            settings.clone(),
+        )),
         audit,
         clock,
         KEY_ENCRYPTION_KEY,

@@ -27,12 +27,12 @@ impl PortalLoginService {
         let tenant_id = tenant.tenant_id();
 
         // 1. Per-IP rate limit (same order and same limit as the password path).
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.record_failure(tenant_id, None, "ip_rate_limited", ctx)
-                    .await;
-                return PortalLoginOutcome::RateLimited;
-            }
+        if let Err(refusal) = self
+            .credentials
+            .admit(&self.attempt(tenant_id, now, ctx), RateLimitAudit::Record)
+            .await
+        {
+            return refusal.into();
         }
 
         // 2. Verify the WebAuthn assertion. Account validity and the tenant boundary (ADR-0009 §8) are
@@ -102,11 +102,9 @@ impl PortalLoginService {
         // 6. Issue the SSO session (same mechanism as the password path; only the method is WebAuthn).
         let (sso_session_id, sso_absolute_ttl_secs) = match self
             .issue_sso(
-                tenant_id,
+                &self.attempt(tenant_id, now, ctx),
                 &user,
                 vec![AuthenticationMethod::WebAuthn],
-                ctx,
-                now,
             )
             .await
         {

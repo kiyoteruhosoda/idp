@@ -16,39 +16,26 @@ impl AdminLoginService {
         let now = self.clock.now();
         let tenant_id = tenant.tenant_id();
 
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                return AdminLoginOutcome::RateLimited;
-            }
+        // The first half up to the account checks (`credential_check`). A refusal by the rate limit is not
+        // audited here (task #1184 point 4), and an account that cannot sign in is turned away without an audit
+        // entry or a password check (`Screening::PasswordChange`; task #1184 point 3).
+        let attempt = self.attempt(tenant_id, now, ctx);
+        if let Err(refusal) = self.credentials.admit(&attempt, RateLimitAudit::Skip).await {
+            return refusal.into();
         }
-
-        let user = match resolve_login_user(
-            self.users.as_ref(),
-            self.tenant_domains.as_ref(),
-            tenant_id,
-            &cmd.username,
-        )
-        .await
+        let user = match self
+            .credentials
+            .find_account(
+                &attempt,
+                &cmd.username,
+                &cmd.current_password,
+                Screening::PasswordChange,
+            )
+            .await
         {
-            Ok(LoginIdentifierMatch::Resolved(u)) => u,
-            Ok(LoginIdentifierMatch::Unresolved(_)) => {
-                // Spend one argon2 verification like a real user so that response time does not reveal
-                // whether the user exists (anti-enumeration).
-                crate::domain::password::verify_against_dummy(
-                    self.hasher.as_ref(),
-                    &cmd.current_password,
-                );
-                return AdminLoginOutcome::InvalidCredentials;
-            }
-            Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
+            Ok(user) => user,
+            Err(refusal) => return refusal.into(),
         };
-
-        if user.is_locked_at(now) {
-            return AdminLoginOutcome::Locked;
-        }
-        if !user.is_active() {
-            return AdminLoginOutcome::InvalidCredentials;
-        }
         // Detecting duplicate submission (idempotency): a resend right after the previous submission succeeded and cleared
         // `must_change_password` would fail to match the old current_password against the new hash and wrongly show "current password is wrong".
         // If `new_password` matches the current hash, treat it as a resend of the same change, skip saving, and
@@ -63,9 +50,9 @@ impl AdminLoginService {
         let duplicate_submit = if change_required {
             false
         } else {
-            match self.hasher.verify(&cmd.new_password, &user.password_hash) {
+            match self.credentials.password_matches(&user, &cmd.new_password) {
                 Ok(v) => v,
-                Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
+                Err(refusal) => return refusal.into(),
             }
         };
         if !change_required && !duplicate_submit {
@@ -74,22 +61,26 @@ impl AdminLoginService {
             // a password correctness oracle, so it is put under the same failure count and lock decision as normal login,
             // so this path does not become a guessing route bypassing lockout.
             return self
-                .handle_password_failure(tenant_id, &user, "password_change_not_required", ctx)
-                .await;
+                .credentials
+                .refuse_wrong_password(&attempt, &user, "password_change_not_required")
+                .await
+                .into();
         }
 
         if !duplicate_submit {
             let verified = match self
-                .hasher
-                .verify(&cmd.current_password, &user.password_hash)
+                .credentials
+                .password_matches(&user, &cmd.current_password)
             {
                 Ok(v) => v,
-                Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
+                Err(refusal) => return refusal.into(),
             };
             if !verified {
                 return self
-                    .handle_password_failure(tenant_id, &user, "invalid_password", ctx)
-                    .await;
+                    .credentials
+                    .refuse_wrong_password(&attempt, &user, "invalid_password")
+                    .await
+                    .into();
             }
         }
 
@@ -175,10 +166,8 @@ impl AdminLoginService {
                 .await;
         }
 
-        if user.failed_login_count > 0 || user.locked_until.is_some() {
-            if let Err(e) = self.users.update_login_state(user.id, 0, None).await {
-                return AdminLoginOutcome::Internal(e.to_string());
-            }
+        if let Err(e) = self.credentials.clear_failures(&user).await {
+            return AdminLoginOutcome::Internal(e);
         }
 
         match self

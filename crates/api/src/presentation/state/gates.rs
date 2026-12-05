@@ -129,9 +129,10 @@ pub(super) fn access_policies(base: &Base, foundation: &Foundation) -> AccessPol
     }
 }
 
-/// What a sign-in passes through: the device gate, finishing a sign-in and restoring SSO.
+/// What a sign-in passes through: checking the credentials, the device gate, finishing a sign-in and restoring SSO.
 #[derive(Clone)]
 pub(super) struct SignInGates {
+    pub(super) credential_check: Arc<CredentialCheck>,
     pub(super) device_gate: Arc<DeviceGate>,
     pub(super) sign_in: Arc<SignInCompletion>,
     pub(super) sso_restorer: Arc<SsoRestorer>,
@@ -146,6 +147,7 @@ pub(super) fn sign_in_gates(
     let Base { config, clock, .. } = base.clone();
     let IdentityRepositories {
         users,
+        tenant_domains,
         tenant_memberships,
         user_devices,
         ..
@@ -157,14 +159,27 @@ pub(super) fn sign_in_gates(
         ..
     } = foundation.repos.sessions.clone();
     let CoreParts {
+        hasher,
         audit,
         tenant_settings,
+        rate_limiter,
         ..
     } = foundation.core_parts.clone();
     let SettingsAndKeys {
         security_alerts, ..
     } = foundation.settings_and_keys.clone();
     let AccessPolicies { code_issuance, .. } = access_policies.clone();
+    // The common first half of a sign-in (rate limit, user lookup, password check, failure counter), shared by
+    // OIDC sign-in, the portal and the admin console (`credential_check`). The IP rate limiter is the same
+    // instance for all of them.
+    let credential_check = Arc::new(CredentialCheck::new(
+        users.clone(),
+        tenant_domains.clone(),
+        hasher.clone(),
+        rate_limiter.clone(),
+        audit.clone(),
+        tenant_settings.clone(),
+    ));
     // The gate that lets logins finish only from registered devices (task #916, ADR-0079). All 8 places
     // that create an SSO session (`sign_in_completion`, portal, admin console) go through it.
     let device_gate = Arc::new(DeviceGate::new(
@@ -200,6 +215,7 @@ pub(super) fn sign_in_gates(
         tenant_settings.clone(),
     ));
     SignInGates {
+        credential_check,
         device_gate,
         sign_in,
         sso_restorer,

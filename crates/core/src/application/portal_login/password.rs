@@ -17,41 +17,29 @@ impl PortalLoginService {
         let now = self.clock.now();
         let tenant_id = tenant.tenant_id();
 
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.record_failure(tenant_id, None, "ip_rate_limited", ctx)
-                    .await;
-                return PortalChangePasswordOutcome::RateLimited;
-            }
-        }
-
-        let user = match resolve_login_user(
-            self.users.as_ref(),
-            self.tenant_domains.as_ref(),
-            tenant_id,
-            &cmd.username,
-        )
-        .await
+        // The first half up to the account checks (`credential_check`). An account that cannot sign in is turned
+        // away without an audit entry or a password check (`Screening::PasswordChange`; task #1184 point 3).
+        let attempt = self.attempt(tenant_id, now, ctx);
+        if let Err(refusal) = self
+            .credentials
+            .admit(&attempt, RateLimitAudit::Record)
+            .await
         {
-            Ok(LoginIdentifierMatch::Resolved(u)) => u,
-            Ok(LoginIdentifierMatch::Unresolved(_)) => {
-                // Spend one argon2 verification, same as for a real user, so the user's existence can't be
-                // inferred from response time (enumeration countermeasure).
-                crate::domain::password::verify_against_dummy(
-                    self.hasher.as_ref(),
-                    &cmd.current_password,
-                );
-                return PortalChangePasswordOutcome::InvalidCredentials;
-            }
-            Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
+            return refusal.into();
+        }
+        let user = match self
+            .credentials
+            .find_account(
+                &attempt,
+                &cmd.username,
+                &cmd.current_password,
+                Screening::PasswordChange,
+            )
+            .await
+        {
+            Ok(user) => user,
+            Err(refusal) => return refusal.into(),
         };
-
-        if user.is_locked_at(now) {
-            return PortalChangePasswordOutcome::Locked;
-        }
-        if !user.is_active() {
-            return PortalChangePasswordOutcome::InvalidCredentials;
-        }
 
         // Duplicate submission detection (idempotency): if the same form is resubmitted right after the previous submission
         // succeeded and cleared `must_change_password` (double click, reloading the POST response), the old current_password
@@ -68,9 +56,9 @@ impl PortalLoginService {
         let duplicate_submit = if change_required {
             false
         } else {
-            match self.hasher.verify(&cmd.new_password, &user.password_hash) {
+            match self.credentials.password_matches(&user, &cmd.new_password) {
                 Ok(v) => v,
-                Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
+                Err(refusal) => return refusal.into(),
             }
         };
         if !change_required && !duplicate_submit {
@@ -79,31 +67,30 @@ impl PortalLoginService {
             // an oracle for password correctness, so it is put on the same failure count and lock decision as normal login
             // so this path can't become a guessing channel that bypasses lockout.
             return self
-                .handle_change_password_failure(
-                    tenant_id,
-                    &user,
-                    "password_change_not_required",
-                    ctx,
-                )
-                .await;
+                .credentials
+                .refuse_wrong_password(&attempt, &user, "password_change_not_required")
+                .await
+                .into();
         }
 
         let verified = if duplicate_submit {
             true
         } else {
             match self
-                .hasher
-                .verify(&cmd.current_password, &user.password_hash)
+                .credentials
+                .password_matches(&user, &cmd.current_password)
             {
                 Ok(v) => v,
-                Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
+                Err(refusal) => return refusal.into(),
             }
         };
         if !verified {
             // A current password mismatch is put on the same failure count and lock decision as normal login.
             return self
-                .handle_change_password_failure(tenant_id, &user, "invalid_password", ctx)
-                .await;
+                .credentials
+                .refuse_wrong_password(&attempt, &user, "invalid_password")
+                .await
+                .into();
         }
 
         // Email verification gate (SEC6b). `login()` checks email verification before forced change, but this path is
@@ -221,17 +208,15 @@ impl PortalLoginService {
 
         // The sign-in completed with a single factor: reset the failure counter and lock (SEC3; not before the
         // second factor above, or this path would hand back the attempts a wrong second factor used up).
-        if let Err(e) = self.clear_login_failures(&user).await {
+        if let Err(e) = self.credentials.clear_failures(&user).await {
             return PortalChangePasswordOutcome::Internal(e);
         }
 
         let (sso_session_id, sso_absolute_ttl_secs) = match self
             .issue_sso(
-                tenant_id,
+                &self.attempt(tenant_id, now, ctx),
                 &user,
                 vec![AuthenticationMethod::Password],
-                ctx,
-                now,
             )
             .await
         {

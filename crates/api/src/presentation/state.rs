@@ -59,6 +59,7 @@ use crate::application::client_status::ClientStatusService;
 use crate::application::code_issuance::CodeIssuanceService;
 use crate::application::consent::ConsentService;
 use crate::application::cors_policy::ApiCorsPolicy;
+use crate::application::credential_check::CredentialCheck;
 use crate::application::device_enrollment::{DeviceEnrollmentService, DeviceGate};
 use crate::application::device_registry::DeviceRegistryService;
 use crate::application::email_verification::EmailVerificationService;
