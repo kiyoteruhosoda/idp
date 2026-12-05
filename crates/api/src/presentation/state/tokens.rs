@@ -57,10 +57,12 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
         sign_in_history_repository.clone(),
         clock.clone(),
         config.issuer().to_string(),
-        config.access_token_ttl(),
-        config.management_token_ttl(),
-        config.id_token_ttl(),
-        config.refresh_token_ttl(),
+        TokenLifetimes {
+            access: config.access_token_ttl(),
+            id: config.id_token_ttl(),
+            refresh: config.refresh_token_ttl(),
+            management: config.management_token_ttl(),
+        },
     ));
     let userinfo = Arc::new(UserInfoService::new(
         users.clone(),

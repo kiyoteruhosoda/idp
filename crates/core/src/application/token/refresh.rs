@@ -203,7 +203,7 @@ impl TokenService {
             iss: issuer.clone(),
             sub: user.sub.to_string(),
             aud: client_id.clone(),
-            exp: iat + self.id_token_ttl.as_secs() as i64,
+            exp: iat + self.lifetimes.id.as_secs() as i64,
             iat,
             // Authentication was not redone, so the time of the original sign-in is kept (task #584). Using "now" would let
             // RPs' "re-authenticate within N minutes" imposed via `auth_time` be bypassed just by repeating refreshes.
@@ -228,7 +228,7 @@ impl TokenService {
             aud: userinfo_audience(&issuer),
             client_id: client_id.clone(),
             scope: scope_str.clone(),
-            exp: iat + self.access_token_ttl.as_secs() as i64,
+            exp: iat + self.lifetimes.access.as_secs() as i64,
             iat,
             jti: Uuid::new_v4().to_string(),
             sub_type: None,
@@ -317,7 +317,7 @@ impl TokenService {
         Ok(IssuedTokens {
             access_token,
             id_token: Some(id_token),
-            expires_in: self.access_token_ttl.as_secs(),
+            expires_in: self.lifetimes.access.as_secs(),
             scope: scope_str,
             refresh_token: Some(new_rt_plain),
             bound_to_key: bound_jkt.is_some(),

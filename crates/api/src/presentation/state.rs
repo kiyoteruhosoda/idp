@@ -102,7 +102,7 @@ use crate::application::stop_announcement::StopAnnouncementService;
 use crate::application::system_settings::SystemSettingsService;
 use crate::application::tenant_management::TenantManagementService;
 use crate::application::tenant_resolution::TenantResolutionService;
-use crate::application::token::TokenService;
+use crate::application::token::{TokenLifetimes, TokenService};
 use crate::application::totp_registration::TotpRegistrationService;
 use crate::application::user_lifecycle::UserLifecycleService;
 use crate::application::user_management::UserManagementService;
