@@ -261,11 +261,23 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/handlers");
         let mut offenders = Vec::new();
         let mut checked = 0usize;
-        for entry in std::fs::read_dir(&dir).expect("read handlers dir") {
-            let path = entry.expect("dir entry").path();
-            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-                continue;
+        // Handlers may keep parts of a module in a directory of its own, so walk the whole tree.
+        // A test module in its own file carries no `#[cfg(test)]` to cut at, so it is skipped by name.
+        let mut pending = vec![dir];
+        let mut sources = Vec::new();
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read handlers dir") {
+                let path = entry.expect("dir entry").path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                    && path.file_name().and_then(|n| n.to_str()) != Some("tests.rs")
+                {
+                    sources.push(path);
+                }
             }
+        }
+        for path in sources {
             let source = std::fs::read_to_string(&path).expect("read handler source");
             // Test-only code (containing the strings this check itself holds) is excluded. Same cut as
             // the route list check in `router.rs`.

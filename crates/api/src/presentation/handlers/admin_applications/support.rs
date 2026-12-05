@@ -134,31 +134,6 @@ pub(super) fn to_current_users(users: CurrentUsers) -> ApplicationCurrentUsersRe
     }
 }
 
-/// Looks up the roster of one's own app
-/// (`GET /{tenant_id}/admin/applications/self/users`, ADR-0057 / ADR-0059).
-///
-/// The endpoint read by the RP's periodic reconciliation (ADR-0049's I7). ⚠ **The RP doesn't get to name the target**
-/// -- it returns the roster of the app the calling service account is bound to as a binding. No permission code is
-/// required (being the binding is the reason it may read that app's roster).
-///
-/// ⚠ **403 for unbound principals**. Returning an empty roster would make the RP stop everyone.
-///
-/// ⚠ **`unknown` (gone) is returned only when `subs` is given.** People who are gone, being absent, don't
-/// appear in the candidate list.
-#[utoipa::path(
-    get,
-    path = "/{tenant_id}/admin/applications/self/users",
-    tag = "admin",
-    params(ApplicationUserQueryParams),
-    responses(
-        (status = 200, description = "名簿", body = ApplicationUserListResponse),
-        (status = 400, description = "sub の指定が不正、または多すぎる"),
-        (status = 401, description = "未認証"),
-        (status = 403, description = "呼び出し元がサービスアカウントでない、またはどのアプリの名乗りでもない"),
-    ),
-    security(("bearer_token" = []))
-)]
-
 /// Reads comma-separated `sub`s.
 ///
 /// ⚠ **Reject if even one can't be read.** Answering with only the readable ones would silently turn a `sub` with a one-character

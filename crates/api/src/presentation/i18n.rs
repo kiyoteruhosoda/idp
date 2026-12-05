@@ -250,6 +250,7 @@ mod tests {
             include_str!("../../../core/src/domain/password.rs"),
             include_str!("../../../core/src/domain/saml_service_provider.rs"),
             include_str!("../../../core/src/application/client_management.rs"),
+            include_str!("../../../core/src/application/client_management/validation.rs"),
             include_str!("../../../core/src/application/invitation.rs"),
             include_str!("../../../core/src/application/key_service.rs"),
             include_str!("../../../core/src/application/permission_management.rs"),

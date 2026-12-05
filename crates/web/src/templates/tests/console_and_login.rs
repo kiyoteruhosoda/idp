@@ -32,9 +32,12 @@ fn the_console_menu_is_the_only_place_that_lists_admin_screens() {
     for (name, source) in [
         (
             "layout.html",
-            include_str!("../templates/console/layout.html"),
+            include_str!("../../../templates/console/layout.html"),
         ),
-        ("home.html", include_str!("../templates/console/home.html")),
+        (
+            "home.html",
+            include_str!("../../../templates/console/home.html"),
+        ),
     ] {
         for (n, line) in source.lines().enumerate() {
             if !line.contains("{{ tenant }}/admin") || line.contains(ALLOWED) {
