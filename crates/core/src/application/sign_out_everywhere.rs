@@ -17,16 +17,19 @@
 //!   [`SignOutEverywhere::sign_out_or_fail`] reports the first failure for MFA removal, where revocation is
 //!   the only defence.
 //!
-//! Telling the relying parties and auditing stay with the callers: only the administrator's operations
-//! tell the relying parties, and MFA removal tells them only when everything was revoked.
+//! After the revocations every caller tells the relying parties that the user's sessions ended
+//! (ADR-0049 I7, task #1191): [`SignOutEverywhere::sign_out`] always, [`SignOutEverywhere::sign_out_or_fail`]
+//! only when everything was revoked (saying "stopped" while a session survives would mislead them).
+//! Auditing stays with the callers.
 
+use crate::application::stop_announcement::SessionStopAnnouncer;
 use crate::domain::error::{DomainError, Result};
 use crate::domain::repositories::{
     AuthorizationCodeRepository, RefreshTokenRepository, SsoSessionRepository,
 };
+use crate::domain::user::User;
 use std::sync::Arc;
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 /// Which of the user's SSO sessions survives.
 #[derive(Clone, Copy)]
@@ -40,7 +43,8 @@ pub enum SessionToKeep<'a> {
 /// One request to sign a user out everywhere.
 #[derive(Clone, Copy)]
 pub struct SignOut<'a> {
-    pub user_id: Uuid,
+    /// The user signed out (its home tenant and `sub` are what the relying parties are told).
+    pub user: &'a User,
     pub keep: SessionToKeep<'a>,
     /// The revocation time recorded on refresh tokens and codes (the caller's clock reading).
     pub now: OffsetDateTime,
@@ -56,6 +60,8 @@ pub struct SignOutEverywhere {
     sso_sessions: Arc<dyn SsoSessionRepository>,
     refresh_tokens: Arc<dyn RefreshTokenRepository>,
     codes: Arc<dyn AuthorizationCodeRepository>,
+    /// Tells the relying parties (back-channel logout). Deleting only inside assay goes unnoticed by them.
+    stop_announcement: Arc<dyn SessionStopAnnouncer>,
 }
 
 impl SignOutEverywhere {
@@ -63,15 +69,18 @@ impl SignOutEverywhere {
         sso_sessions: Arc<dyn SsoSessionRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
         codes: Arc<dyn AuthorizationCodeRepository>,
+        stop_announcement: Arc<dyn SessionStopAnnouncer>,
     ) -> Self {
         Self {
             sso_sessions,
             refresh_tokens,
             codes,
+            stop_announcement,
         }
     }
 
-    /// Signs the user out everywhere, **logging failures and moving on** (fail-open).
+    /// Signs the user out everywhere, **logging failures and moving on** (fail-open), then tells the
+    /// relying parties.
     pub async fn sign_out(&self, request: SignOut<'_>) {
         for (credential, e) in self.revoke_all(request).await {
             tracing::warn!(
@@ -81,10 +90,11 @@ impl SignOutEverywhere {
                 "failed to revoke credentials"
             );
         }
+        self.announce(request.user).await;
     }
 
     /// Signs the user out everywhere, **returning the first failure** (fail-closed). The rest are still
-    /// attempted after a failure.
+    /// attempted after a failure; the relying parties are told only when everything was revoked.
     pub async fn sign_out_or_fail(&self, request: SignOut<'_>) -> Result<()> {
         let mut first = None;
         for (credential, e) in self.revoke_all(request).await {
@@ -98,18 +108,29 @@ impl SignOutEverywhere {
         }
         match first {
             Some(e) => Err(e),
-            None => Ok(()),
+            None => {
+                self.announce(request.user).await;
+                Ok(())
+            }
         }
+    }
+
+    /// Tells the relying parties that every session of the user ended (identified by `sub`, which is what they know).
+    async fn announce(&self, user: &User) {
+        self.stop_announcement
+            .announce_all_sessions_ended(user.tenant_id, user.sub)
+            .await;
     }
 
     /// Runs the three revocations in order and returns those that failed.
     async fn revoke_all(&self, request: SignOut<'_>) -> Vec<Failure> {
         let SignOut {
-            user_id,
+            user,
             keep,
             now,
             during,
         } = request;
+        let user_id = user.id;
         let mut failures = Vec::new();
         let sessions = match keep {
             SessionToKeep::None => self.sso_sessions.delete_all_for_user(user_id).await,

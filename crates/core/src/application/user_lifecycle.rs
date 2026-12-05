@@ -17,7 +17,6 @@ use crate::application::admin_request::AdminRequest;
 use crate::application::audit::AuditService;
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
-use crate::application::stop_announcement::SessionStopAnnouncer;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
@@ -127,8 +126,6 @@ pub struct UserLifecycleService {
     /// right after reissue -> the user changes it, **they could change back to the pre-reissue password**.
     password_policy: Arc<PasswordPolicyService>,
     audit: Arc<AuditService>,
-    /// Tells RPs about the revocation (ADR-0049 I7). Deleting only inside assay goes unnoticed by RPs.
-    stop_announcement: Arc<dyn SessionStopAnnouncer>,
     /// Issues a link handed to the user on every reissue (ADR-0062).
     account_setup: Arc<AccountSetupLinkIssuer>,
     clock: Arc<dyn Clock>,
@@ -146,7 +143,6 @@ impl UserLifecycleService {
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
         audit: Arc<AuditService>,
-        stop_announcement: Arc<dyn SessionStopAnnouncer>,
         account_setup: Arc<AccountSetupLinkIssuer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -160,7 +156,6 @@ impl UserLifecycleService {
             hasher,
             password_policy,
             audit,
-            stop_announcement,
             account_setup,
             clock,
         }
@@ -688,9 +683,6 @@ impl UserLifecycleService {
         self.sign_out_everywhere
             .sign_out(self.sign_out_request(user))
             .await;
-        self.stop_announcement
-            .announce_all_sessions_ended(user.tenant_id, user.sub)
-            .await;
     }
 
     /// Revokes credentials, **reporting to the caller if even one fails** (fail-closed).
@@ -700,19 +692,14 @@ impl UserLifecycleService {
         self.sign_out_everywhere
             .sign_out_or_fail(self.sign_out_request(user))
             .await
-            .map_err(internal)?;
-        // Notify only when fully revoked. Saying "stopped" in a failed state would make the RP
-        // close while the session remains on the assay side (the inconsistency could not be traced later).
-        self.stop_announcement
-            .announce_all_sessions_ended(user.tenant_id, user.sub)
-            .await;
-        Ok(())
+            // The relying parties are told only when everything was revoked (inside the part).
+            .map_err(internal)
     }
 
     /// Every lifecycle operation ends all of the user's sessions, at the time of the operation.
-    fn sign_out_request(&self, user: &User) -> SignOut<'static> {
+    fn sign_out_request<'a>(&self, user: &'a User) -> SignOut<'a> {
         SignOut {
-            user_id: user.id,
+            user,
             keep: SessionToKeep::None,
             now: self.clock.now(),
             during: "user lifecycle operation",

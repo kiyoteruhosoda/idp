@@ -159,7 +159,7 @@ impl AccountPasswordService {
         // The reset route makes the same call and only logs a warning.
         self.sign_out_everywhere
             .sign_out(SignOut {
-                user_id: user.id,
+                user: &user,
                 keep: SessionToKeep::Current(&session_hash),
                 now,
                 during: "password change",

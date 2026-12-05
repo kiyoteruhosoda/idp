@@ -462,7 +462,7 @@ impl PasswordResetService {
         // login with the old credentials is impossible). The person who forgot has no session at hand to keep.
         self.sign_out_everywhere
             .sign_out(SignOut {
-                user_id: user.id,
+                user: &user,
                 keep: SessionToKeep::None,
                 now,
                 during: "password reset",
