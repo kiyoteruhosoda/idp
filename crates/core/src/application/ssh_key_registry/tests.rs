@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::application::tenant_settings::testing::{audit, tenant_settings, CapturingSink};
 use crate::domain::error::Result as DomainResult;

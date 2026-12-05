@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::{DomainError, Result as DomainResult};

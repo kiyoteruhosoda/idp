@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::application::passkey_assertion::VerifiedPasskeyUser;
 use crate::domain::error::{DomainError, Result as DomainResult};

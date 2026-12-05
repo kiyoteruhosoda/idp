@@ -1,4 +1,3 @@
-
 use super::*;
 
 const IDP_METADATA: &str = r#"<?xml version="1.0"?>

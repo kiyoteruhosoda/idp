@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::authorization_request::test_support::request;
 

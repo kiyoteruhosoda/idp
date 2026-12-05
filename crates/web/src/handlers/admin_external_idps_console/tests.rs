@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn form(secret: &str) -> ExternalIdpForm {

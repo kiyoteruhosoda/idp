@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::consent::ClientConsent;
 use crate::domain::error::Result as DomainResult;

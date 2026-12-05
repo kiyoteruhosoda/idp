@@ -1,4 +1,3 @@
-
 use super::test_support::NoApplications;
 use super::*;
 use crate::application::tenant_settings::testing::{

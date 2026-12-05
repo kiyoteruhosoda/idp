@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::tenant_membership::TenantMembership;

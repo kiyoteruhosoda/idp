@@ -1,4 +1,3 @@
-
 //! Regression tests for SEC3 (TOTP brute-force countermeasures).
 //!
 //! `verify_totp_code` depends on the real time (`totp-rs`'s `check_current`), so only the success-path

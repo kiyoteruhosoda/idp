@@ -1,4 +1,3 @@
-
 use super::testing::{CapturingSink, FakeSystemSettings, FakeTenantSettings};
 use super::*;
 use crate::domain::clock::Clock;

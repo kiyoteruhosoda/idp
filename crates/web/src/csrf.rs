@@ -180,13 +180,25 @@ mod tests {
     /// with `==` / `!=` (returning early at the first mismatch) fails here immediately.
     #[test]
     fn handlers_do_not_compare_tokens_by_themselves() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/handlers");
         let mut offenders = Vec::new();
-        for entry in std::fs::read_dir(dir).expect("read handlers dir") {
-            let path = entry.expect("dir entry").path();
-            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-                continue;
+        // Handlers may keep parts of a module in a directory of its own, so walk the whole tree.
+        let mut pending = vec![std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/handlers"
+        ))];
+        let mut sources = Vec::new();
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read handlers dir") {
+                let path = entry.expect("dir entry").path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    sources.push(path);
+                }
             }
+        }
+        assert!(sources.len() > 1, "no handler sources found");
+        for path in sources {
             let source = std::fs::read_to_string(&path).expect("read handler source");
             for (n, line) in source.lines().enumerate() {
                 let code = line.trim_start();

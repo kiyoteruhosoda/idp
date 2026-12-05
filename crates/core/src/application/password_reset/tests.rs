@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};

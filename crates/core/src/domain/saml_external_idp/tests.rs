@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::domain::saml_response::{
     build_signed_response_xml, generate_saml_id, SamlResponseInput, SamlSigner,

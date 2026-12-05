@@ -1,4 +1,3 @@
-
 use super::testing::{link_issuer, FakeSetupTokens};
 use super::*;
 use crate::domain::audit::AuditEvent;
