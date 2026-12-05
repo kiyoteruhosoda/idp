@@ -23,6 +23,7 @@ use crate::application::authentication_policy_gate::{
 use crate::application::authenticator_management::{
     consume_single_use_code, is_blocked_in_registry,
 };
+use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount};
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
 };
@@ -32,7 +33,6 @@ use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
-use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
     AuthSessionRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
@@ -115,9 +115,9 @@ pub struct MfaLoginService {
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     key_encryption_key: [u8; 32],
-    /// Settings tenants can override (ADR-0058). Looked up every time. The default behavior when no policy
-    /// matches (AP2, §4) is also taken from here.
-    settings: Arc<dyn EffectiveTenantSettings>,
+    /// Counts a wrong second factor on the same counter and limit as a wrong password (SEC3), shared with the
+    /// sign-in entrances (`credential_check`).
+    credential_check: Arc<CredentialCheck>,
     csrf_secret: [u8; 32],
     /// Authentication policy evaluation (looking up inputs and evaluating. `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
@@ -135,7 +135,7 @@ impl MfaLoginService {
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         key_encryption_key: [u8; 32],
-        settings: Arc<dyn EffectiveTenantSettings>,
+        credential_check: Arc<CredentialCheck>,
         csrf_secret: [u8; 32],
         policy_gate: Arc<AuthenticationPolicyGate>,
     ) -> Self {
@@ -149,7 +149,7 @@ impl MfaLoginService {
             audit,
             clock,
             key_encryption_key,
-            settings,
+            credential_check,
             csrf_secret,
             policy_gate,
         }
@@ -476,36 +476,23 @@ impl MfaLoginService {
         now: time::OffsetDateTime,
         ctx: &RequestContext,
     ) -> MfaLoginOutcome {
-        // The threshold is the value of the user's home tenant (unless it's the same tenant's value as password authentication,
-        // the thresholds would disagree even with a shared counter. ADR-0058).
-        let lockout = match self.settings.login_lockout(user.tenant_id).await {
-            Ok(lockout) => lockout,
-            Err(e) => return MfaLoginOutcome::Internal(e.to_string()),
+        // The same counting as a wrong password: the home tenant's limit, one UPDATE (SEC13), audited as
+        // `invalid_totp` and, at the limit, `too_many_failures`.
+        let attempt = Attempt {
+            tenant_id,
+            client_id: Some(client_id),
+            now,
+            ctx,
         };
-        // The increment and lock decision are kept in a single UPDATE statement (SEC13).
-        let failure = match self.users.record_login_failure(user.id, lockout, now).await {
-            Ok(f) => f,
-            Err(e) => return MfaLoginOutcome::Internal(e.to_string()),
-        };
-
-        self.record_failure(tenant_id, Some(user.id), client_id, "invalid_totp", ctx)
-            .await;
-
-        if failure.is_locked() {
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(client_id),
-                    Some("too_many_failures"),
-                    ctx,
-                )
-                .await;
-            return MfaLoginOutcome::Locked;
+        match self
+            .credential_check
+            .count_failure(&attempt, user, "invalid_totp")
+            .await
+        {
+            Ok(FailureCount::Counted) => MfaLoginOutcome::InvalidCode,
+            Ok(FailureCount::Locked) => MfaLoginOutcome::Locked,
+            Err(e) => MfaLoginOutcome::Internal(e),
         }
-        MfaLoginOutcome::InvalidCode
     }
 
     #[expect(clippy::too_many_arguments, reason = "legacy")]

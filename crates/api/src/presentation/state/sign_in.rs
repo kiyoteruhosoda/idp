@@ -220,12 +220,15 @@ pub(super) fn second_factor_sign_in(base: &Base, ground: &Groundwork) -> SecondF
     let SessionRepositories { auth_sessions, .. } = ground.foundation.repos.sessions.clone();
     let CoreParts {
         audit,
-        tenant_settings,
         rate_limiter,
         ..
     } = ground.foundation.core_parts.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
-    let SignInGates { sign_in, .. } = ground.sign_in_gates.clone();
+    let SignInGates {
+        sign_in,
+        credential_check,
+        ..
+    } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
@@ -241,7 +244,8 @@ pub(super) fn second_factor_sign_in(base: &Base, ground: &Groundwork) -> SecondF
         audit.clone(),
         clock.clone(),
         *config.key_encryption_key(),
-        tenant_settings.clone(),
+        // Counts a wrong second factor like a wrong password (same counter, limit and audit).
+        credential_check.clone(),
         *config.csrf_secret(),
         policy_gate.clone(),
     ));
