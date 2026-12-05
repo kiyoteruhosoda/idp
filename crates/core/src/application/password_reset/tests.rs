@@ -424,6 +424,19 @@ fn ctx() -> RequestContext {
     }
 }
 
+/// Records whom the relying parties were told about (ADR-0049 I7); delivery itself is not tested here.
+struct RecordingAnnouncer {
+    steps: Steps,
+    announced: Mutex<Vec<(TenantId, Uuid)>>,
+}
+#[async_trait]
+impl crate::application::stop_announcement::SessionStopAnnouncer for RecordingAnnouncer {
+    async fn announce_all_sessions_ended(&self, tenant_id: TenantId, subject: Uuid) {
+        self.steps.lock().unwrap().push("announce");
+        self.announced.lock().unwrap().push((tenant_id, subject));
+    }
+}
+
 struct Harness {
     svc: PasswordResetService,
     users: Arc<FakeUsers>,
@@ -434,6 +447,7 @@ struct Harness {
     mailer: Arc<FakeMailer>,
     sink: Arc<CapturingSink>,
     settings: crate::application::tenant_settings::testing::TenantSettingsFixture,
+    announcer: Arc<RecordingAnnouncer>,
     steps: Steps,
 }
 
@@ -461,6 +475,10 @@ fn harness_with(
     let codes = Arc::new(FakeCodes {
         steps: steps.clone(),
         ..FakeCodes::default()
+    });
+    let announcer = Arc::new(RecordingAnnouncer {
+        steps: steps.clone(),
+        announced: Mutex::default(),
     });
     let mailer = Arc::new(FakeMailer::default());
     let sink = Arc::new(CapturingSink::default());
@@ -492,6 +510,7 @@ fn harness_with(
             sso.clone(),
             refresh.clone(),
             codes.clone(),
+            announcer.clone(),
         )),
         Arc::new(PlainHasher),
         Arc::new(
@@ -522,6 +541,7 @@ fn harness_with(
         mailer,
         sink,
         settings,
+        announcer,
         steps,
     }
 }
@@ -1004,7 +1024,7 @@ async fn requested_reset(h: &Harness, tenant: TenantId, user: Uuid) -> String {
 }
 
 #[tokio::test]
-async fn a_reset_signs_out_sessions_then_refresh_tokens_then_codes() {
+async fn a_reset_signs_out_everywhere_then_tells_the_relying_parties() {
     let tenant: TenantId = Uuid::now_v7().into();
     let user = Uuid::new_v4();
     let h = harness(true, 100);
@@ -1021,8 +1041,16 @@ async fn a_reset_signs_out_sessions_then_refresh_tokens_then_codes() {
 
     assert_eq!(
         *h.steps.lock().unwrap(),
-        vec!["sso_sessions", "refresh_tokens", "authorization_codes"]
+        vec![
+            "sso_sessions",
+            "refresh_tokens",
+            "authorization_codes",
+            "announce"
+        ]
     );
+    // Identified by `sub` in the home tenant (task #1191).
+    let sub = h.users.rows.lock().unwrap()[0].sub;
+    assert_eq!(*h.announcer.announced.lock().unwrap(), vec![(tenant, sub)]);
 }
 
 /// A failed revocation does not fail the reset: the password is already replaced, so the old one no
@@ -1050,9 +1078,10 @@ async fn a_reset_completes_even_when_sessions_cannot_be_revoked() {
         h.users.rows.lock().unwrap()[0].password_hash,
         "hash:new-password-123"
     );
-    // The other two are still attempted.
+    // The other two are still attempted, and the relying parties are still told.
     assert_eq!(*h.refresh.revoked_users.lock().unwrap(), vec![user]);
     assert_eq!(*h.codes.revoked_users.lock().unwrap(), vec![user]);
+    assert_eq!(h.announcer.announced.lock().unwrap().len(), 1);
     let events = h.sink.events.lock().unwrap();
     let completed = events
         .iter()

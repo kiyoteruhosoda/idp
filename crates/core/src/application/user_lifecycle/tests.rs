@@ -532,6 +532,7 @@ fn fixture() -> Fixture {
             sso.clone(),
             refresh.clone(),
             codes.clone(),
+            announcer.clone(),
         )),
         refresh.clone(),
         totp.clone(),
@@ -548,7 +549,6 @@ fn fixture() -> Fixture {
             ),
         ),
         audit,
-        announcer.clone(),
         crate::application::account_setup::testing::link_issuer(
             setup_tokens.clone(),
             Arc::new(FixedClock(now())),
