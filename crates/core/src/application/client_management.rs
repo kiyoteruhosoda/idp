@@ -7,10 +7,10 @@
 //! Redirect URIs support exact matching and multiple registrations; fragments and wildcards are forbidden (§2.3).
 //! `Clients.scopes`, used for the subset check of requested scopes, is limited to the set of supported OIDC scopes.
 
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::admin_request::AdminRequest;
+use crate::application::audit::AuditService;
 use crate::domain::account::AccountRef;
 use crate::domain::account_note::normalize_account_note;
-use crate::domain::admin_actor::AdminActor;
 use crate::domain::application::{
     Application, ApplicationAssignment, ApplicationBinding, BindingTarget,
 };
@@ -150,11 +150,10 @@ impl ClientManagementService {
     #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn register(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: RegisterClientCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<RegisteredClient, ClientManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let app_name = validate_app_name(cmd.app_name)?;
         // Only system clients (no user) can register without a redirect_uri (ADR-0032). This exception exists so a
         // caller with no browser redirect destination isn't forced to make up a URL it never uses.
@@ -296,7 +295,7 @@ impl ClientManagementService {
                 .await;
         }
 
-        self.open_as_application(tenant, &client, actor, ctx).await;
+        self.open_as_application(request, &client).await;
 
         Ok(RegisteredClient {
             client,
@@ -316,13 +315,8 @@ impl ClientManagementService {
     ///
     /// ⚠ **Even on failure, registration is returned as successful.** The client is already created, and returning a failure
     /// here would mean "an error, yet the RP exists". The application can be created later from the screen.
-    async fn open_as_application(
-        &self,
-        tenant: TenantContext,
-        client: &Client,
-        actor: &AdminActor,
-        ctx: &RequestContext,
-    ) {
+    async fn open_as_application(&self, request: AdminRequest<'_>, client: &Client) {
+        let AdminRequest { tenant, actor, ctx } = request;
         if !client.allows_grant_type(GrantType::AuthorizationCode) {
             return;
         }
@@ -437,11 +431,10 @@ impl ClientManagementService {
     /// gated by `is_active()`, so `DELETED` is rejected just like `DISABLED`.
     pub async fn delete(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         client_id: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ClientManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let mut client = self.load(tenant, client_id).await?;
         client.client_status = ClientStatus::Deleted;
         self.clients
@@ -463,15 +456,14 @@ impl ClientManagementService {
         Ok(())
     }
 
-    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn update(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         client_id: &str,
         cmd: UpdateClientCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Client, ClientManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let mut client = self.load(tenant, client_id).await?;
         // Remember this to check the preconditions (secret / verification keys present) imposed only on **switching** the method.
         // Also so updates that don't change the method (fixing app_name etc.) don't rewrite credentials.
@@ -603,11 +595,10 @@ impl ClientManagementService {
     /// Reissues client_secret (confidential only). Returns the new plaintext; the DB only updates the hash.
     pub async fn rotate_secret(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         client_id: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(Client, String), ClientManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let mut client = self.load(tenant, client_id).await?;
         if client.client_type != ClientType::Confidential {
             return Err(ClientManagementError::Validation(MessageKey::new(

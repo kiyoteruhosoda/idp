@@ -17,6 +17,7 @@
 //! admin assignment, treated the same as an admin email change (MT25) keeping the verified state.
 //! No path is offered for users to add one themselves.
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -153,15 +154,13 @@ impl LoginIdentifierManagementService {
     }
 
     /// Adds a login identifier.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         cmd: AddLoginIdentifierCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<UserLoginIdentifier, LoginIdentifierManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let tenant_id = tenant.tenant_id();
         let raw = cmd.value.trim().to_string();
@@ -213,16 +212,14 @@ impl LoginIdentifierManagementService {
     ///
     /// The point is being able to stop it without deleting the row; a stopped value stays unregistrable by other users
     /// (the registry's unique constraint ignores `is_active`). Prevents a stopped identifier from silently moving to someone else.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_active(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         identifier_id: Uuid,
         is_active: bool,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<UserLoginIdentifier, LoginIdentifierManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let identifier = self.find_owned(user.id, identifier_id).await?;
         if !self
@@ -256,15 +253,13 @@ impl LoginIdentifierManagementService {
     ///
     /// The primary login identifier (`users.preferred_username`) is not in the registry, so it is not a target
     /// (in the list it appears as a synthesized row with `id` = `null`). To change it, use profile editing (MT25).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn remove(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         identifier_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), LoginIdentifierManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let identifier = self.find_owned(user.id, identifier_id).await?;
         if !self
@@ -296,15 +291,13 @@ impl LoginIdentifierManagementService {
     ///
     /// Not refused even if the clicked row is already the primary email. Clicking twice with the screen open is common,
     /// and the result (that row is the primary email) is the same.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn promote_email(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         identifier_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<UserLoginIdentifier, LoginIdentifierManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let identifier = self.find_owned(user.id, identifier_id).await?;
         if identifier.identifier_type != LoginIdentifierType::Email {

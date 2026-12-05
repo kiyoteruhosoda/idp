@@ -20,6 +20,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -233,7 +234,7 @@ pub async fn register_external_idp(
         .apps_admin
         .external_idps
         .register(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             RegisterExternalIdpCommand {
                 provider_code: body.provider_code,
                 display_name: body.display_name,
@@ -253,8 +254,6 @@ pub async fn register_external_idp(
                 enabled: body.enabled,
                 allow_auto_link: body.allow_auto_link,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(map_error)?;
@@ -312,7 +311,7 @@ pub async fn update_external_idp(
         .apps_admin
         .external_idps
         .update(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             id,
             UpdateExternalIdpCommand {
                 display_name: body.display_name,
@@ -322,8 +321,6 @@ pub async fn update_external_idp(
                 enabled: body.enabled,
                 allow_auto_link: body.allow_auto_link,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(map_error)?;
@@ -485,7 +482,7 @@ pub async fn delete_external_idp(
     state
         .apps_admin
         .external_idps
-        .delete(tenant.context(), id, &admin.actor, &ctx)
+        .delete(AdminRequest::new(tenant.context(), &admin.actor, &ctx), id)
         .await
         .map_err(map_error)?;
     Ok(StatusCode::NO_CONTENT)

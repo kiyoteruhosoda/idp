@@ -8,8 +8,8 @@
 //! Policy **evaluation** is done by the login use cases (`login.rs` / `passkey_authentication.rs`)
 //! with a pure domain function (`evaluate_policies`). This service only manages the rules (SRP).
 
-use crate::application::audit::{AuditService, RequestContext};
-use crate::domain::admin_actor::AdminActor;
+use crate::application::admin_request::AdminRequest;
+use crate::application::audit::AuditService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::{
     AuthenticationPolicy, PolicyConditions, PolicyEffect, RequiredMethods, TimeWindow,
@@ -96,11 +96,10 @@ impl AuthenticationPolicyManagementService {
     /// Creates a policy. A duplicate `(tenant, policy_code)` is `Conflict`.
     pub async fn create(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         draft: AuthenticationPolicyDraft,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> PolicyResult<AuthenticationPolicy> {
+        let AdminRequest { tenant, .. } = request;
         let now = self.clock.now();
         let policy = AuthenticationPolicy {
             id: self.ids.new_id(),
@@ -112,25 +111,21 @@ impl AuthenticationPolicyManagementService {
         self.policies.create(&policy).await.map_err(map_conflict)?;
         self.record(
             AuditEventType::AuthenticationPolicyCreated,
-            tenant,
-            actor,
+            request,
             &policy.policy_code,
-            ctx,
         )
         .await;
         Ok(policy)
     }
 
     /// Updates a policy by replacing every field. A missing target (including another tenant's) is `NotFound`.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         draft: AuthenticationPolicyDraft,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> PolicyResult<AuthenticationPolicy> {
+        let AdminRequest { tenant, .. } = request;
         let now = self.clock.now();
         let existing = self
             .policies
@@ -152,23 +147,16 @@ impl AuthenticationPolicyManagementService {
         }
         self.record(
             AuditEventType::AuthenticationPolicyUpdated,
-            tenant,
-            actor,
+            request,
             &policy.policy_code,
-            ctx,
         )
         .await;
         Ok(policy)
     }
 
     /// Deletes a policy. A missing target (including another tenant's) is `NotFound`.
-    pub async fn delete(
-        &self,
-        tenant: TenantContext,
-        id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
-    ) -> PolicyResult<()> {
+    pub async fn delete(&self, request: AdminRequest<'_>, id: Uuid) -> PolicyResult<()> {
+        let AdminRequest { tenant, .. } = request;
         let existing = self
             .policies
             .find_by_id(tenant.tenant_id(), id)
@@ -185,24 +173,15 @@ impl AuthenticationPolicyManagementService {
         }
         self.record(
             AuditEventType::AuthenticationPolicyDeleted,
-            tenant,
-            actor,
+            request,
             &existing.policy_code,
-            ctx,
         )
         .await;
         Ok(())
     }
 
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
-    async fn record(
-        &self,
-        event: AuditEventType,
-        tenant: TenantContext,
-        actor: &AdminActor,
-        policy_code: &str,
-        ctx: &RequestContext,
-    ) {
+    async fn record(&self, event: AuditEventType, request: AdminRequest<'_>, policy_code: &str) {
+        let AdminRequest { tenant, actor, ctx } = request;
         self.audit
             .record(
                 event,
@@ -303,6 +282,8 @@ fn map_conflict(e: DomainError) -> AuthenticationPolicyManagementError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::audit::RequestContext;
+    use crate::domain::admin_actor::AdminActor;
     use crate::domain::audit::AuditEvent;
     use crate::domain::error::Result as DomainResult;
     use crate::domain::repositories::AuditLogSink;
@@ -483,10 +464,8 @@ mod tests {
 
         let created = svc
             .create(
-                tenant_ctx(),
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 draft("deny-legacy"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("create ok");
@@ -555,8 +534,11 @@ mod tests {
             },
         ] {
             assert!(matches!(
-                svc.create(tenant_ctx(), bad, &AdminActor::User(Uuid::new_v4()), &ctx())
-                    .await,
+                svc.create(
+                    AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
+                    bad
+                )
+                .await,
                 Err(AuthenticationPolicyManagementError::Validation(_))
             ));
         }
@@ -571,19 +553,15 @@ mod tests {
         let svc = service(policies, sink);
 
         svc.create(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             draft("dup"),
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("first create ok");
         assert!(matches!(
             svc.create(
-                tenant_ctx(),
-                draft("dup"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx()
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
+                draft("dup")
             )
             .await,
             Err(AuthenticationPolicyManagementError::Conflict(_))
@@ -598,10 +576,8 @@ mod tests {
 
         let created = svc
             .create(
-                tenant_ctx(),
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 draft("mfa-admins"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("create ok");
@@ -611,11 +587,9 @@ mod tests {
         updated_draft.priority = 5;
         let updated = svc
             .update(
-                tenant_ctx(),
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 created.id,
                 updated_draft,
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("update ok");
@@ -639,28 +613,27 @@ mod tests {
 
         let created = svc
             .create(
-                tenant_ctx(),
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 draft("scoped"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("create ok");
         let other = TenantContext::new(TenantId::from(Uuid::now_v7()));
         assert!(matches!(
             svc.update(
-                other,
+                AdminRequest::new(other, &AdminActor::User(Uuid::new_v4()), &ctx()),
                 created.id,
-                draft("scoped"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx()
+                draft("scoped")
             )
             .await,
             Err(AuthenticationPolicyManagementError::NotFound)
         ));
         assert!(matches!(
-            svc.delete(other, created.id, &AdminActor::User(Uuid::new_v4()), &ctx())
-                .await,
+            svc.delete(
+                AdminRequest::new(other, &AdminActor::User(Uuid::new_v4()), &ctx()),
+                created.id
+            )
+            .await,
             Err(AuthenticationPolicyManagementError::NotFound)
         ));
     }
@@ -673,18 +646,14 @@ mod tests {
 
         let created = svc
             .create(
-                tenant_ctx(),
+                AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
                 draft("temp"),
-                &AdminActor::User(Uuid::new_v4()),
-                &ctx(),
             )
             .await
             .expect("create ok");
         svc.delete(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             created.id,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("delete ok");
@@ -705,14 +674,15 @@ mod tests {
         low.priority = 100;
         let mut high = draft("high");
         high.priority = 1;
-        svc.create(tenant_ctx(), low, &AdminActor::User(Uuid::new_v4()), &ctx())
-            .await
-            .expect("ok");
         svc.create(
-            tenant_ctx(),
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
+            low,
+        )
+        .await
+        .expect("ok");
+        svc.create(
+            AdminRequest::new(tenant_ctx(), &AdminActor::User(Uuid::new_v4()), &ctx()),
             high,
-            &AdminActor::User(Uuid::new_v4()),
-            &ctx(),
         )
         .await
         .expect("ok");

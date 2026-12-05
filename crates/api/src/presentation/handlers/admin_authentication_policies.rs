@@ -25,6 +25,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::Json;
 use uuid::Uuid;
@@ -97,7 +98,10 @@ pub async fn create_authentication_policy(
     let policy = state
         .people_admin
         .authentication_policies_admin
-        .create(tenant.context(), draft, &admin.actor, &ctx)
+        .create(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            draft,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(to_response(&policy)))
@@ -137,7 +141,11 @@ pub async fn update_authentication_policy(
     let policy = state
         .people_admin
         .authentication_policies_admin
-        .update(tenant.context(), id, draft, &admin.actor, &ctx)
+        .update(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            id,
+            draft,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(to_response(&policy)))
@@ -172,7 +180,7 @@ pub async fn delete_authentication_policy(
     state
         .people_admin
         .authentication_policies_admin
-        .delete(tenant.context(), id, &admin.actor, &ctx)
+        .delete(AdminRequest::new(tenant.context(), &admin.actor, &ctx), id)
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(axum::http::StatusCode::NO_CONTENT)

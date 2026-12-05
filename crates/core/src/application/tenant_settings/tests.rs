@@ -1,7 +1,9 @@
 use super::testing::{CapturingSink, FakeSystemSettings, FakeTenantSettings};
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::clock::Clock;
 use crate::domain::system_setting::SystemSetting;
+use crate::domain::tenant_context::TenantContext;
 use crate::infrastructure::cache::InMemoryTtlCache;
 use std::sync::atomic::Ordering;
 use time::{macros::datetime, OffsetDateTime};
@@ -327,12 +329,10 @@ async fn set_writes_a_row_and_the_next_lookup_sees_it_without_waiting_for_the_ca
 
     f.service
         .set(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "PASSWORD_MIN_LENGTH",
             " 16 ",
             false,
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -349,21 +349,17 @@ async fn clear_removes_the_row_so_the_tenant_follows_the_whole_idp_again() {
     let t = tenant();
     f.service
         .set(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "PASSWORD_MIN_LENGTH",
             "8",
             false,
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
     f.service
         .clear(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "PASSWORD_MIN_LENGTH",
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -396,13 +392,21 @@ async fn keys_decided_by_the_whole_idp_cannot_be_written_or_cleared_by_a_tenant(
     ] {
         let err = f
             .service
-            .set(TenantContext::new(t), key, "1", true, &actor(), &ctx())
+            .set(
+                AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
+                key,
+                "1",
+                true,
+            )
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::InvalidValue(_)), "set {key}");
         let err = f
             .service
-            .clear(TenantContext::new(t), key, &actor(), &ctx())
+            .clear(
+                AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
+                key,
+            )
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::InvalidValue(_)), "clear {key}");
@@ -423,7 +427,12 @@ async fn values_are_checked_against_the_kind_and_empty_values_are_refused() {
     ] {
         let err = f
             .service
-            .set(TenantContext::new(t), key, value, false, &actor(), &ctx())
+            .set(
+                AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
+                key,
+                value,
+                false,
+            )
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::InvalidValue(_)), "{key}={value}");
@@ -438,21 +447,17 @@ async fn the_audit_log_records_the_key_and_the_change_but_not_the_value() {
     let t = tenant();
     f.service
         .set(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "PASSWORD_MIN_LENGTH",
             "123",
             false,
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
     f.service
         .clear(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "PASSWORD_MIN_LENGTH",
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -556,14 +561,24 @@ async fn a_value_that_can_lock_people_out_needs_confirmation() {
     ] {
         let err = f
             .service
-            .set(TenantContext::new(t), key, value, false, &actor(), &ctx())
+            .set(
+                AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
+                key,
+                value,
+                false,
+            )
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Conflict(_)), "{key}");
         assert!(f.tenants.rows.lock().unwrap().is_empty(), "{key} not saved");
 
         f.service
-            .set(TenantContext::new(t), key, value, true, &actor(), &ctx())
+            .set(
+                AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
+                key,
+                value,
+                true,
+            )
             .await
             .unwrap();
         f.tenants.rows.lock().unwrap().clear();
@@ -571,12 +586,10 @@ async fn a_value_that_can_lock_people_out_needs_confirmation() {
     // Values on the non-lockout side can be saved without confirmation.
     f.service
         .set(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "AUTH_POLICY_DEFAULT_EFFECT",
             "allow",
             false,
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -584,12 +597,10 @@ async fn a_value_that_can_lock_people_out_needs_confirmation() {
     let err = f
         .service
         .set(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &ctx()),
             "AUTH_POLICY_DEFAULT_EFFECT",
             "denyy",
             true,
-            &actor(),
-            &ctx(),
         )
         .await
         .unwrap_err();

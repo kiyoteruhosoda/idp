@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::clock::Clock;
 use crate::domain::error::Result as DomainResult;
@@ -257,15 +258,13 @@ async fn adds_a_phone_identifier_and_normalizes_it() {
     let (service, _, _) = service(vec![user(2, "alice", "alice@example.com")]);
     let added = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::PhoneNumber,
                 value: "090-1234-5678".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -283,15 +282,13 @@ async fn rejects_a_value_that_resolves_to_another_user() {
     ]);
     let err = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::Username,
                 value: "BOB".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap_err();
@@ -306,15 +303,13 @@ async fn rejects_another_users_email_even_though_email_is_not_a_login_route() {
     ]);
     let err = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::Email,
                 value: "Bob@Example.com".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap_err();
@@ -326,26 +321,22 @@ async fn deactivating_keeps_the_row_so_nobody_else_can_claim_it() {
     let (service, repo, _) = service(vec![user(2, "alice", "alice@example.com")]);
     let added = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::EmployeeNumber,
                 value: "E-1001".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
     let updated = service
         .set_active(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             added.id,
             false,
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -360,15 +351,13 @@ async fn rejects_a_value_that_already_resolves_to_the_user_themselves() {
     let (service, _, _) = service(vec![user(2, "alice", "alice@example.com")]);
     let err = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::Username,
                 value: "Alice".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap_err();
@@ -399,15 +388,13 @@ async fn the_list_shows_registry_rows_with_the_primary_first() {
         .unwrap();
     service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::EmployeeNumber,
                 value: "E-1001".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -430,25 +417,21 @@ async fn only_an_email_identifier_can_become_the_primary_email() {
     let (service, _, users) = service(vec![user(2, "alice", "alice@example.com")]);
     let phone = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::PhoneNumber,
                 value: "090-1234-5678".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
     let err = service
         .promote_email(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             phone.id,
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap_err();
@@ -464,15 +447,13 @@ async fn promoting_an_alias_email_returns_it_as_the_active_primary_email() {
     let (service, _, users) = service(vec![user(2, "alice", "alice@example.com")]);
     let alias = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::Email,
                 value: "Alice@Work.example".to_string(),
                 is_active: false,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -480,11 +461,9 @@ async fn promoting_an_alias_email_returns_it_as_the_active_primary_email() {
 
     let promoted = service
         .promote_email(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             alias.id,
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
@@ -506,25 +485,21 @@ async fn cannot_promote_an_identifier_that_belongs_to_someone_else() {
     ]);
     let bobs = service
         .add(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(3),
             AddLoginIdentifierCommand {
                 identifier_type: LoginIdentifierType::Email,
                 value: "bob@work.example".to_string(),
                 is_active: true,
             },
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap();
     let err = service
         .promote_email(
-            tenant(),
+            AdminRequest::new(tenant(), &AdminActor::User(Uuid::from_u128(9)), &ctx()),
             Uuid::from_u128(2),
             bobs.id,
-            &AdminActor::User(Uuid::from_u128(9)),
-            &ctx(),
         )
         .await
         .unwrap_err();

@@ -21,6 +21,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -71,7 +72,7 @@ pub async fn create_client(
     let registered = state
         .apps_admin
         .clients_admin
-        .register(tenant.context(), cmd, &admin.actor, &ctx)
+        .register(AdminRequest::new(tenant.context(), &admin.actor, &ctx), cmd)
         .await
         .map_err(|e| map_error(e, locale))?;
 
@@ -234,7 +235,11 @@ pub async fn update_client(
     let client = state
         .apps_admin
         .clients_admin
-        .update(tenant.context(), &client_id, cmd, &admin.actor, &ctx)
+        .update(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &client_id,
+            cmd,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(client_response(&client)))
@@ -280,7 +285,10 @@ pub async fn rotate_client_secret(
     let (client, secret) = state
         .apps_admin
         .clients_admin
-        .rotate_secret(tenant.context(), &client_id, &admin.actor, &ctx)
+        .rotate_secret(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &client_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(ClientSecretResponse {
@@ -332,7 +340,10 @@ pub async fn delete_client(
     state
         .apps_admin
         .clients_admin
-        .delete(tenant.context(), &client_id, &admin.actor, &ctx)
+        .delete(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &client_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)

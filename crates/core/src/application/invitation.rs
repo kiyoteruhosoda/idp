@@ -14,9 +14,9 @@
 //! endpoints (`/{tenant_id}/admin/invitations`, `/{tenant_id}/invitations/accept`,
 //! `/{tenant_id}/admin/members/{user_id}`) are added to presentation in MT11.
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::system_settings::SystemSettingsService;
-use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -130,11 +130,14 @@ impl InvitationService {
     /// [`Self::resolve_invitee`]; the caller just passes a single input.
     pub async fn create_invitation(
         &self,
-        host: TenantContext,
+        request: AdminRequest<'_>,
         invitee: &str,
-        invited_by: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<CreatedInvitation, InvitationError> {
+        let AdminRequest {
+            tenant: host,
+            actor: invited_by,
+            ctx,
+        } = request;
         let host_id = host.tenant_id();
 
         // The invited user must exist. A user whose home is host is already a HOME member and
@@ -368,11 +371,14 @@ impl InvitationService {
     /// must not prevent use in other tenants. Access to this tenant stops at the next `/authorize`.
     pub async fn suspend_membership(
         &self,
-        host: TenantContext,
+        request: AdminRequest<'_>,
         target_user_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), InvitationError> {
+        let AdminRequest {
+            tenant: host,
+            actor,
+            ctx,
+        } = request;
         let host_id = host.tenant_id();
         let membership = self.require_membership(host_id, target_user_id).await?;
         if !membership.can_be_suspended() {
@@ -413,11 +419,14 @@ impl InvitationService {
     /// Permission rows remain during suspension, so returning to `ACTIVE` restores the pre-suspension state.
     pub async fn resume_membership(
         &self,
-        host: TenantContext,
+        request: AdminRequest<'_>,
         target_user_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), InvitationError> {
+        let AdminRequest {
+            tenant: host,
+            actor,
+            ctx,
+        } = request;
         let host_id = host.tenant_id();
         let membership = self.require_membership(host_id, target_user_id).await?;
         if !membership.can_be_resumed() {
@@ -466,11 +475,14 @@ impl InvitationService {
     /// In the reverse order, if cleaning up permissions failed, an expelled guest would keep admin permissions.
     pub async fn revoke_membership(
         &self,
-        host: TenantContext,
+        request: AdminRequest<'_>,
         target_user_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), InvitationError> {
+        let AdminRequest {
+            tenant: host,
+            actor,
+            ctx,
+        } = request;
         let host_id = host.tenant_id();
         let membership = self.require_membership(host_id, target_user_id).await?;
         if membership.is_home() {

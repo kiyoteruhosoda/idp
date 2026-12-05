@@ -26,6 +26,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -72,15 +73,13 @@ pub async fn create_user(
         .people_admin
         .users_admin
         .create_user(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             CreateUserCommand {
                 email: body.email,
                 preferred_username: body.preferred_username,
                 name: body.name,
                 note: body.note,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_user_management_error(e, locale))?;
@@ -215,7 +214,11 @@ pub async fn update_user_status(
     state
         .people_admin
         .users_lifecycle
-        .set_status(tenant.context(), target, status, &admin.actor, &ctx)
+        .set_status(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+            status,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     let user = state
@@ -277,15 +280,13 @@ pub async fn update_user_profile(
         .people_admin
         .users_lifecycle
         .update_profile(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             target,
             UpdateUserProfileCommand {
                 email: body.email,
                 preferred_username: body.preferred_username,
                 name: body.name,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
@@ -333,7 +334,10 @@ pub async fn delete_user(
     state
         .people_admin
         .users_lifecycle
-        .delete_user(tenant.context(), target, &admin.actor, &ctx)
+        .delete_user(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)
@@ -381,7 +385,10 @@ pub async fn reset_user_password(
     let reset = state
         .people_admin
         .users_lifecycle
-        .reset_password(tenant.context(), target, &admin.actor, &ctx)
+        .reset_password(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     Ok(Json(UserPasswordResetResponse {
@@ -434,7 +441,10 @@ pub async fn reset_user_mfa(
     let reset = state
         .people_admin
         .users_lifecycle
-        .reset_mfa(tenant.context(), target, &admin.actor, &ctx)
+        .reset_mfa(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     Ok(Json(UserMfaResetResponse {
@@ -489,7 +499,10 @@ pub async fn reissue_user_tokens(
     let reissue = state
         .people_admin
         .users_lifecycle
-        .reissue_tokens(tenant.context(), target, &admin.actor, &ctx)
+        .reissue_tokens(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     Ok(Json(UserTokenReissueResponse {
@@ -581,7 +594,10 @@ pub async fn unlock_user(
     let was_locked = state
         .people_admin
         .users_lifecycle
-        .unlock_account(tenant.context(), target, &admin.actor, &ctx)
+        .unlock_account(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     Ok(Json(UserUnlockResponse {

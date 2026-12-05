@@ -17,6 +17,7 @@ use crate::presentation::error::ApiError;
 use crate::presentation::handlers::request_context;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
@@ -49,7 +50,10 @@ pub async fn restart_service(
     state
         .platform
         .service_restart
-        .request(tenant.context(), &admin.actor, "api", &ctx)
+        .request(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            "api",
+        )
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 

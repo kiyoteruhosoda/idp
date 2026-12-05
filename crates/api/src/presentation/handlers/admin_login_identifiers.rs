@@ -20,6 +20,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -167,15 +168,13 @@ pub async fn add_login_identifier(
         .people_admin
         .login_identifiers_admin
         .add(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             user_id,
             AddLoginIdentifierCommand {
                 identifier_type,
                 value: body.value,
                 is_active: body.is_active,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -223,12 +222,10 @@ pub async fn update_login_identifier(
         .people_admin
         .login_identifiers_admin
         .set_active(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             user_id,
             identifier_id,
             body.is_active,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -279,7 +276,11 @@ pub async fn promote_primary_email(
     let promoted = state
         .people_admin
         .login_identifiers_admin
-        .promote_email(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)
+        .promote_email(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            user_id,
+            identifier_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(Json(promoted.into()))
@@ -323,7 +324,11 @@ pub async fn delete_login_identifier(
     state
         .people_admin
         .login_identifiers_admin
-        .remove(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)
+        .remove(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            user_id,
+            identifier_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)

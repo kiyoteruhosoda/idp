@@ -13,6 +13,7 @@ use crate::presentation::error::ApiError;
 use crate::presentation::i18n::{ApiLocale, ApiMessages};
 use crate::presentation::request_scope::RequestScope;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::http::StatusCode;
 use axum::Json;
 
@@ -46,7 +47,10 @@ pub async fn create_invitation(
     let created = state
         .people_admin
         .invitations
-        .create_invitation(tenant.context(), &body.invitee, &admin.actor, &ctx)
+        .create_invitation(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            &body.invitee,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok((

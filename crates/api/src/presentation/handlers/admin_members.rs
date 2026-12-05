@@ -25,6 +25,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -166,7 +167,10 @@ pub async fn revoke_member(
     state
         .people_admin
         .invitations
-        .revoke_membership(tenant.context(), target, &admin.actor, &ctx)
+        .revoke_membership(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)
@@ -230,14 +234,20 @@ pub async fn update_member_status(
             state
                 .people_admin
                 .invitations
-                .suspend_membership(tenant.context(), target, &admin.actor, &ctx)
+                .suspend_membership(
+                    AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+                    target,
+                )
                 .await
         }
         _ => {
             state
                 .people_admin
                 .invitations
-                .resume_membership(tenant.context(), target, &admin.actor, &ctx)
+                .resume_membership(
+                    AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+                    target,
+                )
                 .await
         }
     };
@@ -282,11 +292,9 @@ pub async fn update_member_note(
         .people_admin
         .account_notes
         .write(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             AccountLocator::User { user_id: target },
             &body.note,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| {

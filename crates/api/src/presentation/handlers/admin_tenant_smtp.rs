@@ -21,6 +21,7 @@ use crate::presentation::i18n::ApiMessages;
 use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::Json;
@@ -83,7 +84,7 @@ pub async fn update_tenant_smtp(
         .platform
         .system_settings
         .update_tenant_smtp(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             UpdateSmtpCommand {
                 host: body.smtp_host,
                 port: body.smtp_port,
@@ -92,8 +93,6 @@ pub async fn update_tenant_smtp(
                 from_address: body.smtp_from_address,
                 use_tls: body.smtp_use_tls,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| match e {
@@ -132,7 +131,7 @@ pub async fn clear_tenant_smtp(
     let view = state
         .platform
         .system_settings
-        .clear_tenant_smtp(tenant.context(), &admin.actor, &ctx)
+        .clear_tenant_smtp(AdminRequest::new(tenant.context(), &admin.actor, &ctx))
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     Ok(Json(to_response(view)))

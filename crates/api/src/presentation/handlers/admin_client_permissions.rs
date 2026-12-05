@@ -21,6 +21,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::admin::ClientPermissionsResponse;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, State};
 use axum::Json;
 
@@ -99,12 +100,10 @@ pub async fn grant_client_permission(
         .apps_admin
         .client_permissions_admin
         .grant(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             tenant.tenant().is_root(),
             &client_id,
             &body.permission_code,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -156,11 +155,9 @@ pub async fn revoke_client_permission(
         .apps_admin
         .client_permissions_admin
         .revoke(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             &client_id,
             &permission_code,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;

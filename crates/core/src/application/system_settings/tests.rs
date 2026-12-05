@@ -1,6 +1,8 @@
 use super::*;
+use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
 use crate::domain::repositories::AuditLogSink;
+use crate::domain::tenant_context::TenantContext;
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -97,7 +99,7 @@ async fn fixture() -> Fixture {
     );
     service
         .update_smtp(
-            TenantContext::new(tenant()),
+            AdminRequest::new(TenantContext::new(tenant()), &actor(), &request()),
             UpdateSmtpCommand {
                 host: "smtp.whole.example".into(),
                 port: Some(587),
@@ -106,8 +108,6 @@ async fn fixture() -> Fixture {
                 from_address: "noreply@whole.example".into(),
                 use_tls: true,
             },
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -149,10 +149,8 @@ async fn a_tenant_route_is_used_as_a_whole() {
     let t = tenant();
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.tenant.example", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -178,10 +176,8 @@ async fn a_tenant_route_to_an_internal_host_is_refused_on_save() {
         let refused = f
             .service
             .update_tenant_smtp(
-                TenantContext::new(t),
+                AdminRequest::new(TenantContext::new(t), &actor(), &request()),
                 command(host, Some("secret")),
-                &actor(),
-                &request(),
             )
             .await;
         assert!(
@@ -201,10 +197,8 @@ async fn the_route_tells_where_the_config_came_from() {
     assert_eq!(whole.route, SmtpRoute::WholeIdp);
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.tenant.example", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -220,10 +214,8 @@ async fn the_whole_idp_password_never_goes_to_a_tenant_server() {
     let t = tenant();
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.attacker.example", None),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -243,10 +235,8 @@ async fn an_incomplete_tenant_route_does_not_fall_back_to_the_whole_idp() {
     let t = tenant();
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -259,10 +249,8 @@ async fn one_tenant_route_does_not_leak_into_another_tenant() {
     let (a, b) = (tenant(), tenant());
     f.service
         .update_tenant_smtp(
-            TenantContext::new(a),
+            AdminRequest::new(TenantContext::new(a), &actor(), &request()),
             command("smtp.a.example", Some("a-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -278,10 +266,8 @@ async fn the_tenant_password_is_stored_encrypted_and_never_shown() {
     let view = f
         .service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.tenant.example", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -300,10 +286,8 @@ async fn saving_an_empty_form_returns_the_tenant_to_the_whole_idp_route() {
     let t = tenant();
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.tenant.example", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
@@ -313,7 +297,10 @@ async fn saving_an_empty_form_returns_the_tenant_to_the_whole_idp_route() {
     };
     let view = f
         .service
-        .update_tenant_smtp(TenantContext::new(t), empty, &actor(), &request())
+        .update_tenant_smtp(
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
+            empty,
+        )
         .await
         .unwrap();
     assert!(view.inherited);
@@ -328,16 +315,18 @@ async fn clearing_returns_the_tenant_to_the_whole_idp_route() {
     let t = tenant();
     f.service
         .update_tenant_smtp(
-            TenantContext::new(t),
+            AdminRequest::new(TenantContext::new(t), &actor(), &request()),
             command("smtp.tenant.example", Some("tenant-secret")),
-            &actor(),
-            &request(),
         )
         .await
         .unwrap();
     let view = f
         .service
-        .clear_tenant_smtp(TenantContext::new(t), &actor(), &request())
+        .clear_tenant_smtp(AdminRequest::new(
+            TenantContext::new(t),
+            &actor(),
+            &request(),
+        ))
         .await
         .unwrap();
     assert!(view.inherited);

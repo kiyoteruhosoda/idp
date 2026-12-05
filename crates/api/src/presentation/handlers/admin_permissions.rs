@@ -19,6 +19,7 @@ use crate::presentation::i18n::ApiLocale;
 use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::Json;
 use uuid::Uuid;
@@ -161,11 +162,9 @@ pub async fn grant_permission(
         .people_admin
         .permissions_admin
         .grant(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             target,
             &body.permission_code,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_permission_management_error(e, locale))?;
@@ -218,11 +217,9 @@ pub async fn revoke_permission(
         .people_admin
         .permissions_admin
         .revoke(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             target,
             &permission_code,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_permission_management_error(e, locale))?;

@@ -13,7 +13,8 @@
 //! SSO sessions, refresh tokens and unconsumed authorization codes are revoked.
 
 use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
-use crate::application::audit::{AuditService, RequestContext};
+use crate::application::admin_request::AdminRequest;
+use crate::application::audit::AuditService;
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::stop_announcement::SessionStopAnnouncer;
 use crate::domain::admin_actor::AdminActor;
@@ -169,25 +170,23 @@ impl UserLifecycleService {
     /// Reissues a user's password (by internal ID). Returns the generated password only once.
     pub async fn reset_password(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ResetUserPassword, UserLifecycleError> {
+        let AdminRequest { tenant, actor, .. } = request;
         let user = self.find_home_user(tenant, target).await?;
         self.ensure_not_self(user.id, actor)?;
-        self.reset_password_for(tenant, &user, actor, ctx).await
+        self.reset_password_for(request, &user).await
     }
 
     /// Reissues a user's password (by email address. Used by the tenant admin console to target admins of
     /// child tenants). Pass **the target user's home tenant** as `tenant`.
     pub async fn reset_password_by_email(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         email: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ResetUserPassword, UserLifecycleError> {
+        let AdminRequest { tenant, actor, .. } = request;
         let email = email.trim();
         if email.is_empty() {
             return Err(UserLifecycleError::Validation(MessageKey::new(
@@ -201,20 +200,18 @@ impl UserLifecycleService {
             .map_err(internal)?
             .ok_or(UserLifecycleError::NotFound)?;
         self.ensure_not_self(user.id, actor)?;
-        self.reset_password_for(tenant, &user, actor, ctx).await
+        self.reset_password_for(request, &user).await
     }
 
     /// Changes a user's status (enable / disable). `LOCKED` is only for sign-in failure lockout, so
     /// admin operations cannot set it. Disabling revokes all sessions and tokens.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_status(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         status: UserStatus,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         if status == UserStatus::Locked {
             return Err(UserLifecycleError::Validation(MessageKey::new(
                 "api-user-status-locked-forbidden",
@@ -260,11 +257,10 @@ impl UserLifecycleService {
     /// the only outcome, if it was missed the operation has failed (same standard as MFA removal).
     pub async fn reissue_tokens(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<TokenReissue, UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let revoked = self
             .refresh_tokens
@@ -333,11 +329,10 @@ impl UserLifecycleService {
     /// "was not locked to begin with".
     pub async fn unlock_account(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<bool, UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let was_locked = user.is_locked_at(self.clock.now());
 
@@ -376,15 +371,14 @@ impl UserLifecycleService {
     /// `preferred_username` is the sign-in identifier (ADR-0009 §8), and changing it **changes that user's sign-in
     /// name**. An empty string means clearing, but clearing would make password sign-in impossible, so
     /// it is rejected with `Validation`.
-    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn update_profile(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
         cmd: UpdateUserProfileCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<User, UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         let tenant_id = tenant.tenant_id();
         let mut changed: Vec<&'static str> = Vec::new();
@@ -498,11 +492,10 @@ impl UserLifecycleService {
     /// cleaned up by the DB's FK CASCADE / SET NULL.
     pub async fn delete_user(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         self.ensure_not_self(user.id, actor)?;
         self.users.delete(user.id).await.map_err(internal)?;
@@ -538,11 +531,10 @@ impl UserLifecycleService {
     /// MFA deletion has completed, but re-running is idempotent, so only the revocation can be redone.
     pub async fn reset_mfa(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         target: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<MfaReset, UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let user = self.find_home_user(tenant, target).await?;
         self.ensure_not_self(user.id, actor)?;
 
@@ -607,11 +599,10 @@ impl UserLifecycleService {
 
     async fn reset_password_for(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         user: &User,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ResetUserPassword, UserLifecycleError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         // ⚠ **Fill with a value given to nobody** (ADR-0062). The purpose of reissue is to "make the current password
         //    stop working", so it is better that the replacing value itself is not known.
         //    The user sets it again via the setup link.

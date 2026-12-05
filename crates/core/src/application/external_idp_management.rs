@@ -10,8 +10,8 @@
 //! Endpoint URLs are validated as https only with internal destinations forbidden. Loosening this would make assay's
 //! server a stepping stone that hits arbitrary URLs (SSRF).
 
-use crate::application::audit::{AuditService, RequestContext};
-use crate::domain::admin_actor::AdminActor;
+use crate::application::admin_request::AdminRequest;
+use crate::application::audit::AuditService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -145,11 +145,10 @@ impl ExternalIdpManagementService {
 
     pub async fn register(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         cmd: RegisterExternalIdpCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ExternalIdentityProvider, ExternalIdpManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         ExternalIdentityProvider::validate_code(&cmd.provider_code)?;
         validate_display_name(&cmd.display_name)?;
         validate_issuer(&cmd.issuer, cmd.config.protocol())?;
@@ -183,15 +182,13 @@ impl ExternalIdpManagementService {
         Ok(provider)
     }
 
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
         cmd: UpdateExternalIdpCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<ExternalIdentityProvider, ExternalIdpManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let mut provider = self
             .providers
             .find_by_id(tenant.tenant_id(), id)
@@ -246,11 +243,10 @@ impl ExternalIdpManagementService {
 
     pub async fn delete(
         &self,
-        tenant: TenantContext,
+        request: AdminRequest<'_>,
         id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), ExternalIdpManagementError> {
+        let AdminRequest { tenant, actor, ctx } = request;
         let provider = self
             .providers
             .find_by_id(tenant.tenant_id(), id)

@@ -32,6 +32,7 @@ use crate::presentation::request_scope::RequestScope;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use assay_contracts::utc::UtcInstant;
+use assay_core::application::admin_request::AdminRequest;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -103,10 +104,8 @@ pub async fn create_tenant(
         .people_admin
         .tenants_admin
         .create_tenant(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             CreateTenantCommand { name: body.name },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -185,14 +184,12 @@ pub async fn update_tenant(
         .people_admin
         .tenants_admin
         .update_tenant(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             child,
             UpdateTenantCommand {
                 name: body.name,
                 status,
             },
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -232,7 +229,10 @@ pub async fn delete_tenant(
     state
         .people_admin
         .tenants_admin
-        .delete_tenant(tenant.context(), child, &admin.actor, &ctx)
+        .delete_tenant(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            child,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     // Drop the deleted tenant (= must never resolve again) from the resolution cache.
@@ -285,10 +285,8 @@ pub async fn reset_tenant_admin_password(
         .people_admin
         .users_lifecycle
         .reset_password_by_email(
-            TenantContext::new(child_tenant.id),
+            AdminRequest::new(TenantContext::new(child_tenant.id), &admin.actor, &ctx),
             &body.email,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_lifecycle_error(e, locale))?;
@@ -355,12 +353,10 @@ pub async fn update_current_tenant(
         .people_admin
         .tenants_admin
         .update_current_settings(
-            tenant.context(),
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
             body.name,
             body.self_registration_enabled,
             body.email_login_enabled,
-            &admin.actor,
-            &ctx,
         )
         .await
         .map_err(|e| map_error(e, locale))?;
@@ -437,7 +433,11 @@ pub async fn add_tenant_domain(
     let added = state
         .people_admin
         .tenants_admin
-        .add_domain(tenant.context(), target, &body.domain, &admin.actor, &ctx)
+        .add_domain(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+            &body.domain,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok((StatusCode::CREATED, Json(domain_response(&added))))
@@ -471,7 +471,11 @@ pub async fn remove_tenant_domain(
     state
         .people_admin
         .tenants_admin
-        .remove_domain(tenant.context(), target, domain_id, &admin.actor, &ctx)
+        .remove_domain(
+            AdminRequest::new(tenant.context(), &admin.actor, &ctx),
+            target,
+            domain_id,
+        )
         .await
         .map_err(|e| map_error(e, locale))?;
     Ok(StatusCode::NO_CONTENT)

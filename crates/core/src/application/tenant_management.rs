@@ -17,6 +17,7 @@
 //! Getting, updating and deleting tenants targets **only direct children of the tenant** (`parent_tenant_id` match.
 //! Children of other tenants are treated as nonexistent). The root tenant cannot be deleted, enforced in the app layer (§1).
 
+use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -105,11 +106,14 @@ impl TenantManagementService {
     /// (unit of work. REF2). The creator then registers and grants the real admin, and removes themselves (§3, §4).
     pub async fn create_tenant(
         &self,
-        requesting: TenantContext,
+        request: AdminRequest<'_>,
         cmd: CreateTenantCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Tenant, TenantManagementError> {
+        let AdminRequest {
+            tenant: requesting,
+            actor,
+            ctx,
+        } = request;
         let name = validate_name(cmd.name)?;
 
         // The creator becomes the new tenant's bootstrap admin (below). A client principal cannot hold
@@ -211,15 +215,17 @@ impl TenantManagementService {
     }
 
     /// Updates a child tenant's display name and status (`parent_tenant_id` is not changed. §1).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_tenant(
         &self,
-        requesting: TenantContext,
+        request: AdminRequest<'_>,
         child_id: TenantId,
         cmd: UpdateTenantCommand,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Tenant, TenantManagementError> {
+        let AdminRequest {
+            tenant: requesting,
+            actor,
+            ctx,
+        } = request;
         let mut tenant = self.load_child(requesting, child_id).await?;
         if let Some(name) = cmd.name {
             tenant.name = validate_name(name)?;
@@ -263,16 +269,18 @@ impl TenantManagementService {
     /// Targets the display name and two toggles (`self_registration_enabled`, `email_login_enabled`. `None` keeps
     /// the current value); authorization is handled by Presentation's `RequirePerms<IdpAdmin>`
     /// (`idp.tenant.admin`). `parent_tenant_id` and `status` are not changed.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_current_settings(
         &self,
-        current: TenantContext,
+        request: AdminRequest<'_>,
         name: String,
         self_registration_enabled: Option<bool>,
         email_login_enabled: Option<bool>,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<Tenant, TenantManagementError> {
+        let AdminRequest {
+            tenant: current,
+            actor,
+            ctx,
+        } = request;
         let mut tenant = self.get_current(current).await?;
         tenant.name = validate_name(name)?;
         if let Some(enabled) = self_registration_enabled {
@@ -303,11 +311,14 @@ impl TenantManagementService {
     /// still has users/clients, the DB's `ON DELETE RESTRICT` makes it `Conflict` (§1).
     pub async fn delete_tenant(
         &self,
-        requesting: TenantContext,
+        request: AdminRequest<'_>,
         child_id: TenantId,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), TenantManagementError> {
+        let AdminRequest {
+            tenant: requesting,
+            actor,
+            ctx,
+        } = request;
         let tenant = self.load_child(requesting, child_id).await?;
         // Root is structurally nobody's child (already rejected by load_child), but it is explicitly forbidden as a second line of defense.
         if tenant.is_root() {
@@ -411,15 +422,17 @@ impl TenantManagementService {
     ///
     /// Uniqueness is **global**, so it is `Conflict` even if another tenant holds it. Which tenant
     /// holds it is not returned: other tenants' configuration must not be discoverable by brute-forcing domains.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add_domain(
         &self,
-        requesting: TenantContext,
+        request: AdminRequest<'_>,
         target_id: TenantId,
         raw_domain: &str,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<TenantDomain, TenantManagementError> {
+        let AdminRequest {
+            tenant: requesting,
+            actor,
+            ctx,
+        } = request;
         let tenant = self.load_self_or_child(requesting, target_id).await?;
         let domain = validate_domain(raw_domain).map_err(TenantManagementError::Validation)?;
         let now = self.clock.now();
@@ -453,15 +466,17 @@ impl TenantManagementService {
     }
 
     /// Removes an assignment.
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn remove_domain(
         &self,
-        requesting: TenantContext,
+        request: AdminRequest<'_>,
         target_id: TenantId,
         domain_id: Uuid,
-        actor: &AdminActor,
-        ctx: &RequestContext,
     ) -> Result<(), TenantManagementError> {
+        let AdminRequest {
+            tenant: requesting,
+            actor,
+            ctx,
+        } = request;
         let tenant = self.load_self_or_child(requesting, target_id).await?;
         // Read before deleting, for the value kept in the audit (after deletion we cannot tell what was removed).
         let removed = self
