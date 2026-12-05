@@ -3,7 +3,10 @@ use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::mailer::SmtpServerConfig;
 use crate::domain::refresh_token::RefreshToken;
-use crate::domain::repositories::{AuditLogSink, SystemSettingsRepository};
+use crate::domain::repositories::{
+    AuditLogSink, AuthorizationCodeRepository, RefreshTokenRepository, SsoSessionRepository,
+    SystemSettingsRepository,
+};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::system_setting::SystemSetting;
 use crate::domain::user::User;
@@ -485,9 +488,11 @@ fn harness_with(
     let svc = PasswordResetService::new(
         users.clone(),
         tokens.clone(),
-        sso.clone(),
-        refresh.clone(),
-        codes.clone(),
+        Arc::new(SignOutEverywhere::new(
+            sso.clone(),
+            refresh.clone(),
+            codes.clone(),
+        )),
         Arc::new(PlainHasher),
         Arc::new(
             crate::application::password_policy::PasswordPolicyService::without_history(

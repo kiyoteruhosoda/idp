@@ -27,6 +27,7 @@
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::application::system_settings::SystemSettingsService;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
@@ -38,10 +39,7 @@ use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::PasswordRejection;
 use crate::domain::password_reset::{PasswordResetToken, ResetPurpose};
 use crate::domain::rate_limit::LoginRateLimiter;
-use crate::domain::repositories::{
-    AuthorizationCodeRepository, PasswordResetTokenRepository, RefreshTokenRepository,
-    SsoSessionRepository, UserRepository,
-};
+use crate::domain::repositories::{PasswordResetTokenRepository, UserRepository};
 #[cfg(test)]
 use crate::domain::system_setting::DeploymentState;
 use crate::domain::tenant::TenantId;
@@ -87,9 +85,8 @@ pub enum ResetPasswordOutcome {
 pub struct PasswordResetService {
     users: Arc<dyn UserRepository>,
     reset_tokens: Arc<dyn PasswordResetTokenRepository>,
-    sso_sessions: Arc<dyn SsoSessionRepository>,
-    refresh_tokens: Arc<dyn RefreshTokenRepository>,
-    codes: Arc<dyn AuthorizationCodeRepository>,
+    /// Ends every session and token once the password is replaced.
+    sign_out_everywhere: Arc<SignOutEverywhere>,
     hasher: Arc<dyn PasswordHasher>,
     password_policy: Arc<PasswordPolicyService>,
     system_settings: Arc<SystemSettingsService>,
@@ -108,9 +105,7 @@ impl PasswordResetService {
     pub fn new(
         users: Arc<dyn UserRepository>,
         reset_tokens: Arc<dyn PasswordResetTokenRepository>,
-        sso_sessions: Arc<dyn SsoSessionRepository>,
-        refresh_tokens: Arc<dyn RefreshTokenRepository>,
-        codes: Arc<dyn AuthorizationCodeRepository>,
+        sign_out_everywhere: Arc<SignOutEverywhere>,
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
         system_settings: Arc<SystemSettingsService>,
@@ -124,9 +119,7 @@ impl PasswordResetService {
         Self {
             users,
             reset_tokens,
-            sso_sessions,
-            refresh_tokens,
-            codes,
+            sign_out_everywhere,
             hasher,
             password_policy,
             system_settings,
@@ -465,22 +458,16 @@ impl PasswordResetService {
             }
         }
 
-        // Revoke all sessions and tokens (not fail-open: failures are only logged. The password is already
-        // updated, so login with old credentials is impossible).
-        if let Err(e) = self.sso_sessions.delete_all_for_user(user.id).await {
-            tracing::warn!(error = %e, "failed to revoke SSO sessions after password reset");
-        }
-        if let Err(e) = self
-            .refresh_tokens
-            .revoke_all_for_user(user.id, now)
-            .await
-            .map(|_| ())
-        {
-            tracing::warn!(error = %e, "failed to revoke refresh tokens after password reset");
-        }
-        if let Err(e) = self.codes.revoke_all_active_for_user(user.id, now).await {
-            tracing::warn!(error = %e, "failed to revoke authorization codes after password reset");
-        }
+        // Revoke all sessions and tokens (failures are only logged: the password is already updated, so
+        // login with the old credentials is impossible). The person who forgot has no session at hand to keep.
+        self.sign_out_everywhere
+            .sign_out(SignOut {
+                user_id: user.id,
+                keep: SessionToKeep::None,
+                now,
+                during: "password reset",
+            })
+            .await;
 
         self.audit
             .record(

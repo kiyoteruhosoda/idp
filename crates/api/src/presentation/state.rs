@@ -93,6 +93,7 @@ use crate::application::service_restart::ServiceRestartService;
 use crate::application::session_key_binding::SessionKeyBindingService;
 use crate::application::sign_in_completion::SignInCompletion;
 use crate::application::sign_in_history::{SignInFailureRecordingSink, SignInHistoryService};
+use crate::application::sign_out_everywhere::SignOutEverywhere;
 use crate::application::ssh_key_registry::SshKeyRegistryService;
 use crate::application::sso_restore::SsoRestorer;
 use crate::application::step_up::StepUpService;

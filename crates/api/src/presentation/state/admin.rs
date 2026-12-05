@@ -107,12 +107,7 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
         authenticator_repository,
         ..
     } = ground.foundation.repos.identity.clone();
-    let SessionRepositories {
-        sso_sessions,
-        codes,
-        refresh_tokens,
-        ..
-    } = ground.foundation.repos.sessions.clone();
+    let SessionRepositories { refresh_tokens, .. } = ground.foundation.repos.sessions.clone();
     let CoreParts {
         hasher, ids, audit, ..
     } = ground.foundation.core_parts.clone();
@@ -126,7 +121,9 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
         ..
     } = ground.password_rules.clone();
     let LogoutAndExternalGates {
-        stop_announcement, ..
+        stop_announcement,
+        sign_out_everywhere,
+        ..
     } = ground.logout_and_external_gates.clone();
     // User creation by an admin (ADR-0009 §5). The initial admin user created by the tenant creation flow
     // (tenants_admin) also goes through this service (single source of the creation logic).
@@ -145,9 +142,8 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
     let users_lifecycle = Arc::new(UserLifecycleService::new(
         authenticator_repository.clone(),
         users.clone(),
-        sso_sessions.clone(),
+        sign_out_everywhere.clone(),
         refresh_tokens.clone(),
-        codes.clone(),
         totp_secrets.clone(),
         webauthn_credentials.clone(),
         hasher.clone(),

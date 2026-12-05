@@ -74,6 +74,7 @@ pub mod sign_in_completion;
 #[cfg(test)]
 pub(crate) mod sign_in_fakes;
 pub mod sign_in_history;
+pub mod sign_out_everywhere;
 pub mod ssh_key_registry;
 pub mod sso_restore;
 pub mod step_up;

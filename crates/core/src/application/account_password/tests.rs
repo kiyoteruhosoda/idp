@@ -10,6 +10,7 @@ use crate::application::tenant_settings::testing::{tenant_settings, CapturingSin
 use crate::domain::authorization_code::{AuthorizationCode, AuthorizationCodeHash};
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::refresh_token::RefreshToken;
+use crate::domain::repositories::{AuthorizationCodeRepository, RefreshTokenRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::user::User;
@@ -231,8 +232,11 @@ fn harness() -> Harness {
     let svc = AccountPasswordService::new(
         sso.clone(),
         users.clone(),
-        refresh.clone(),
-        codes.clone(),
+        Arc::new(SignOutEverywhere::new(
+            sso.clone(),
+            refresh.clone(),
+            codes.clone(),
+        )),
         hasher.clone(),
         Arc::new(PasswordPolicyService::without_history(
             tenant_settings().service,

@@ -6,7 +6,9 @@ use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::password::PasswordHasher as PasswordHasherTrait;
 use crate::domain::refresh_token::RefreshToken;
-use crate::domain::repositories::AuditLogSink;
+use crate::domain::repositories::{
+    AuditLogSink, AuthorizationCodeRepository, SsoSessionRepository,
+};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::totp_secret::TotpSecret;
@@ -526,9 +528,12 @@ fn fixture() -> Fixture {
     let svc = UserLifecycleService::new(
         Arc::new(FakeAuthenticators::default()),
         users.clone(),
-        sso.clone(),
+        Arc::new(SignOutEverywhere::new(
+            sso.clone(),
+            refresh.clone(),
+            codes.clone(),
+        )),
         refresh.clone(),
-        codes.clone(),
         totp.clone(),
         passkeys.clone(),
         Arc::new(PlainHasher),

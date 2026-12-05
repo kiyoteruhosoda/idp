@@ -16,6 +16,7 @@ use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
 use crate::application::admin_request::AdminRequest;
 use crate::application::audit::AuditService;
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::application::stop_announcement::SessionStopAnnouncer;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -24,8 +25,7 @@ use crate::domain::crypto;
 use crate::domain::message::MessageKey;
 use crate::domain::password::PasswordHasher;
 use crate::domain::repositories::{
-    AuthorizationCodeRepository, RefreshTokenRepository, SsoSessionRepository,
-    TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
+    RefreshTokenRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
     WebAuthnCredentialRepository,
 };
 use crate::domain::tenant_context::TenantContext;
@@ -116,9 +116,10 @@ pub struct UserLifecycleService {
     /// so it takes the repository directly rather than the whole admin use case.
     authenticators: Arc<dyn UserAuthenticatorRepository>,
     users: Arc<dyn UserRepository>,
-    sso_sessions: Arc<dyn SsoSessionRepository>,
+    /// Ends every session and token on reissue, disabling and MFA removal.
+    sign_out_everywhere: Arc<SignOutEverywhere>,
+    /// Token reissue and the count shown before it (ADR-0047) drop or count only refresh tokens.
     refresh_tokens: Arc<dyn RefreshTokenRepository>,
-    codes: Arc<dyn AuthorizationCodeRepository>,
     totp_secrets: Arc<dyn TotpSecretRepository>,
     webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
     hasher: Arc<dyn PasswordHasher>,
@@ -138,9 +139,8 @@ impl UserLifecycleService {
     pub fn new(
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
-        sso_sessions: Arc<dyn SsoSessionRepository>,
+        sign_out_everywhere: Arc<SignOutEverywhere>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
-        codes: Arc<dyn AuthorizationCodeRepository>,
         totp_secrets: Arc<dyn TotpSecretRepository>,
         webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
         hasher: Arc<dyn PasswordHasher>,
@@ -153,9 +153,8 @@ impl UserLifecycleService {
         Self {
             authenticators,
             users,
-            sso_sessions,
+            sign_out_everywhere,
             refresh_tokens,
-            codes,
             totp_secrets,
             webauthn_credentials,
             hasher,
@@ -686,20 +685,9 @@ impl UserLifecycleService {
     /// does more operational harm. For MFA removal, where revocation is the only line of defense, use
     /// [`revoke_credentials_strict`](Self::revoke_credentials_strict).
     async fn revoke_credentials(&self, user: &User) {
-        let user_id = user.id;
-        let now = self.clock.now();
-        if let Err(e) = self.sso_sessions.delete_all_for_user(user_id).await {
-            tracing::warn!(error = %e, "failed to revoke SSO sessions in user lifecycle operation");
-        }
-        match self.refresh_tokens.revoke_all_for_user(user_id, now).await {
-            Ok(count) => tracing::info!(refresh_tokens = count, "revoked refresh tokens"),
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to revoke refresh tokens in user lifecycle operation")
-            }
-        }
-        if let Err(e) = self.codes.revoke_all_active_for_user(user_id, now).await {
-            tracing::warn!(error = %e, "failed to revoke authorization codes in user lifecycle operation");
-        }
+        self.sign_out_everywhere
+            .sign_out(self.sign_out_request(user))
+            .await;
         self.stop_announcement
             .announce_all_sessions_ended(user.tenant_id, user.sub)
             .await;
@@ -709,40 +697,25 @@ impl UserLifecycleService {
     ///
     /// Even if one fails midway the rest are attempted (revoking partially is the safer side). Returns the first error.
     async fn revoke_credentials_strict(&self, user: &User) -> Result<(), UserLifecycleError> {
-        let user_id = user.id;
-        let now = self.clock.now();
-        let mut first_error = None;
-        let mut remember = |label: &str, result: crate::domain::error::Result<()>| {
-            if let Err(e) = result {
-                tracing::error!(error = %e, credential = label, "failed to revoke credentials");
-                first_error.get_or_insert_with(|| internal(e));
-            }
-        };
-        remember(
-            "sso_session",
-            self.sso_sessions.delete_all_for_user(user_id).await,
-        );
-        remember(
-            "refresh_token",
-            self.refresh_tokens
-                .revoke_all_for_user(user_id, now)
-                .await
-                .map(|_| ()),
-        );
-        remember(
-            "authorization_code",
-            self.codes.revoke_all_active_for_user(user_id, now).await,
-        );
-        match first_error {
-            Some(e) => Err(e),
-            None => {
-                // Notify only when fully revoked. Saying "stopped" in a failed state would make the RP
-                // close while the session remains on the assay side (the inconsistency could not be traced later).
-                self.stop_announcement
-                    .announce_all_sessions_ended(user.tenant_id, user.sub)
-                    .await;
-                Ok(())
-            }
+        self.sign_out_everywhere
+            .sign_out_or_fail(self.sign_out_request(user))
+            .await
+            .map_err(internal)?;
+        // Notify only when fully revoked. Saying "stopped" in a failed state would make the RP
+        // close while the session remains on the assay side (the inconsistency could not be traced later).
+        self.stop_announcement
+            .announce_all_sessions_ended(user.tenant_id, user.sub)
+            .await;
+        Ok(())
+    }
+
+    /// Every lifecycle operation ends all of the user's sessions, at the time of the operation.
+    fn sign_out_request(&self, user: &User) -> SignOut<'static> {
+        SignOut {
+            user_id: user.id,
+            keep: SessionToKeep::None,
+            now: self.clock.now(),
+            during: "user lifecycle operation",
         }
     }
 }

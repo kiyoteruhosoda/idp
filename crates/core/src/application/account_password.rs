@@ -7,14 +7,13 @@
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::PasswordRejection;
-use crate::domain::repositories::{
-    AuthorizationCodeRepository, RefreshTokenRepository, SsoSessionRepository, UserRepository,
-};
+use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use std::sync::Arc;
 
 pub struct AccountPasswordCommand {
@@ -39,8 +38,7 @@ pub struct AccountPasswordService {
     sso_sessions: Arc<dyn SsoSessionRepository>,
     users: Arc<dyn UserRepository>,
     /// Used to sign out other devices after the change (ADR-0045).
-    refresh_tokens: Arc<dyn RefreshTokenRepository>,
-    codes: Arc<dyn AuthorizationCodeRepository>,
+    sign_out_everywhere: Arc<SignOutEverywhere>,
     hasher: Arc<dyn PasswordHasher>,
     password_policy: Arc<PasswordPolicyService>,
     audit: Arc<AuditService>,
@@ -53,8 +51,7 @@ impl AccountPasswordService {
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
         users: Arc<dyn UserRepository>,
-        refresh_tokens: Arc<dyn RefreshTokenRepository>,
-        codes: Arc<dyn AuthorizationCodeRepository>,
+        sign_out_everywhere: Arc<SignOutEverywhere>,
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
         audit: Arc<AuditService>,
@@ -63,8 +60,7 @@ impl AccountPasswordService {
         Self {
             sso_sessions,
             users,
-            refresh_tokens,
-            codes,
+            sign_out_everywhere,
             hasher,
             password_policy,
             audit,
@@ -72,7 +68,6 @@ impl AccountPasswordService {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn change(
         &self,
         cmd: AccountPasswordCommand,
@@ -151,8 +146,8 @@ impl AccountPasswordService {
         // For someone changing it because "it may have leaked", **an intruder who got in with the old
         // password staying signed in even after the change** defeats the point of this operation.
         //
-        // **Only the current session is kept.** Calling `delete_all_for_user` would lock the person who
-        // changed it out on the spot. The reset route may delete everything because it is the route for
+        // **Only the current session is kept** (`SessionToKeep::Current`). Ending every session would lock
+        // the person who changed it out on the spot. The reset route may delete everything because it is the route for
         // "people who forgot" who have no session at hand; the situation here differs.
         //
         // Refresh tokens are **all dropped, none kept**. Unlike the SSO session, they are duplicate keys
@@ -162,25 +157,14 @@ impl AccountPasswordService {
         // Failure does not stop it (fail-open). **The password has already changed**, and login with the
         // old password is no longer possible. Returning `Internal` here would read as "not changed".
         // The reset route makes the same call and only logs a warning.
-        match self
-            .sso_sessions
-            .delete_all_for_user_except(user.id, &session_hash)
-            .await
-        {
-            Ok(count) => tracing::info!(sessions = count, "signed out other sessions"),
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to sign out other sessions after password change")
-            }
-        }
-        match self.refresh_tokens.revoke_all_for_user(user.id, now).await {
-            Ok(count) => tracing::info!(refresh_tokens = count, "revoked refresh tokens"),
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to revoke refresh tokens after password change")
-            }
-        }
-        if let Err(e) = self.codes.revoke_all_active_for_user(user.id, now).await {
-            tracing::warn!(error = %e, "failed to revoke authorization codes after password change");
-        }
+        self.sign_out_everywhere
+            .sign_out(SignOut {
+                user_id: user.id,
+                keep: SessionToKeep::Current(&session_hash),
+                now,
+                during: "password change",
+            })
+            .await;
 
         self.audit
             .record(
