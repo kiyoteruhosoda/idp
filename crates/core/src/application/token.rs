@@ -237,6 +237,22 @@ pub struct IssuedTokens {
     pub bound_to_key: bool,
 }
 
+/// How long each kind of token this IdP signs stays valid (design spec §5, ADR-0037).
+///
+/// The four lifetimes come from separate settings, but they are always read together as one value: which one applies
+/// is decided by the kind of token being signed, not by who signs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenLifetimes {
+    /// Access tokens for `/userinfo` and registered audiences.
+    pub access: std::time::Duration,
+    /// ID Tokens.
+    pub id: std::time::Duration,
+    /// Refresh tokens (issued with `offline_access`). Rotation carries the expiry over instead of sliding it.
+    pub refresh: std::time::Duration,
+    /// Access tokens for the admin API (`resource={issuer}/admin`, ADR-0037). Kept shorter than `access`.
+    pub management: std::time::Duration,
+}
+
 pub struct TokenService {
     clients: Arc<dyn ClientRepository>,
     users: Arc<dyn UserRepository>,
@@ -272,12 +288,7 @@ pub struct TokenService {
     /// Base issuer (`https://<host>`). `iss` is composed per tenant as `<base>/<tenant_id>`
     /// (ADR-0009 §6. `domain::issuer::tenant_issuer`).
     base_issuer: String,
-    access_token_ttl: std::time::Duration,
-    /// Lifetime of access tokens for the admin API (`resource={issuer}/admin`) (ADR-0037).
-    /// Kept shorter than normal access tokens.
-    management_token_ttl: std::time::Duration,
-    id_token_ttl: std::time::Duration,
-    refresh_token_ttl: std::time::Duration,
+    lifetimes: TokenLifetimes,
 }
 
 impl TokenService {
@@ -299,10 +310,7 @@ impl TokenService {
         sign_in_history: Arc<dyn SignInHistoryRepository>,
         clock: Arc<dyn Clock>,
         base_issuer: String,
-        access_token_ttl: std::time::Duration,
-        management_token_ttl: std::time::Duration,
-        id_token_ttl: std::time::Duration,
-        refresh_token_ttl: std::time::Duration,
+        lifetimes: TokenLifetimes,
     ) -> Self {
         Self {
             clients,
@@ -321,10 +329,7 @@ impl TokenService {
             sign_in_history,
             clock,
             base_issuer,
-            access_token_ttl,
-            management_token_ttl,
-            id_token_ttl,
-            refresh_token_ttl,
+            lifetimes,
         }
     }
 

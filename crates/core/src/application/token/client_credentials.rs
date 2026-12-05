@@ -93,7 +93,7 @@ impl TokenService {
             ));
         }
         let (audience, perms, ttl) = match requested_resource {
-            None | Some("") => (userinfo_audience(&issuer), None, self.access_token_ttl),
+            None | Some("") => (userinfo_audience(&issuer), None, self.lifetimes.access),
             Some(requested) if requested == management_aud => {
                 // For the identity of a stopped app, nothing is included even with permission codes. Only the directory (self) passes.
                 let codes = if own_application_disabled {
@@ -131,7 +131,7 @@ impl TokenService {
                 (
                     management_aud,
                     Some(codes.join(" ")),
-                    self.management_token_ttl,
+                    self.lifetimes.management,
                 )
             }
             // Registered audiences (ADR-0042). What goes into `aud` here is **the name of the called side**,
@@ -210,7 +210,7 @@ impl TokenService {
                 // Put **the registered string** in `aud` (not the requested spelling). The table's collation
                 // is case-insensitive, so a request for `API://x` finds the `api://x` row. Returning the request as is
                 // would miss on resource servers that compare by exact match with the registered value (ADR-0042 "do not normalize").
-                (resource.resource_uri, None, self.access_token_ttl)
+                (resource.resource_uri, None, self.lifetimes.access)
             }
         };
 

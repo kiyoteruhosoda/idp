@@ -144,7 +144,7 @@ impl TokenService {
             iss: issuer.clone(),
             sub: user.sub.to_string(),
             aud: client_id.clone(),
-            exp: iat + self.id_token_ttl.as_secs() as i64,
+            exp: iat + self.lifetimes.id.as_secs() as i64,
             iat,
             auth_time: authentication.auth_time().unix_timestamp(),
             nonce: grant.nonce().to_string(),
@@ -165,7 +165,7 @@ impl TokenService {
             aud: userinfo_audience(&issuer),
             client_id: client_id.clone(),
             scope: scope_str.clone(),
-            exp: iat + self.access_token_ttl.as_secs() as i64,
+            exp: iat + self.lifetimes.access.as_secs() as i64,
             iat,
             jti: Uuid::new_v4().to_string(),
             sub_type: None,
@@ -202,7 +202,7 @@ impl TokenService {
                 auth_time: Some(authentication.auth_time()),
                 // Bind to the same key as the access token (ADR-0075 decision 1).
                 dpop_jkt: proof.as_ref().map(|p| p.jkt.clone()),
-                expires_at: now + crate::domain::clock::duration_from_std(self.refresh_token_ttl),
+                expires_at: now + crate::domain::clock::duration_from_std(self.lifetimes.refresh),
                 revoked_at: None,
                 created_at: now,
             };
@@ -257,7 +257,7 @@ impl TokenService {
         Ok(IssuedTokens {
             access_token,
             id_token: Some(id_token),
-            expires_in: self.access_token_ttl.as_secs(),
+            expires_in: self.lifetimes.access.as_secs(),
             scope: scope_str,
             refresh_token: refresh_token_plain,
             bound_to_key: proof.is_some(),
