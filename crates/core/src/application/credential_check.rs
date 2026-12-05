@@ -3,6 +3,7 @@
 //! [`crate::application::sign_in_completion::SignInCompletion`] is the second half (what happens once a user is
 //! known to be who they claim). This is the half before it, shared by OIDC sign-in ([`crate::application::login`]),
 //! the portal ([`crate::application::portal_login`]) and the admin console ([`crate::application::admin_login`]).
+//! The OIDC second step ([`crate::application::mfa_login`]) uses only [`CredentialCheck::count_failure`].
 //!
 //! The steps record their own audit entries, because the event and the reason differ on every branch.
 //! The ways the entrances still differ are choices the caller makes visibly (task #1184 lists them; whether to

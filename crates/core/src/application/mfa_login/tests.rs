@@ -434,7 +434,17 @@ impl Harness {
             audit.clone(),
             clock,
             TEST_KEY,
-            settings.service.clone(),
+            Arc::new(CredentialCheck::new(
+                users.clone(),
+                Arc::new(crate::application::sign_in_fakes::NoTenantDomains),
+                Arc::new(crate::application::sign_in_fakes::PlainHasher),
+                Arc::new(CountingLimiter {
+                    allowed: rate_limit_allowed,
+                    calls: Mutex::new(0),
+                }),
+                audit.clone(),
+                settings.service.clone(),
+            )),
             CSRF_SECRET,
             crate::application::authentication_policy_gate::test_support::gate(
                 Arc::new(FakePolicies),
