@@ -85,6 +85,7 @@ pub mod tenant_management;
 pub mod tenant_resolution;
 pub mod tenant_settings;
 pub mod token;
+pub mod token_signer;
 pub mod totp_registration;
 pub mod user_lifecycle;
 pub mod user_management;

@@ -195,7 +195,7 @@ impl TokenService {
         let has = |s: Scope| stored.scope.iter().any(|v| v == s.as_str());
         let scope_str = stored.scope.join(" ");
         let iat = now.unix_timestamp();
-        let issuer = tenant_issuer(&self.base_issuer, tenant_id);
+        let issuer = self.signer.issuer(tenant_id);
 
         let (refreshed_acr, refreshed_amr) =
             authentication_claims(stored.authentication_methods.as_ref());
@@ -203,7 +203,7 @@ impl TokenService {
             iss: issuer.clone(),
             sub: user.sub.to_string(),
             aud: client_id.clone(),
-            exp: iat + self.lifetimes.id.as_secs() as i64,
+            exp: iat + self.signer.lifetimes().id.as_secs() as i64,
             iat,
             // Authentication was not redone, so the time of the original sign-in is kept (task #584). Using "now" would let
             // RPs' "re-authenticate within N minutes" imposed via `auth_time` be bypassed just by repeating refreshes.
@@ -228,7 +228,7 @@ impl TokenService {
             aud: userinfo_audience(&issuer),
             client_id: client_id.clone(),
             scope: scope_str.clone(),
-            exp: iat + self.lifetimes.access.as_secs() as i64,
+            exp: iat + self.signer.lifetimes().access.as_secs() as i64,
             iat,
             jti: Uuid::new_v4().to_string(),
             sub_type: None,
@@ -317,7 +317,7 @@ impl TokenService {
         Ok(IssuedTokens {
             access_token,
             id_token: Some(id_token),
-            expires_in: self.lifetimes.access.as_secs(),
+            expires_in: self.signer.lifetimes().access.as_secs(),
             scope: scope_str,
             refresh_token: Some(new_rt_plain),
             bound_to_key: bound_jkt.is_some(),
