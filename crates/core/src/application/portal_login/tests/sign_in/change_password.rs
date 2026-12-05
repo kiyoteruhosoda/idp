@@ -217,3 +217,18 @@ async fn required_method_the_password_cannot_meet_is_refused_before_saving() {
     );
     assert!(!password_was_changed(&w));
 }
+
+/// Another request changed the password between this one's read and its conditional write: the save loses,
+/// nothing is audited, no SSO is created and the failure counter does not move (a race, not a guess).
+#[tokio::test]
+async fn change_that_loses_a_concurrent_update_is_refused_without_saving() {
+    let w = SignInWorld::setup();
+    must_change(&w, 2);
+    w.change_password_elsewhere();
+    let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
+    assert_eq!(change_name(&outcome), "InvalidCredentials");
+    assert!(w.trail().is_empty(), "{:?}", w.trail());
+    assert_eq!(w.user().password_hash, OTHER_REQUEST_HASH);
+    assert_eq!(w.sso_sessions_created(), 0);
+    assert_eq!(w.failed_count(), 2);
+}
