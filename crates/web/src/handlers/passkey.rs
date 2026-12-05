@@ -25,6 +25,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::forwarded_context;
 use crate::handlers::step_up::{self, MANAGE_AUTHENTICATORS};
 use crate::i18n::Messages;
@@ -104,10 +105,7 @@ pub async fn register_page(
 ) -> Response {
     // Adding an authenticator is subject to step-up (AP5; same reason as TOTP setup).
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/passkey/register", tenant.prefix()),
     )
@@ -146,10 +144,7 @@ pub async fn register_begin_api(
     // Subject to step-up like the screen (AP5). **The screen gate alone cannot protect it**: what actually creates
     // the authenticator is this JSON endpoint, which a caller with the cookie can hit directly without the screen.
     if let Err(response) = step_up::require_step_up_api(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/passkey/register", tenant.prefix()),
     )
@@ -203,10 +198,7 @@ pub async fn register_complete_api(
     // Subject to step-up like the screen (AP5). **The screen gate alone cannot protect it**: what actually creates
     // the authenticator is this JSON endpoint, which a caller with the cookie can hit directly without the screen.
     if let Err(response) = step_up::require_step_up_api(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/passkey/register", tenant.prefix()),
     )
@@ -275,10 +267,7 @@ pub async fn delete(
     }
     // Deleting an authenticator is subject to step-up (AP5).
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/passkey", tenant.prefix()),
     )

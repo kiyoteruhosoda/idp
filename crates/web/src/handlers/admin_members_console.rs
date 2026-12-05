@@ -11,17 +11,16 @@ use super::locale;
 use crate::api_client::AdminApiError;
 use crate::api_client::AdminCall;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{MemberActionForm, MemberNoteForm, MemberStatusForm};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_accounts_console::{self, AccountTarget};
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
 use crate::handlers::found;
 use crate::i18n::Messages;
-use crate::state::WebState;
 use crate::templates::{render, ConsoleNotice, MemberDetail, PasswordResetResult};
 use crate::tenant::WebTenant;
 use axum::extract::{Path, Query};
@@ -66,7 +65,8 @@ pub async fn detail(
     Path((_, user_id)): Path<(String, String)>,
     Query(query): Query<ViewQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -136,10 +136,7 @@ pub async fn update_note(
     Form(form): Form<MemberNoteForm>,
 ) -> Response {
     admin_accounts_console::write_note(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::User(&user_id),
         &form,
     )
@@ -159,10 +156,7 @@ pub async fn assign_application(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     admin_accounts_console::change_assignment(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::User(&user_id),
         &application_id,
         &form,
@@ -184,10 +178,7 @@ pub async fn unassign_application(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     admin_accounts_console::change_assignment(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::User(&user_id),
         &application_id,
         &form,
@@ -212,7 +203,7 @@ pub async fn revoke(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<RevokeForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -248,7 +239,7 @@ pub async fn set_status(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberStatusForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -286,7 +277,8 @@ pub async fn reset_password(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -340,10 +332,7 @@ pub async fn suspend(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     set_member_status(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &user_id,
         &form,
         "SUSPENDED",
@@ -363,10 +352,7 @@ pub async fn resume(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     set_member_status(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &user_id,
         &form,
         "ACTIVE",
@@ -374,17 +360,19 @@ pub async fn resume(
     .await
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn set_member_status(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     user_id: &str,
     form: &MemberActionForm,
     status: &str,
 ) -> Response {
-    match resolve_admin(state, correlation, tenant, headers).await {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
+    match resolve_admin(context).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -428,7 +416,7 @@ pub async fn reset_mfa(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -472,7 +460,7 @@ pub async fn reissue_tokens(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -512,7 +500,7 @@ pub async fn unlock(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -551,7 +539,7 @@ pub async fn delete(
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

@@ -59,7 +59,8 @@ pub async fn audit_logs(
     headers: HeaderMap,
     Query(form): Query<AuditForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -139,7 +140,8 @@ pub async fn application_logs(
     headers: HeaderMap,
     Query(form): Query<ApplicationLogForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -197,7 +199,8 @@ pub async fn client_status(
     Extension(tenant): Extension<WebTenant>,
     headers: HeaderMap,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -381,7 +384,8 @@ pub async fn version(
     Extension(tenant): Extension<WebTenant>,
     headers: HeaderMap,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -415,7 +419,7 @@ pub async fn current_build(
     headers: HeaderMap,
 ) -> Response {
     if let AdminResolution::Reject(resp) =
-        resolve_admin(&state, &correlation, &tenant, &headers).await
+        resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
     {
         return resp;
     }

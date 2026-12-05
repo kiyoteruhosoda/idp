@@ -18,6 +18,7 @@ use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{MemberActionForm, MemberNoteForm};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_clients_console::permission_error_key;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
@@ -66,7 +67,8 @@ pub async fn list(
     headers: HeaderMap,
     Query(query): Query<ListQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(a) => a,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -162,7 +164,8 @@ pub async fn service_account_detail(
     Path((_, client_id)): Path<(String, String)>,
     Query(query): Query<DetailQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(a) => a,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -269,10 +272,7 @@ pub async fn update_service_account_note(
     Form(form): Form<MemberNoteForm>,
 ) -> Response {
     write_note(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::ServiceAccount(&client_id),
         &form,
     )
@@ -292,10 +292,7 @@ pub async fn assign_service_account_application(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     change_assignment(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::ServiceAccount(&client_id),
         &application_id,
         &form,
@@ -317,10 +314,7 @@ pub async fn unassign_service_account_application(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     change_assignment(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         AccountTarget::ServiceAccount(&client_id),
         &application_id,
         &form,
@@ -363,16 +357,18 @@ impl AccountTarget<'_> {
 /// Writes an admin note (shared by people and service accounts. ADR-0063 / ADR-0065).
 ///
 /// After writing, return to the same single-item screen (returning to the list would prevent re-reading right away).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) async fn write_note(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     target: AccountTarget<'_>,
     form: &MemberNoteForm,
 ) -> Response {
-    match resolve_admin(state, correlation, tenant, headers).await {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
+    match resolve_admin(context).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -421,18 +417,20 @@ pub(crate) async fn write_note(
 /// Calls the same API as the app details screen (`/admin/applications/{id}/assignments`). Only the entry point is on the
 /// account side; the rules (being a member, being a service account, idempotency) exist only in one place in
 /// the api.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) async fn change_assignment(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     target: AccountTarget<'_>,
     application_id: &str,
     form: &MemberActionForm,
     assign: bool,
 ) -> Response {
-    match resolve_admin(state, correlation, tenant, headers).await {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
+    match resolve_admin(context).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

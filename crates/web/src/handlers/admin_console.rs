@@ -21,6 +21,7 @@ use crate::csrf::{admin_csrf_token, admin_csrf_valid, console_csrf_token, consol
 use crate::dto::{ForcedPasswordChangeForm, FormPageQuery, LoginForm, LogoutForm};
 use crate::error_pages;
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::{form_retry_error_key, forwarded_context, found, see_other};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -52,7 +53,8 @@ pub async fn home(
     Query(query): Query<FormPageQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(context) => context,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -78,7 +80,8 @@ pub async fn switch_tenant(
     Extension(tenant): Extension<WebTenant>,
     headers: HeaderMap,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(context) => context,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -553,12 +556,13 @@ impl AdminContext {
 
 /// Forwards the SSO cookie to the api to resolve the admin (unauthenticated → lead to login, insufficient permissions → 403 HTML).
 /// Each admin console screen is protected by this (equivalent to the api's `AdminHtmlSession`).
-pub(crate) async fn resolve_admin(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
-) -> AdminResolution {
+pub(crate) async fn resolve_admin(context: HandlerRef<'_>) -> AdminResolution {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let sso = cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default();
     let session = state
         .api

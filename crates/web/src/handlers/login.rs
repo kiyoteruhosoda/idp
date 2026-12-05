@@ -14,6 +14,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::dto::{LoginForm, LoginPageQuery};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::{form_retry_error_key, forwarded_context, found, portal, see_other};
 use crate::i18n::Messages;
 use crate::login_context::RpLoginContext;
@@ -48,11 +49,8 @@ pub async fn login_page(
     // move `auth_session_id` into a host-only cookie on our domain and remove it from the URL with a 303.
     if let Some(handle) = query.auth_session.filter(|h| !h.is_empty()) {
         return resume_authorize_handoff(
-            &state,
-            &correlation,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &client_ip,
-            &tenant,
-            &headers,
             handle,
         )
         .await;
@@ -65,16 +63,17 @@ pub async fn login_page(
         // Direct access without OIDC's `auth_session_id` is treated as the portal login for entering the IdP's own
         // account screen (so `/{tenant_id}/login` can be opened on its own).
         // Note: `Messages` (FluentBundle) is !Send, so it must not be created before crossing an await.
-        return portal::login_page(&state, &correlation, &tenant, &headers, error_key).await;
+        return portal::login_page(
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
+            error_key,
+        )
+        .await;
     };
     // Reopened after authenticating in another tab: continue authorization with that SSO session.
     // If it cannot continue (not signed in, `prompt=login` etc.), show the form as usual.
     if let Some(response) = continue_with_sso(
-        &state,
-        &correlation,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &client_ip,
-        &tenant,
-        &headers,
         &auth_session_id,
     )
     .await
@@ -107,18 +106,20 @@ pub async fn login_page(
 /// Resumes the `/authorize` hand-off (ADR-0018 decision 2). web reads our domain's `sso_session_id` and
 /// passes it to the api with the single-use handle. If SSO is valid, an RP URL with a code is returned and the flow
 /// completes without showing the login screen (same behavior as the SSO restoration the api used to do with cookies).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn resume_authorize_handoff(
-    state: &WebState,
-    correlation: &CorrelationId,
+    context: HandlerRef<'_>,
     client_ip: &ClientIp,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
     handle: String,
 ) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let ctx = forwarded_context(headers, correlation, client_ip);
     let sso_session_id = cookies::get(headers, cookies::SSO_SESSION_COOKIE);
-    let request = InternalAuthorizeResumeRequest {
+    let context = InternalAuthorizeResumeRequest {
         tenant_id: Some(tenant.0.clone()),
         handle,
         sso_session_id: sso_session_id.clone(),
@@ -127,7 +128,7 @@ async fn resume_authorize_handoff(
     };
     let outcome = match state
         .api
-        .authorize_resume(&ctx.correlation_id, &request)
+        .authorize_resume(&ctx.correlation_id, &context)
         .await
     {
         Ok(outcome) => outcome,
@@ -173,19 +174,21 @@ async fn resume_authorize_handoff(
 /// Without an SSO cookie at hand, the api is not called. When it cannot continue (not signed in, including api failures)
 /// it returns `None` and the caller draws the form — the screen is not broken here (even when hitting an old api without
 /// this endpoint during the few seconds of rollover, it just falls back to the usual form).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn continue_with_sso(
-    state: &WebState,
-    correlation: &CorrelationId,
+    context: HandlerRef<'_>,
     client_ip: &ClientIp,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
     auth_session_id: &str,
 ) -> Option<Response> {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let sso_session_id =
         cookies::get(headers, cookies::SSO_SESSION_COOKIE).filter(|s| !s.is_empty())?;
     let ctx = forwarded_context(headers, correlation, client_ip);
-    let request = InternalAuthorizeContinueRequest {
+    let context = InternalAuthorizeContinueRequest {
         tenant_id: Some(tenant.0.clone()),
         auth_session_id: auth_session_id.to_string(),
         sso_session_id: Some(sso_session_id.clone()),
@@ -194,7 +197,7 @@ async fn continue_with_sso(
     };
     let outcome = match state
         .api
-        .authorize_continue(&ctx.correlation_id, &request)
+        .authorize_continue(&ctx.correlation_id, &context)
         .await
     {
         Ok(outcome) => outcome,
@@ -341,7 +344,12 @@ pub async fn login(
 
     // A POST without OIDC's `auth_session_id` is processed as portal login (client-independent).
     if auth_session_id.is_none() {
-        return portal::login(&state, &correlation, &client_ip, &tenant, &headers, form).await;
+        return portal::login(
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
+            &client_ip,
+            form,
+        )
+        .await;
     }
 
     let request = InternalAuthenticateRequest {

@@ -39,3 +39,28 @@ impl FromRequestParts<WebState> for HandlerContext {
         })
     }
 }
+
+/// The same four values, borrowed: what the helpers behind the handlers take.
+#[derive(Clone, Copy)]
+pub struct HandlerRef<'a> {
+    pub state: &'a WebState,
+    pub correlation: &'a CorrelationId,
+    pub tenant: &'a WebTenant,
+    pub headers: &'a HeaderMap,
+}
+
+impl<'a> HandlerRef<'a> {
+    pub fn new(
+        state: &'a WebState,
+        correlation: &'a CorrelationId,
+        tenant: &'a WebTenant,
+        headers: &'a HeaderMap,
+    ) -> Self {
+        Self {
+            state,
+            correlation,
+            tenant,
+            headers,
+        }
+    }
+}

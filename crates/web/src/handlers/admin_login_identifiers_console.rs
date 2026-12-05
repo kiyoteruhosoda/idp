@@ -78,7 +78,8 @@ pub async fn list(
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Query(query): Query<ViewQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -147,7 +148,7 @@ pub async fn add(
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Form(form): Form<AddForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -185,7 +186,7 @@ pub async fn set_active(
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<ActiveForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -225,7 +226,7 @@ pub async fn promote_primary_email(
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<PromotePrimaryEmailForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -258,7 +259,7 @@ pub async fn delete(
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<DeleteForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

@@ -27,7 +27,14 @@ const SIGNING_KEYS_SEGMENT: &str = "/admin/signing-keys";
 
 macro_rules! admin_or_return {
     ($state:expr, $correlation:expr, $tenant:expr, $headers:expr) => {
-        match resolve_admin($state, $correlation, $tenant, $headers).await {
+        match resolve_admin($crate::handler_context::HandlerRef::new(
+            $state,
+            $correlation,
+            $tenant,
+            $headers,
+        ))
+        .await
+        {
             AdminResolution::Ok(uid) => uid,
             AdminResolution::Reject(resp) => return resp,
         }

@@ -66,7 +66,8 @@ pub async fn list(
     headers: HeaderMap,
     Query(query): Query<AuthenticationPolicyQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -129,7 +130,7 @@ pub async fn create(
     headers: HeaderMap,
     Form(form): Form<AdminAuthenticationPolicyForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -163,7 +164,7 @@ pub async fn update(
     Path((_tenant_id, policy_id)): Path<(String, String)>,
     Form(form): Form<AdminAuthenticationPolicyForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -207,7 +208,7 @@ pub async fn delete(
     Path((_tenant_id, policy_id)): Path<(String, String)>,
     Form(form): Form<AdminAuthenticationPolicyDeleteForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

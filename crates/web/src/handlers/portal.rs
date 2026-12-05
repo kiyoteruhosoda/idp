@@ -15,6 +15,7 @@ use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_valid, portal_csrf_token, portal_csrf_valid};
 use crate::dto::{ForcedPasswordChangeForm, LoginForm, LogoutForm, PortalTotpForm};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::{forwarded_context, found, see_other};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -42,13 +43,13 @@ const PORTAL_MFA_TTL_SECS: u64 = 300;
 
 /// Portal login form (`GET /{tenant_id}/login`, without `auth_session_id`).
 /// `error_key` is the error banner when returning via PRG (CSRF mismatch → `?error=csrf`).
-pub async fn login_page(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
-    error_key: Option<&str>,
-) -> Response {
+pub async fn login_page(context: HandlerRef<'_>, error_key: Option<&str>) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     // External IdP buttons (AP10). Even if they cannot be fetched, password login is shown (fail-soft).
     // Messages is !Send, so finish this before the api await.
     let external_providers = load_external_providers(state, correlation, tenant).await;
@@ -84,14 +85,13 @@ pub async fn login_page(
 
 /// Performs portal login (`POST /{tenant_id}/login`, without `auth_session_id`).
 #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
-pub async fn login(
-    state: &WebState,
-    correlation: &CorrelationId,
-    client_ip: &ClientIp,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
-    form: LoginForm,
-) -> Response {
+pub async fn login(context: HandlerRef<'_>, client_ip: &ClientIp, form: LoginForm) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     // CSRF verification (recompute the token from the cookie seed and compare).
     let csrf_id = cookies::get(
         headers,
@@ -114,7 +114,7 @@ pub async fn login(
     let csrf = portal_csrf_token(&csrf_id.unwrap_or_default(), state.config.csrf_secret());
 
     let ctx = forwarded_context(headers, correlation, client_ip);
-    let request = InternalPortalAuthenticateRequest {
+    let context = InternalPortalAuthenticateRequest {
         tenant_id: Some(tenant.0.clone()),
         username: form.username,
         password: form.password,
@@ -123,7 +123,7 @@ pub async fn login(
     };
     let outcome = match state
         .api
-        .authenticate_portal(&ctx.correlation_id, &request)
+        .authenticate_portal(&ctx.correlation_id, &context)
         .await
     {
         Ok(o) => o,

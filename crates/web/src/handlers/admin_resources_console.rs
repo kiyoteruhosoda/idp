@@ -13,6 +13,7 @@ use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -30,7 +31,14 @@ const RESOURCES_SEGMENT: &str = "/admin/resources";
 
 macro_rules! admin_or_return {
     ($state:expr, $correlation:expr, $tenant:expr, $headers:expr) => {
-        match resolve_admin($state, $correlation, $tenant, $headers).await {
+        match resolve_admin($crate::handler_context::HandlerRef::new(
+            $state,
+            $correlation,
+            $tenant,
+            $headers,
+        ))
+        .await
+        {
             AdminResolution::Ok(uid) => uid,
             AdminResolution::Reject(resp) => return resp,
         }
@@ -86,11 +94,8 @@ pub async fn register(
 
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return reload_with_error(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &sso,
             "admin-error-csrf",
         )
@@ -111,7 +116,13 @@ pub async fn register(
         // Input errors (not an absolute URI / reserved = 400, already registered = 409) show the api's message
         // as is. Copying the checks into web would split the rules into two places and one would go stale.
         Err(AdminApiError::Validation(m) | AdminApiError::Conflict(m)) => {
-            reload_with_error(&state, &correlation, &tenant, &admin, &headers, &sso, &m).await
+            reload_with_error(
+                HandlerRef::new(&state, &correlation, &tenant, &headers),
+                &admin,
+                &sso,
+                &m,
+            )
+            .await
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
@@ -147,11 +158,8 @@ pub async fn set_status(
 
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return reload_with_error(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &sso,
             "admin-error-csrf",
         )
@@ -168,11 +176,8 @@ pub async fn set_status(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &sso,
         result.map(|_| ()),
     )
@@ -192,11 +197,8 @@ pub async fn delete(
 
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return reload_with_error(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &sso,
             "admin-error-csrf",
         )
@@ -212,11 +214,8 @@ pub async fn delete(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &sso,
         result,
     )
@@ -225,25 +224,22 @@ pub async fn delete(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn finish(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     sso: &str,
     result: Result<(), AdminApiError>,
 ) -> Response {
+    let HandlerRef {
+        tenant, headers, ..
+    } = context;
     match result {
         Ok(()) => redirect(tenant),
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(headers));
             not_found(&messages, tenant, admin)
         }
-        Err(AdminApiError::Validation(m)) => {
-            reload_with_error(state, correlation, tenant, admin, headers, sso, &m).await
-        }
+        Err(AdminApiError::Validation(m)) => reload_with_error(context, admin, sso, &m).await,
         Err(e) => {
             let messages = Messages::new(locale(headers));
             map_error(&messages, tenant, admin, headers, e)
@@ -252,16 +248,18 @@ async fn finish(
 }
 
 /// Re-fetches the list and re-renders with an error (not PRG, so the reason is shown while keeping the input).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn reload_with_error(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     sso: &str,
     error: &str,
 ) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let resources = state
         .api
         .list_resources(AdminCall::new(&correlation.0, &tenant.0, sso))

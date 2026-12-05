@@ -155,10 +155,7 @@ pub async fn set_status(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::MANAGE_AUTHENTICATORS,
         &base,
     )
@@ -224,10 +221,7 @@ pub async fn issue_recovery_codes(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::MANAGE_AUTHENTICATORS,
         &base,
     )
@@ -379,10 +373,7 @@ pub async fn start_phone_registration(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::MANAGE_AUTHENTICATORS,
         &base,
     )

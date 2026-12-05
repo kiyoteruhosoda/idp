@@ -15,6 +15,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid, login_csrf_valid};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -492,10 +493,7 @@ pub async fn confirm(
         )));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::REGISTER_DEVICE,
         &page,
     )
@@ -565,10 +563,7 @@ pub async fn revoke_key(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::REVOKE_SESSION,
         &format!("{base}#devices"),
     )

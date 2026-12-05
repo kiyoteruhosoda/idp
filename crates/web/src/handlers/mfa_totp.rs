@@ -16,6 +16,7 @@ use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::dto::{FormPageQuery, TotpConfirmForm, TotpDeleteForm};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::step_up::{self, MANAGE_AUTHENTICATORS};
 use crate::handlers::{form_retry_error_key, forwarded_context, found, see_other};
 use crate::i18n::Messages;
@@ -52,10 +53,7 @@ pub async fn setup_page(
     // Adding an authenticator is subject to step-up (AP5). If a stolen session could add its own authenticator,
     // it would afterwards act as a legitimate credential.
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/mfa/totp/setup", tenant.prefix()),
     )
@@ -154,10 +152,7 @@ pub async fn setup_confirm(
     }
     // This POST is what enables the authenticator (the screen gate alone cannot protect it; same reason as passkey).
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/account/mfa/totp/setup", tenant.prefix()),
     )
@@ -267,10 +262,7 @@ pub async fn setup_delete(
     }
     // Deleting an authenticator is also subject to step-up (AP5). If MFA can be removed, single-factor sign-in is possible from then on.
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         MANAGE_AUTHENTICATORS,
         &format!("{}/settings", tenant.prefix()),
     )
