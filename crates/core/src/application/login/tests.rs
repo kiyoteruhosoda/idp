@@ -15,13 +15,15 @@ fn csrf_token_is_deterministic_and_session_bound() {
 // ── SEC3: a password success awaiting MFA does not clear the failure counter ──────────────
 
 use crate::application::code_issuance::CodeIssuanceService;
+use crate::application::tenant_settings::testing::CapturingSink;
 use crate::domain::authentication_policy::AuthenticationPolicy;
+use crate::domain::authentication_policy::{PolicyConditions, PolicyEffect, RequiredMethods};
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::consent::ClientConsent;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::repositories::{
-    AuditLogSink, AuthenticationPolicyRepository, AuthorizationCodeRepository,
-    ClientConsentRepository, SsoSessionRepository,
+    AuthenticationPolicyRepository, AuthorizationCodeRepository, ClientConsentRepository,
+    SsoSessionRepository,
 };
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
@@ -67,15 +69,6 @@ struct AllowAll;
 impl LoginRateLimiter for AllowAll {
     fn check_and_record(&self, _key: &str, _now: OffsetDateTime) -> bool {
         true
-    }
-}
-
-#[derive(Default)]
-struct DiscardingSink;
-#[async_trait]
-impl AuditLogSink for DiscardingSink {
-    async fn record(&self, _event: &crate::domain::audit::AuditEvent) -> DomainResult<()> {
-        Ok(())
     }
 }
 
@@ -246,7 +239,9 @@ impl ClientConsentRepository for FakeConsents {
 }
 
 #[derive(Default)]
-struct FakePolicies;
+struct FakePolicies {
+    rows: Mutex<Vec<AuthenticationPolicy>>,
+}
 #[async_trait]
 impl AuthenticationPolicyRepository for FakePolicies {
     async fn create(&self, _p: &AuthenticationPolicy) -> DomainResult<()> {
@@ -259,7 +254,7 @@ impl AuthenticationPolicyRepository for FakePolicies {
         &self,
         _t: TenantId,
     ) -> DomainResult<Vec<AuthenticationPolicy>> {
-        Ok(Vec::new())
+        Ok(self.rows.lock().unwrap().clone())
     }
     async fn find_by_id(
         &self,
@@ -307,6 +302,8 @@ struct Harness {
     service: LoginService,
     users: Arc<FakeUsers>,
     auth_sessions: Arc<InMemoryAuthSessions>,
+    policies: Arc<FakePolicies>,
+    sink: Arc<CapturingSink>,
     tenant: TenantContext,
     user_id: Uuid,
 }
@@ -348,7 +345,9 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
     ]));
 
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
-    let audit = Arc::new(AuditService::new(Arc::new(DiscardingSink), clock.clone()));
+    let sink = Arc::new(CapturingSink::default());
+    let audit = Arc::new(AuditService::new(sink.clone(), clock.clone()));
+    let policies = Arc::new(FakePolicies::default());
     let code_issuance = Arc::new(CodeIssuanceService::new(
         Arc::new(FakeCodes),
         crate::application::application_access::test_support::allow_everything(audit.clone()),
@@ -366,7 +365,7 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
             confirmed: has_totp,
         }),
         crate::application::authentication_policy_gate::test_support::gate(
-            Arc::new(FakePolicies),
+            policies.clone(),
             settings.clone(),
             audit.clone(),
         ),
@@ -390,6 +389,8 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
         service,
         users,
         auth_sessions,
+        policies,
+        sink,
         tenant: TenantContext::new(tenant_id),
         user_id,
     }
@@ -397,6 +398,10 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
 
 impl Harness {
     async fn login(&self) -> LoginOutcome {
+        self.login_as("user", "correct-password").await
+    }
+
+    async fn login_as(&self, username: &str, password: &str) -> LoginOutcome {
         let ctx = RequestContext {
             correlation_id: "test-correlation".to_string(),
             ip_address: Some("203.0.113.10".to_string()),
@@ -407,8 +412,8 @@ impl Harness {
                 self.tenant,
                 LoginCommand {
                     auth_session_id: Some(SESSION_ID.to_string()),
-                    username: "user".to_string(),
-                    password: "correct-password".to_string(),
+                    username: username.to_string(),
+                    password: password.to_string(),
                     csrf_token: csrf_token(SESSION_ID, &CSRF_KEY),
                 },
                 &ctx,
@@ -502,4 +507,173 @@ async fn completed_single_factor_login_resets_the_failure_counter() {
     );
     assert_eq!(h.failed_count(), 0);
     let _ = h.user_id;
+}
+
+// ── Audit trail, failure counter and policies (task #1182) ────────────────────────────────────────────
+
+impl Harness {
+    /// The recorded audit events in order, as `"<event type> <reason>"` (or just the type without a reason).
+    fn trail(&self) -> Vec<String> {
+        self.sink
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| match &e.reason {
+                Some(reason) => format!("{} {reason}", e.event_type.as_str()),
+                None => e.event_type.as_str().to_string(),
+            })
+            .collect()
+    }
+
+    fn add_policy(&self, code: &str, effect: PolicyEffect, params: Option<RequiredMethods>) {
+        self.policies
+            .rows
+            .lock()
+            .unwrap()
+            .push(AuthenticationPolicy {
+                id: Uuid::now_v7(),
+                tenant_id: self.tenant.tenant_id(),
+                policy_code: code.to_string(),
+                policy_name: code.to_string(),
+                priority: 10,
+                enabled: true,
+                effect,
+                effect_params: params,
+                conditions: PolicyConditions::default(),
+                created_at: now(),
+                updated_at: now(),
+            });
+    }
+}
+
+#[tokio::test]
+async fn unknown_user_spends_one_password_check() {
+    let h = harness(false, 0);
+    VERIFIES.with(|n| n.set(0));
+    assert!(matches!(
+        h.login_as("nobody", "correct-password").await,
+        LoginOutcome::InvalidCredentials
+    ));
+    assert_eq!(VERIFIES.with(|n| n.get()), 1);
+    assert_eq!(h.trail(), ["login.failed unknown_user"]);
+}
+
+#[tokio::test]
+async fn locked_and_disabled_accounts_are_audited_with_their_reason() {
+    let h = harness(false, 0);
+    h.users.rows.lock().unwrap()[0].status = UserStatus::Disabled;
+    h.login().await;
+    assert_eq!(h.trail(), ["login.failed account_not_active"]);
+
+    let h = harness(false, 3);
+    h.users.rows.lock().unwrap()[0].locked_until = Some(now() + time::Duration::hours(1));
+    h.login().await;
+    assert_eq!(h.trail(), ["login.locked account_locked"]);
+    assert_eq!(h.failed_count(), 3);
+}
+
+#[tokio::test]
+async fn wrong_password_counts_one_failure() {
+    let h = harness(false, 2);
+    assert!(matches!(
+        h.login_as("user", "wrong").await,
+        LoginOutcome::InvalidCredentials
+    ));
+    assert_eq!(h.trail(), ["login.failed invalid_password"]);
+    assert_eq!(h.failed_count(), 3);
+}
+
+#[tokio::test]
+async fn wrong_password_reaching_the_threshold_locks() {
+    // The built-in `LOGIN_MAX_FAILED_ATTEMPTS` is 10.
+    let h = harness(false, 9);
+    assert!(matches!(
+        h.login_as("user", "wrong").await,
+        LoginOutcome::Locked
+    ));
+    assert_eq!(
+        h.trail(),
+        [
+            "login.failed invalid_password",
+            "login.locked too_many_failures"
+        ]
+    );
+    assert_eq!(h.failed_count(), 10);
+}
+
+#[tokio::test]
+async fn unverified_email_is_refused_and_keeps_the_counter() {
+    let h = harness(false, 4);
+    h.users.rows.lock().unwrap()[0].email_verified = false;
+    assert!(matches!(
+        h.login().await,
+        LoginOutcome::EmailVerificationRequired
+    ));
+    assert_eq!(h.trail(), ["login.failed email_not_verified"]);
+    assert_eq!(h.failed_count(), 4, "SEC3: not reset before completion");
+}
+
+#[tokio::test]
+async fn policy_deny_refuses_and_keeps_the_counter() {
+    let h = harness(false, 4);
+    h.add_policy("block-all", PolicyEffect::Deny, None);
+    assert!(matches!(h.login().await, LoginOutcome::PolicyDenied));
+    assert_eq!(h.trail(), ["login.policy_denied policy=block-all"]);
+    assert_eq!(h.failed_count(), 4, "SEC3: not reset before completion");
+}
+
+#[tokio::test]
+async fn required_mfa_without_totp_asks_for_enrollment() {
+    let h = harness(false, 4);
+    h.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
+    assert!(matches!(
+        h.login().await,
+        LoginOutcome::MfaEnrollmentRequired
+    ));
+    assert_eq!(
+        h.trail(),
+        ["login.policy_denied policy=need-mfa reason=mfa_not_enrolled"]
+    );
+    assert_eq!(h.failed_count(), 4);
+}
+
+#[tokio::test]
+async fn required_mfa_with_totp_goes_to_the_second_step() {
+    let h = harness(true, 0);
+    h.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
+    assert!(matches!(h.login().await, LoginOutcome::MfaRequired { .. }));
+    assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
+}
+
+#[tokio::test]
+async fn required_method_the_password_cannot_meet_is_refused() {
+    let h = harness(false, 4);
+    h.add_policy(
+        "need-key",
+        PolicyEffect::RequireSpecificMethod,
+        Some(RequiredMethods {
+            methods: vec![AuthenticationMethod::WebAuthn],
+            user_verification: false,
+        }),
+    );
+    assert!(matches!(h.login().await, LoginOutcome::PolicyDenied));
+    assert_eq!(
+        h.trail(),
+        ["login.policy_denied policy=need-key reason=method_required required=webauthn"]
+    );
+    assert_eq!(h.failed_count(), 4);
+}
+
+#[tokio::test]
+async fn completed_login_audits_the_session_before_the_success() {
+    let h = harness(false, 0);
+    assert!(matches!(h.login().await, LoginOutcome::Success { .. }));
+    let trail = h.trail();
+    let created = trail.iter().position(|e| e == "sso_session.created");
+    let succeeded = trail.iter().position(|e| e == "login.succeeded");
+    assert!(
+        created.is_some() && created < succeeded,
+        "sso_session.created then login.succeeded: {trail:?}"
+    );
 }
