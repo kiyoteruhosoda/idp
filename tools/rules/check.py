@@ -13,8 +13,8 @@ What it does (design: Wiki "Rust のコーディング規約を機械で守ら�
   - a workspace crate depending on a crate it is not allowed to (Cargo.toml, exact),
   - a dependency whose name is forbidden for that crate (Cargo.toml, exact),
   - a module referring to a layer it may not use, a forbidden path in a directory (text scan
-    of the source without comments, strings and #[cfg(test)] items: aliases, glob imports,
-    macros and re-exports can slip through).
+    of the source without comments, strings and #[cfg(test)] items, with grouped `use`
+    spelled out: aliases, glob imports, `super::` paths, macros and re-exports can slip through).
   The count may not grow either, and the tables may not be widened.
 * Fails outright on anything that loosens the rules: a governed lint removed or allowed,
   a threshold raised, a member crate without `[lints] workspace = true`, a crate-level
@@ -637,10 +637,10 @@ def without_test_items(code: str) -> str:
             continue
         i = match.end()
         while (attr := _NEXT_ATTR.match(code, i)) is not None:
-            i = match_close(code, attr.end() - 1) + 1
+            i = match_close(code, attr.end() - 1)
         brace, semi = code.find("{", i), code.find(";", i)
         if brace >= 0 and (semi < 0 or brace < semi):
-            end = match_close(code, brace) + 1
+            end = match_close(code, brace)
         else:
             end = len(code) if semi < 0 else semi + 1
         out.append(code[at:match.start()])
@@ -648,6 +648,34 @@ def without_test_items(code: str) -> str:
         at = end
     out.append(code[at:])
     return "".join(out)
+
+
+_USE = re.compile(r"\buse\s+([^;]*);")
+
+
+def _expand_use(tree: str) -> list[str]:
+    """`a::{b, c::{d, self}}` -> [`a::b`, `a::c::d`, `a::c::self`]."""
+    paths = []
+    for item in split_top_level(tree):
+        item = item.strip()
+        brace = item.find("{")
+        if brace < 0:
+            if item:
+                paths.append(item)
+            continue
+        close = match_close(item, brace)
+        prefix = "".join(item[:brace].split())
+        paths.extend(prefix + rest for rest in _expand_use(item[brace + 1:close - 1]))
+    return paths
+
+
+def flatten_uses(code: str) -> str:
+    """Rewrite every `use` so that each imported path is spelled out in full.
+
+    `use crate::{infra::{a, b}, types::C};` hides `crate::infra` from a text search; after this
+    it reads `use crate::infra::a; use crate::infra::b; use crate::types::C;`.
+    """
+    return _USE.sub(lambda m: " ".join(f"use {path};" for path in _expand_use(m.group(1))), code)
 
 
 def _path_pattern(path: str) -> re.Pattern:
@@ -663,7 +691,7 @@ def source_violations(rel: str, code: str, layers: Layers, tree: Tree) -> None:
     relevant_forbid = [(where, rule) for where, rule in layers.forbid.items() if _under(rel, where)]
     if not relevant_modules and not relevant_forbid:
         return
-    code = without_test_items(code)
+    code = flatten_uses(without_test_items(code))
     for where, table in relevant_modules:
         inner = rel[len(where) + 1:]
         module = inner.split("/")[0].removesuffix(".rs")

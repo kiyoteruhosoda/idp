@@ -6,7 +6,7 @@
 
 use crate::domain::rate_limit::LoginRateLimiter;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use time::{Duration, OffsetDateTime};
 
 pub struct InMemoryLoginRateLimiter {
@@ -23,6 +23,17 @@ impl InMemoryLoginRateLimiter {
             attempts: Mutex::new(HashMap::new()),
         }
     }
+}
+
+/// A limiter of its own for one use (the token endpoints keep theirs apart from login), from a
+/// `(max attempts, window)` setting. A window too large to convert falls back to 60 seconds.
+pub fn per_source_limiter(
+    (max_attempts, window): (usize, std::time::Duration),
+) -> Arc<dyn LoginRateLimiter> {
+    Arc::new(InMemoryLoginRateLimiter::new(
+        max_attempts,
+        Duration::try_from(window).unwrap_or_else(|_| Duration::seconds(60)),
+    ))
 }
 
 impl LoginRateLimiter for InMemoryLoginRateLimiter {

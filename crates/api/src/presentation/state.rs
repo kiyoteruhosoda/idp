@@ -91,6 +91,7 @@ use crate::application::userinfo::UserInfoService;
 use crate::config::Config;
 use crate::domain::cache::Cache;
 use crate::domain::clock::Clock;
+use crate::domain::database_probe::DatabaseProbe;
 use crate::domain::id_generator::IdGenerator;
 use crate::domain::repositories::{
     AccountNoteRepository, SignInHistoryRepository, UserDeviceRepository, UserPermissionRepository,
@@ -100,12 +101,12 @@ use crate::domain::tenant::{Tenant, TenantId};
 use crate::infrastructure::backchannel_logout::ReqwestBackchannelLogoutSender;
 use crate::infrastructure::breached_password::RangeApiBreachedPasswordChecker;
 use crate::infrastructure::cache::InMemoryTtlCache;
-use crate::infrastructure::db::Db;
+use crate::infrastructure::db::{Db, SqlxDatabaseProbe};
 use crate::infrastructure::external_oidc::ReqwestExternalOidcClient;
 use crate::infrastructure::id_generator::UuidV7Generator;
 use crate::infrastructure::mailer::LettreSmtpMailer;
 use crate::infrastructure::password::Argon2PasswordHasher;
-use crate::infrastructure::rate_limit::InMemoryLoginRateLimiter;
+use crate::infrastructure::rate_limit::{per_source_limiter, InMemoryLoginRateLimiter};
 use crate::infrastructure::repositories::account_note::SqlxAccountNoteRepository;
 use crate::infrastructure::repositories::account_query::SqlxAccountQuery;
 use crate::infrastructure::repositories::app_approver::{
@@ -181,7 +182,8 @@ const PASSWORD_RESET_RATE_LIMIT_WINDOW_MINUTES: i64 = 15;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub pool: Db,
+    /// The database as health reporting sees it (reachability, schema version).
+    pub database: Arc<dyn DatabaseProbe>,
     pub config: Arc<Config>,
     /// Process start time. Kept so `/internal/health` can report uptime (ADR-0031).
     /// Whether a restart happened cannot be told from the version alone.
@@ -1340,14 +1342,15 @@ impl AppState {
         // Load gate for the token endpoints (SEC10). Limits concurrent Argon2 verifications and
         // requests per source.
         let token_endpoint_load = Arc::new(
-            crate::presentation::token_endpoint_load::TokenEndpointLoadGate::from_config(
-                &config,
+            crate::presentation::token_endpoint_load::TokenEndpointLoadGate::new(
+                config.token_endpoint_max_concurrency(),
+                config.token_endpoint_rate_limit().map(per_source_limiter),
                 clock.clone(),
             ),
         );
 
         Self {
-            pool,
+            database: Arc::new(SqlxDatabaseProbe::new(pool)),
             config,
             started_at,
             clock: clock.clone(),
@@ -1435,12 +1438,6 @@ impl AppState {
 /// TTLs are second-precision, so rounding does not matter (saturates at the maximum on overflow).
 fn time_from_std(d: std::time::Duration) -> time::Duration {
     time::Duration::try_from(d).unwrap_or(time::Duration::MAX)
-}
-
-impl FromRef<AppState> for Db {
-    fn from_ref(state: &AppState) -> Db {
-        state.pool.clone()
-    }
 }
 
 impl FromRef<AppState> for Arc<RegisterService> {

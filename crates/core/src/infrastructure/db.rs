@@ -1,6 +1,9 @@
 //! MariaDB connection pool and schema version check at startup.
 
 use crate::config::Config;
+use crate::domain::database_probe::DatabaseProbe;
+use crate::domain::error::{DomainError, Result as DomainResult};
+use async_trait::async_trait;
 use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
 use sqlx::Executor;
 
@@ -52,6 +55,63 @@ pub async fn applied_schema_version(pool: &Db) -> anyhow::Result<Option<i64>> {
                  (has `sqlx migrate run` been executed against this database?): {e}"
             )
         })
+}
+
+/// Sqlx implementation of [`DatabaseProbe`].
+pub struct SqlxDatabaseProbe {
+    pool: Db,
+}
+
+impl SqlxDatabaseProbe {
+    pub fn new(pool: Db) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl DatabaseProbe for SqlxDatabaseProbe {
+    async fn ping(&self) -> DomainResult<()> {
+        sqlx::query("SELECT 1")
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(|e| DomainError::Repository(e.to_string()))
+    }
+
+    async fn applied_schema_version(&self) -> DomainResult<Option<i64>> {
+        applied_schema_version(&self.pool)
+            .await
+            .map_err(|e| DomainError::Repository(e.to_string()))
+    }
+
+    fn expected_schema_version(&self) -> Option<i64> {
+        embedded_schema_version()
+    }
+}
+
+/// Interval for observing DB pool connections. Exhaustion only matters after lasting tens of seconds, so 10 seconds is enough.
+const POOL_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Spawns a task that periodically observes the sqlx connection pool's connection count.
+///
+/// The gauge is not "written on each use" because pool exhaustion is a value we want to see precisely
+/// **while nothing is happening** (when exhausted and requests are waiting, the recorder is waiting too).
+pub fn spawn_pool_metrics(pool: Db) {
+    tokio::spawn(async move {
+        loop {
+            metrics::gauge!(
+                crate::metrics::DB_POOL_CONNECTIONS,
+                "state" => crate::metrics::DB_POOL_STATE_TOTAL,
+            )
+            .set(pool.size() as f64);
+            metrics::gauge!(
+                crate::metrics::DB_POOL_CONNECTIONS,
+                "state" => crate::metrics::DB_POOL_STATE_IDLE,
+            )
+            .set(pool.num_idle() as f64);
+            tokio::time::sleep(POOL_SAMPLE_INTERVAL).await;
+        }
+    });
 }
 
 pub async fn verify_schema_version(pool: &Db) -> anyhow::Result<()> {

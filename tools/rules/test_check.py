@@ -231,7 +231,7 @@ application = ["domain"]
 infrastructure = ["domain", "application"]
 
 [layers.forbid."crates/core/src/domain"]
-paths = ["sqlx", "OffsetDateTime::now_utc"]
+paths = ["sqlx", "std::fs", "OffsetDateTime::now_utc"]
 allow_in = ["clock.rs"]
 """
 
@@ -262,6 +262,12 @@ class LayerRules(unittest.TestCase):
         self.assertIn("fn a()", kept)
         self.assertIn("fn c()", kept)
 
+    def test_grouped_use_is_spelled_out(self):
+        code = "use crate::{\n    error::E,\n    infra::{a::A, b::{self, B}},\n};\npub(crate) use std::fs;\nfn f() {}\n"
+        flat = check.flatten_uses(code)
+        for path in ("use crate::error::E;", "use crate::infra::a::A;", "use crate::infra::b::self;", "use crate::infra::b::B;", "use std::fs;", "fn f() {}"):
+            self.assertIn(path, flat)
+
     def test_a_layered_tree_that_follows_the_tables_passes(self):
         code, out = self.run_check(layered_tree(), base=layered_tree())
         self.assertEqual(code, 0, out)
@@ -276,6 +282,12 @@ class LayerRules(unittest.TestCase):
             "the application reaches for the database": ({"crates/core/src/application/login.rs": "use crate :: infrastructure::db;\n"}, 1, "-> infrastructure"),
             "a forbidden path in the domain": ({"crates/core/src/domain/user.rs": "fn q() { sqlx::query(); }\n"}, 1, "path: crates/core/src/domain/user.rs -> sqlx"),
             "one more of what was already there": ({"crates/core/src/domain/legacy.rs": "fn now() { time::OffsetDateTime::now_utc(); OffsetDateTime::now_utc(); }\n"}, 1, "2 references cross a layer boundary, 1 on the base"),
+            "the domain reaches outwards through a grouped use": (
+                {"crates/core/src/domain/user.rs": "use crate::{\n    domain::x::X,\n    infrastructure::{db::Db, cache},\n};\n"},
+                1,
+                "module: crates/core/src/domain/user.rs -> infrastructure (+2)",
+            ),
+            "a forbidden path through a grouped use": ({"crates/core/src/domain/user.rs": "use std::{fmt, fs::File};\n"}, 1, "-> std::fs"),
             "a table widened": ({"rules.toml": RULES + LAYERS.replace("domain = []", 'domain = ["infrastructure"]')}, 1, "domain may now use infrastructure"),
             "a crate allowed more": ({"rules.toml": RULES + LAYERS.replace("core = []", 'core = ["ui"]')}, 1, "core may now depend on ui"),
             "a forbidden path dropped": ({"rules.toml": RULES + LAYERS.replace('"sqlx", ', "")}, 1, "no longer forbids sqlx"),
