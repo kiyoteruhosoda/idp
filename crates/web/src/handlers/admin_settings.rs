@@ -19,8 +19,9 @@ use crate::dto::{
     SettingsQuery,
 };
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::handlers::found;
 use crate::i18n::Messages;
@@ -88,7 +89,7 @@ pub async fn page(
         Ok(t) => t,
         Err(AdminApiError::Unauthorized) => return redirect_to_login(&tenant),
         Err(AdminApiError::Forbidden) => return forbidden_response(&headers),
-        Err(_) => return internal_error(&messages, &tenant, &admin),
+        Err(_) => return internal_error(AdminPage::new(&messages, &tenant, &admin)),
     };
 
     let tenant_settings = match tenant_settings_result {
@@ -553,7 +554,12 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),

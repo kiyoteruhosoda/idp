@@ -1,6 +1,7 @@
 //! Shared by the clients console: parsing the forms, rendering the pages and the common responses.
 
 use super::*;
+use crate::handlers::admin_console::AdminPage;
 
 // ── Shared form representation and parsing ────────────────────────────────────────────────
 
@@ -144,12 +145,15 @@ pub(super) fn sso(headers: &HeaderMap) -> String {
 // ── Rendering ──────────────────────────────────────────────────────────────
 
 pub(super) fn render_list(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page_context: AdminPage<'_>,
     page: &ClientListView,
     offset: i64,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page_context;
     let list_href = ClientKind::RelyingParty.list_href(tenant);
     let links = crate::pagination::pager_links(&list_href, &[], offset, page.limit, page.total);
     render(&ClientsList {
@@ -167,15 +171,17 @@ pub(super) fn render_list(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) fn render_new_form(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     csrf: &str,
     values: &ClientFormValues,
     error_key: Option<&str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let error = error_key.map(|k| messages.get(k));
     render(&ClientForm {
         messages,
@@ -191,15 +197,17 @@ pub(super) fn render_new_form(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) fn render_new_form_with_message(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     csrf: &str,
     values: &ClientFormValues,
     error: &str,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&ClientForm {
         messages,
         tenant: &tenant.prefix(),
@@ -214,16 +222,18 @@ pub(super) fn render_new_form_with_message(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) fn render_edit_form(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     client: &ClientView,
     csrf: &str,
     values: &ClientFormValues,
     error: Option<String>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&ClientForm {
         messages,
         tenant: &tenant.prefix(),
@@ -244,9 +254,7 @@ pub(super) fn render_edit_form(
 
 #[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) fn render_detail(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     client: &ClientView,
     csrf: &str,
     permission_codes: &[String],
@@ -254,6 +262,11 @@ pub(super) fn render_detail(
     permissions_load_failed: bool,
     error_key: Option<&'static str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&ClientDetail {
         messages,
         tenant: &tenant.prefix(),
@@ -286,17 +299,13 @@ pub(super) fn is_system_client(client: &ClientView) -> bool {
 }
 
 pub(super) fn render_secret_result(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     created: &ClientCreatedView,
     is_new: bool,
 ) -> String {
     render_secret_page(
         ClientKind::of(&created.client),
-        messages,
-        tenant,
-        admin,
+        page,
         &created.client.client_id,
         created.client_secret.as_deref(),
         is_new,
@@ -304,33 +313,31 @@ pub(super) fn render_secret_result(
 }
 
 pub(super) fn render_rotated_result(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     client: &ClientView,
     secret: &str,
 ) -> String {
     render_secret_page(
         ClientKind::of(client),
-        messages,
-        tenant,
-        admin,
+        page,
         &client.client_id,
         Some(secret),
         false,
     )
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) fn render_secret_page(
     kind: ClientKind,
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     client_id: &str,
     secret: Option<&str>,
     is_new: bool,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let heading = if is_new {
         messages.get("admin-client-created-title")
     } else {
@@ -351,16 +358,19 @@ pub(super) fn render_secret_page(
 
 /// Maps the api's 401/403 to web screen behavior (lead to login / 403 screen). Anything else is 500.
 pub(super) fn map_data_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     headers: &HeaderMap,
     e: AdminApiError,
 ) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     match e {
         AdminApiError::Unauthorized => redirect_to_login(tenant),
         AdminApiError::Forbidden => forbidden_response(headers),
-        AdminApiError::NotFound => not_found(messages, tenant, admin),
+        AdminApiError::NotFound => not_found(page),
         other => {
             tracing::error!(error = ?debug_error(&other), "admin client console data error");
             let body = render(&ConsoleNotice {
@@ -393,21 +403,17 @@ pub(super) fn bad_request_form(html: String) -> Response {
     (StatusCode::BAD_REQUEST, Html(html)).into_response()
 }
 
-pub(super) fn bad_request_page(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    error_key: &str,
-) -> Response {
-    bad_request_page_msg(messages, tenant, admin, &messages.get(error_key))
+pub(super) fn bad_request_page(page: AdminPage<'_>, error_key: &str) -> Response {
+    let AdminPage { messages, .. } = page;
+    bad_request_page_msg(page, &messages.get(error_key))
 }
 
-pub(super) fn bad_request_page_msg(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    message: &str,
-) -> Response {
+pub(super) fn bad_request_page_msg(page: AdminPage<'_>, message: &str) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),
@@ -421,7 +427,12 @@ pub(super) fn bad_request_page_msg(
     (StatusCode::BAD_REQUEST, Html(body)).into_response()
 }
 
-pub(super) fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+pub(super) fn not_found(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),

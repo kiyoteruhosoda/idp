@@ -12,8 +12,9 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -39,7 +40,13 @@ pub async fn new_form(
     };
     let messages = Messages::new(locale(&headers));
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
-    Html(render_form(&messages, &tenant, &admin, &csrf, "", None)).into_response()
+    Html(render_form(
+        AdminPage::new(&messages, &tenant, &admin),
+        &csrf,
+        "",
+        None,
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,9 +74,7 @@ pub async fn create(
         let messages = Messages::new(locale(&headers));
         let csrf = console_csrf_from(&headers, state.config.csrf_secret());
         return bad_request(render_form(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &csrf,
             &form.invitee,
             Some("admin-error-csrf"),
@@ -102,9 +107,7 @@ pub async fn create(
         Err(AdminApiError::Validation(m)) | Err(AdminApiError::Conflict(m)) => {
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_form_with_message(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &csrf,
                 &form.invitee,
                 &m,
@@ -113,9 +116,7 @@ pub async fn create(
         Err(AdminApiError::NotFound) => {
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_form_with_message(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &csrf,
                 &form.invitee,
                 &messages.get("admin-invitations-error-notfound"),
@@ -124,9 +125,7 @@ pub async fn create(
         Err(_) => {
             let csrf = console_csrf_from(&headers, state.config.csrf_secret());
             bad_request(render_form_with_message(
-                &messages,
-                &tenant,
-                &admin,
+                AdminPage::new(&messages, &tenant, &admin),
                 &csrf,
                 &form.invitee,
                 &messages.get("admin-error-internal"),
@@ -135,15 +134,12 @@ pub async fn create(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
-fn render_form(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    csrf: &str,
-    invitee: &str,
-    error_key: Option<&str>,
-) -> String {
+fn render_form(page: AdminPage<'_>, csrf: &str, invitee: &str, error_key: Option<&str>) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let error = error_key.map(|k| messages.get(k));
     render(&InvitationForm {
         messages,
@@ -155,15 +151,12 @@ fn render_form(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
-fn render_form_with_message(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    csrf: &str,
-    invitee: &str,
-    error: &str,
-) -> String {
+fn render_form_with_message(page: AdminPage<'_>, csrf: &str, invitee: &str, error: &str) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&InvitationForm {
         messages,
         tenant: &tenant.prefix(),

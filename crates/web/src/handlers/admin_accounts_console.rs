@@ -20,8 +20,9 @@ use crate::dto::{MemberActionForm, MemberNoteForm};
 use crate::handler_context::HandlerContext;
 use crate::handler_context::HandlerRef;
 use crate::handlers::admin_clients_console::permission_error_key;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::handlers::admin_members_console::{error_key_for, notice_key_for};
 use crate::handlers::found;
@@ -97,9 +98,7 @@ pub async fn list(
     let messages = Messages::new(locale(&headers));
     match result {
         Ok(page) => Html(render_list(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &page,
             kind,
             &term,
@@ -110,7 +109,7 @@ pub async fn list(
         .into_response(),
         Err(AdminApiError::Unauthorized) => redirect_to_login(&tenant),
         Err(AdminApiError::Forbidden) => forbidden_response(&headers),
-        Err(_) => internal_error(&messages, &tenant, &admin),
+        Err(_) => internal_error(AdminPage::new(&messages, &tenant, &admin)),
     }
 }
 
@@ -190,7 +189,7 @@ pub async fn service_account_detail(
         }
         Err(_) => {
             let messages = Messages::new(locale(&headers));
-            return internal_error(&messages, &tenant, &admin);
+            return internal_error(AdminPage::new(&messages, &tenant, &admin));
         }
     };
     // Connection settings (auth method, kind) and admin permissions. If unreadable, fail the whole screen — confusing
@@ -210,7 +209,7 @@ pub async fn service_account_detail(
         }
         _ => {
             let messages = Messages::new(locale(&headers));
-            return internal_error(&messages, &tenant, &admin);
+            return internal_error(AdminPage::new(&messages, &tenant, &admin));
         }
     };
     // Grant candidates. The screen is drawn even if they cannot be fetched (checking/revoking held permissions can continue).
@@ -494,9 +493,7 @@ pub(crate) async fn change_assignment(
 /// Renders the list (including the kind options and building the pager links).
 #[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page_context: AdminPage<'_>,
     page: &AccountListView,
     kind: &str,
     term: &str,
@@ -504,6 +501,11 @@ fn render_list(
     error_key: Option<&str>,
     notice_key: Option<&str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page_context;
     let base = format!("{}{ACCOUNTS_SEGMENT}", tenant.prefix());
     let links = pager_links(
         &base,
@@ -584,7 +586,12 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),

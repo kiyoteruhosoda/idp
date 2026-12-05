@@ -10,8 +10,9 @@ use crate::api_client::AdminApiError;
 use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -92,14 +93,16 @@ pub async fn audit_logs(
     let messages = Messages::new(locale(&headers));
     match result {
         Ok(entries) => Html(render_audit(
-            &messages, &tenant, &admin, &form, offset, false, &entries,
+            AdminPage::new(&messages, &tenant, &admin),
+            &form,
+            offset,
+            false,
+            &entries,
         ))
         .into_response(),
         // Malformed from/to (api 400) → date error display, empty list.
         Err(AdminApiError::Validation(_)) => Html(render_audit(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &form,
             offset,
             true,
@@ -108,7 +111,7 @@ pub async fn audit_logs(
         .into_response(),
         Err(AdminApiError::Unauthorized) => redirect_to_login(&tenant),
         Err(AdminApiError::Forbidden) => forbidden_response(&headers),
-        Err(_) => internal_error(&messages, &tenant, &admin),
+        Err(_) => internal_error(AdminPage::new(&messages, &tenant, &admin)),
     }
 }
 
@@ -172,14 +175,16 @@ pub async fn application_logs(
     let messages = Messages::new(locale(&headers));
     match result {
         Ok(entries) => Html(render_application_logs(
-            &messages, &tenant, &admin, &form, offset, false, &entries,
+            AdminPage::new(&messages, &tenant, &admin),
+            &form,
+            offset,
+            false,
+            &entries,
         ))
         .into_response(),
         // Malformed from/to (api 400) → date error display, empty list.
         Err(AdminApiError::Validation(_)) => Html(render_application_logs(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &form,
             offset,
             true,
@@ -188,7 +193,7 @@ pub async fn application_logs(
         .into_response(),
         Err(AdminApiError::Unauthorized) => redirect_to_login(&tenant),
         Err(AdminApiError::Forbidden) => forbidden_response(&headers),
-        Err(_) => internal_error(&messages, &tenant, &admin),
+        Err(_) => internal_error(AdminPage::new(&messages, &tenant, &admin)),
     }
 }
 
@@ -211,10 +216,14 @@ pub async fn client_status(
         .await;
     let messages = Messages::new(locale(&headers));
     match result {
-        Ok(views) => Html(render_status(&messages, &tenant, &admin, &views)).into_response(),
+        Ok(views) => Html(render_status(
+            AdminPage::new(&messages, &tenant, &admin),
+            &views,
+        ))
+        .into_response(),
         Err(AdminApiError::Unauthorized) => redirect_to_login(&tenant),
         Err(AdminApiError::Forbidden) => forbidden_response(&headers),
-        Err(_) => internal_error(&messages, &tenant, &admin),
+        Err(_) => internal_error(AdminPage::new(&messages, &tenant, &admin)),
     }
 }
 
@@ -224,16 +233,18 @@ fn sso(headers: &HeaderMap) -> String {
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_audit(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     form: &AuditForm,
     offset: i64,
     date_error: bool,
     entries: &[AuditLogView],
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let (prev_href, next_href) = pager_links(tenant, form, offset, entries.len());
     render(&AuditLogs {
         messages,
@@ -288,16 +299,18 @@ fn audit_query_string(tenant: &WebTenant, form: &AuditForm, offset: i64) -> Stri
     format!("{}{AUDIT_SEGMENT}?{query}", tenant.prefix())
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_application_logs(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     form: &ApplicationLogForm,
     offset: i64,
     date_error: bool,
     entries: &[ApplicationLogEntryResponse],
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let (prev_href, next_href) = application_log_pager_links(tenant, form, offset, entries.len());
     render(&ApplicationLogs {
         messages,
@@ -355,12 +368,12 @@ fn application_log_query_string(
     format!("{}{APPLICATION_LOG_SEGMENT}?{query}", tenant.prefix())
 }
 
-fn render_status(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    views: &[ClientStatusResponse],
-) -> String {
+fn render_status(page: AdminPage<'_>, views: &[ClientStatusResponse]) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&ClientStatus {
         messages,
         tenant: &tenant.prefix(),
@@ -450,7 +463,12 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     let body = render(&ConsoleNotice {
         messages,
         tenant: &tenant.prefix(),
@@ -467,6 +485,7 @@ fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handlers::admin_console::AdminContext;
     use crate::i18n::Locale;
 
     fn tenant() -> WebTenant {
@@ -492,9 +511,11 @@ mod tests {
     fn audit_row_escapes_and_marks_failures() {
         let messages = Messages::new(Locale::Ja);
         let html = render_audit(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &AuditForm::default(),
             0,
             false,
@@ -511,9 +532,11 @@ mod tests {
     fn audit_shows_datetime_error_banner() {
         let messages = Messages::new(Locale::Ja);
         let html = render_audit(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &AuditForm::default(),
             0,
             true,
@@ -555,9 +578,11 @@ mod tests {
             },
         ];
         let html = render_status(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &views,
         );
         // Askama escapes HTML with numeric character references (`<` → `&#60;`).
@@ -589,9 +614,11 @@ mod tests {
     fn application_log_rows_escape_and_distinguish_levels() {
         let messages = Messages::new(Locale::Ja);
         let html = render_application_logs(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &ApplicationLogForm::default(),
             0,
             false,
@@ -615,9 +642,11 @@ mod tests {
     fn application_log_shows_datetime_error_banner() {
         let messages = Messages::new(Locale::Ja);
         let html = render_application_logs(
-            &messages,
-            &tenant(),
-            &AdminContext::for_test("admin-1", Some("Acme")),
+            AdminPage::new(
+                &messages,
+                &tenant(),
+                &AdminContext::for_test("admin-1", Some("Acme")),
+            ),
             &ApplicationLogForm::default(),
             0,
             true,

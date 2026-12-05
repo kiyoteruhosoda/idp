@@ -18,6 +18,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::{HandlerContext, HandlerRef};
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -79,7 +80,7 @@ pub async fn list(
             error: None,
         }))
         .into_response(),
-        Err(e) => map_error(&messages, &tenant, &admin, &headers, e),
+        Err(e) => map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -155,7 +156,7 @@ pub async fn create(
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_error(&messages, &tenant, &admin, &headers, e)
+            map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }

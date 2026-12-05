@@ -3,6 +3,7 @@
 use super::*;
 use crate::api_client::AdminCall;
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -20,7 +21,7 @@ pub(super) async fn finish(
         Ok(()) => redirect_detail(tenant, application_id),
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(headers));
-            not_found(&messages, tenant, admin)
+            not_found(AdminPage::new(&messages, tenant, admin))
         }
         // Input errors (400 / 409) show the api's message as is. Copying the checks into web would
         // split the rules into two places and one would go stale.
@@ -29,7 +30,7 @@ pub(super) async fn finish(
         }
         Err(e) => {
             let messages = Messages::new(locale(headers));
-            map_error(&messages, tenant, admin, headers, e)
+            map_error(AdminPage::new(&messages, tenant, admin), headers, e)
         }
     }
 }
@@ -64,11 +65,11 @@ pub(super) async fn render_detail_with(
         Ok(detail) => detail,
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(headers));
-            return not_found(&messages, tenant, admin);
+            return not_found(AdminPage::new(&messages, tenant, admin));
         }
         Err(e) => {
             let messages = Messages::new(locale(headers));
-            return map_error(&messages, tenant, admin, headers, e);
+            return map_error(AdminPage::new(&messages, tenant, admin), headers, e);
         }
     };
     // Only for "everyone", fetch the people currently in (the copy source. Decision 3 of ADR-0054).
@@ -194,7 +195,12 @@ pub(super) fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-pub(super) fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+pub(super) fn not_found(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::NOT_FOUND,
         Html(render(&ConsoleNotice {
@@ -211,25 +217,21 @@ pub(super) fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminCo
         .into_response()
 }
 
-pub(super) fn map_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    headers: &HeaderMap,
-    e: AdminApiError,
-) -> Response {
+pub(super) fn map_error(page: AdminPage<'_>, headers: &HeaderMap, e: AdminApiError) -> Response {
+    let AdminPage { tenant, .. } = page;
     match e {
         AdminApiError::Unauthorized => redirect_to_login(tenant),
         AdminApiError::Forbidden => forbidden_response(headers),
-        _ => internal_error(messages, tenant, admin),
+        _ => internal_error(page),
     }
 }
 
-pub(super) fn internal_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-) -> Response {
+pub(super) fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Html(render(&ConsoleNotice {

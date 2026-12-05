@@ -14,6 +14,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::HandlerRef;
+use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -62,15 +63,13 @@ pub async fn list(
     let csrf = console_csrf_from(&headers, state.config.csrf_secret());
     match result {
         Ok(list) => Html(render_list(
-            &messages,
-            &tenant,
-            &admin,
+            AdminPage::new(&messages, &tenant, &admin),
             &list.resources,
             &csrf,
             None,
         ))
         .into_response(),
-        Err(e) => map_error(&messages, &tenant, &admin, &headers, e),
+        Err(e) => map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e),
     }
 }
 
@@ -126,7 +125,7 @@ pub async fn register(
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
-            map_error(&messages, &tenant, &admin, &headers, e)
+            map_error(AdminPage::new(&messages, &tenant, &admin), &headers, e)
         }
     }
 }
@@ -237,12 +236,12 @@ async fn finish(
         Ok(()) => redirect(tenant),
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(headers));
-            not_found(&messages, tenant, admin)
+            not_found(AdminPage::new(&messages, tenant, admin))
         }
         Err(AdminApiError::Validation(m)) => reload_with_error(context, admin, sso, &m).await,
         Err(e) => {
             let messages = Messages::new(locale(headers));
-            map_error(&messages, tenant, admin, headers, e)
+            map_error(AdminPage::new(&messages, tenant, admin), headers, e)
         }
     }
 }
@@ -272,9 +271,7 @@ async fn reload_with_error(
     (
         StatusCode::BAD_REQUEST,
         Html(render_list(
-            &messages,
-            tenant,
-            admin,
+            AdminPage::new(&messages, tenant, admin),
             &resources,
             &csrf,
             Some(error),
@@ -291,15 +288,17 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
+    page: AdminPage<'_>,
     resources: &[ResourceView],
     csrf: &str,
     error: Option<&str>,
 ) -> String {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     render(&ResourcesList {
         messages,
         tenant: &tenant.prefix(),
@@ -310,7 +309,12 @@ fn render_list(
     })
 }
 
-fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn not_found(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::NOT_FOUND,
         Html(render(&ConsoleNotice {
@@ -327,21 +331,21 @@ fn not_found(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> R
         .into_response()
 }
 
-fn map_error(
-    messages: &Messages,
-    tenant: &WebTenant,
-    admin: &AdminContext,
-    headers: &HeaderMap,
-    e: AdminApiError,
-) -> Response {
+fn map_error(page: AdminPage<'_>, headers: &HeaderMap, e: AdminApiError) -> Response {
+    let AdminPage { tenant, .. } = page;
     match e {
         AdminApiError::Unauthorized => redirect_to_login(tenant),
         AdminApiError::Forbidden => forbidden_response(headers),
-        _ => internal_error(messages, tenant, admin),
+        _ => internal_error(page),
     }
 }
 
-fn internal_error(messages: &Messages, tenant: &WebTenant, admin: &AdminContext) -> Response {
+fn internal_error(page: AdminPage<'_>) -> Response {
+    let AdminPage {
+        messages,
+        tenant,
+        admin,
+    } = page;
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Html(render(&ConsoleNotice {

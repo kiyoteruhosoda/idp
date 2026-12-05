@@ -3,6 +3,8 @@ use crate::admin_dto::{
     AccountApplicationListView, AccountApplicationView, AccountNoteView, AccountView, ClientView,
     IdentityApplicationView, MemberView, ServiceAccountView,
 };
+use crate::handlers::admin_console::AdminContext;
+use crate::handlers::admin_console::AdminPage;
 use crate::i18n::Locale;
 
 fn tenant() -> WebTenant {
@@ -45,9 +47,11 @@ fn render_with(
     let messages = Messages::new(Locale::Ja);
     let total = accounts.len() as i64;
     render_list(
-        &messages,
-        &tenant(),
-        &AdminContext::for_test("admin-1", Some("Acme")),
+        AdminPage::new(
+            &messages,
+            &tenant(),
+            &AdminContext::for_test("admin-1", Some("Acme")),
+        ),
         &AccountListView {
             accounts,
             kinds: readable.iter().map(|k| k.to_string()).collect(),
