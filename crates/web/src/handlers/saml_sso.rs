@@ -12,26 +12,25 @@
 use super::{api_internal_error, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::dto::SamlContinueQuery;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, see_other};
 use crate::i18n::Messages;
-use crate::state::WebState;
 use crate::templates::{render, MessagePage, SamlPostPage};
-use crate::tenant::WebTenant;
 use assay_contracts::auth::{InternalSamlResumeRequest, InternalSamlResumeResponse};
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Query};
 use axum::http::header::CONTENT_SECURITY_POLICY;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn continue_sso(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Query(query): Query<SamlContinueQuery>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

@@ -10,6 +10,7 @@ use crate::api_client::AdminApiError;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{AdminSamlServiceProviderDeleteForm, AdminSamlServiceProviderForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
 use crate::handlers::found;
 use crate::i18n::Messages;
@@ -271,12 +272,13 @@ pub async fn import_metadata(
 }
 
 /// Updates an SP (`POST /{tenant_id}/admin/saml-clients/{id}/update`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, id)): Path<(String, String)>,
     Form(form): Form<AdminSamlServiceProviderForm>,
 ) -> Response {
@@ -329,12 +331,13 @@ pub async fn update(
 }
 
 /// Deletes an SP (`POST /{tenant_id}/admin/saml-clients/{id}/delete`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, id)): Path<(String, String)>,
     Form(form): Form<AdminSamlServiceProviderDeleteForm>,
 ) -> Response {

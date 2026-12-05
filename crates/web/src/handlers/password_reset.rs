@@ -13,17 +13,16 @@
 use super::internal_call_status;
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
+use crate::handler_context::HandlerContext;
 use crate::handlers::forwarded_context;
 use crate::i18n::{Locale, Messages};
-use crate::state::WebState;
 use crate::templates::{render, ForgotPassword, PasswordReset};
 use crate::tenant::WebTenant;
 use assay_contracts::auth::{
     InternalPasswordResetCompleteRequest, InternalPasswordResetCompleteResponse,
     InternalPasswordResetRequestRequest, InternalPasswordResetRequestResponse,
 };
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Query};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
@@ -58,13 +57,14 @@ pub async fn forgot_page(headers: HeaderMap) -> Response {
 }
 
 /// Submits a reset request (`POST /{tenant_id}/forgot-password`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn forgot_submit(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ForgotForm>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);
@@ -139,13 +139,14 @@ pub async fn reset_page(
 }
 
 /// Performs the reset (`POST /{tenant_id}/password-reset`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_submit(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ResetForm>,
 ) -> Response {
     if form.new_password != form.new_password_confirm {

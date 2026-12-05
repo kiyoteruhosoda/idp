@@ -13,6 +13,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::dto::{LoginForm, LoginPageQuery};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{form_retry_error_key, forwarded_context, found, portal, see_other};
 use crate::i18n::Messages;
 use crate::login_context::RpLoginContext;
@@ -32,14 +33,15 @@ use axum::Form;
 /// Shows the login form. The OIDC flow continues via the hand-off from the api's `/authorize`
 /// (the single-use handle `?auth_session=`; ADR-0018 decision 2) or the host-only `auth_session_id`
 /// cookie.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn login_page(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
     Extension(rp_context): Extension<RpLoginContext>,
-    headers: HeaderMap,
     Query(query): Query<LoginPageQuery>,
 ) -> Response {
     // Hand-off received: immediately exchange the handle via `/internal/authorize/resume` (including the SSO check),

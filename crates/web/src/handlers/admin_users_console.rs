@@ -12,6 +12,7 @@ use crate::api_client::AdminApiError;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -193,12 +194,13 @@ pub struct ViewQuery {
     pub saved: Option<String>,
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn view(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, user_id)): Path<(String, String)>,
     Query(query): Query<ViewQuery>,
 ) -> Response {
@@ -283,12 +285,13 @@ pub struct ProfileForm {
 /// Updates a user's profile (`POST /{tenant_id}/admin/users/{user_id}/profile`. MT25).
 /// Delegates to the api's `PATCH /admin/users/{user_id}/profile` and returns to the details screen via Post/Redirect/Get.
 /// Validation (email format, length, uniqueness) has the api as its single source; web only maps the result to an error query.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_profile(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<ProfileForm>,
 ) -> Response {
@@ -333,12 +336,13 @@ pub struct PermissionForm {
     pub csrf_token: String,
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<PermissionForm>,
 ) -> Response {
@@ -354,12 +358,13 @@ pub async fn grant(
     .await
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, user_id)): Path<(String, String)>,
     Form(form): Form<PermissionForm>,
 ) -> Response {

@@ -12,6 +12,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -136,13 +137,14 @@ pub async fn page(
 }
 
 /// Changes an authenticator's status (`POST /{tenant_id}/settings/authenticators/status`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_status(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<StatusForm>,
 ) -> Response {
     let base = format!("{}/settings/authenticators", tenant.prefix());
@@ -204,13 +206,14 @@ pub async fn set_status(
 ///
 /// The plaintext is **shown only in this response**. The result is rendered directly instead of PRG because a redirect
 /// would put the codes in the URL or in a server-side temporary store (neither should remain).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn issue_recovery_codes(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RecoveryCodesForm>,
 ) -> Response {
     let base = format!("{}/settings/authenticators", tenant.prefix());
@@ -358,13 +361,14 @@ pub struct PhoneConfirmationForm {
 ///
 /// Adding an authenticator is a sensitive operation, so like status changes it requires step-up (recent re-auth).
 /// Letting it through would allow swapping the second factor's destination from an unattended screen.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn start_phone_registration(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<PhoneRegistrationForm>,
 ) -> Response {
     let base = format!("{}/settings/authenticators", tenant.prefix());
@@ -424,13 +428,14 @@ pub async fn start_phone_registration(
 }
 
 /// Confirms phone number registration (`POST /{tenant_id}/settings/authenticators/phone/confirm`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn confirm_phone_registration(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<PhoneConfirmationForm>,
 ) -> Response {
     let base = format!("{}/settings/authenticators", tenant.prefix());

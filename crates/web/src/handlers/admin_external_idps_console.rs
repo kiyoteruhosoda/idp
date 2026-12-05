@@ -48,6 +48,7 @@ use crate::admin_dto::ExternalIdpView;
 use crate::api_client::AdminApiError;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
 use crate::handlers::found;
 use crate::i18n::Messages;
@@ -218,12 +219,13 @@ pub async fn new_saml_form(
 /// Registration form. **The route decides the protocol** — receiving and interpreting it as a path parameter would create
 /// a decision here about whether to round a misspelled URL to the default protocol. With two routes in the router,
 /// unknown spellings simply become 404.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn new_form(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Query(query): Query<FormQuery>,
     protocol: &str,
 ) -> Response {
@@ -253,12 +255,13 @@ async fn new_form(
 ///
 /// Initial values come from the list (no extra round trip to the api). An id not in the list (deleted, another tenant)
 /// returns to the list with the reason — showing an empty form would lead to a new registration while meaning to edit.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn edit_form(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, id)): Path<(String, String)>,
     Query(query): Query<FormQuery>,
 ) -> Response {
@@ -580,12 +583,13 @@ pub async fn create(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, id)): Path<(String, String)>,
     Form(form): Form<ExternalIdpForm>,
 ) -> Response {
@@ -615,12 +619,13 @@ pub async fn update(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, id)): Path<(String, String)>,
     Form(form): Form<DeleteForm>,
 ) -> Response {

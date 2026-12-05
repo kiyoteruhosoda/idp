@@ -17,10 +17,10 @@
 use super::internal_call_status;
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::display_preferences::{fetch_account_profile, FetchedAccountProfile};
 use crate::dto::{AccountNameForm, AccountPasswordForm, DisplayPreferencesForm, SettingsQuery};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -123,13 +123,14 @@ pub async fn page(
 }
 
 /// Self-service password change (`POST /{tenant_id}/settings/password`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn change_password(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<AccountPasswordForm>,
 ) -> Response {
     let base = format!("{}/settings", tenant.prefix());

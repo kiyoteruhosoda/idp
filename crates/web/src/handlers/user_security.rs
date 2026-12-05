@@ -14,6 +14,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::device_observation::DEVICE_COOKIE;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -463,13 +464,14 @@ pub async fn page(
 }
 
 /// Revokes a session (`POST /{tenant_id}/settings/security/revoke-session`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_session(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RevokeSessionForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());
@@ -534,13 +536,14 @@ pub async fn revoke_session(
 }
 
 /// Unlinks a linked app (`POST /{tenant_id}/settings/security/revoke-consent`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_consent(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RevokeConsentForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());
@@ -590,13 +593,14 @@ pub async fn revoke_consent(
 /// the owner's device first and lock them out, but this operation cuts no devices (nobody is locked out, and
 /// apps silently re-acquire). Putting a re-authentication wall on an operation meant to err on the safe side would make
 /// it hardest to press for the users who suspect something.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reissue_tokens(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<ReissueTokensForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());

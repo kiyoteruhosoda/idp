@@ -16,6 +16,7 @@ use crate::api_client::AdminApiError;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -162,12 +163,13 @@ pub struct UpdateApplicationForm {
 }
 
 /// Changes an app's settings (`POST /{tenant_id}/admin/applications/{id}/update`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Form(form): Form<UpdateApplicationForm>,
 ) -> Response {
@@ -330,12 +332,13 @@ pub struct DeleteApplicationForm {
 ///
 /// Like the api's deletion, removes bindings and principals and deletes (the targets' registrations remain). The screen shows
 /// what will be removed first, with a confirmation before sending. After deletion return to the list (the deleted app's screen is 404).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Form(form): Form<DeleteApplicationForm>,
 ) -> Response {
@@ -385,12 +388,13 @@ pub struct BindingIdForm {
 }
 
 /// Removes a binding (`POST /{tenant_id}/admin/applications/{id}/unbind`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unbind(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Form(form): Form<BindingIdForm>,
 ) -> Response {
@@ -448,12 +452,13 @@ fn user_kind() -> String {
 /// Adds a principal (`POST /{tenant_id}/admin/applications/{id}/assign`. ADR-0059).
 ///
 /// One entry point; "person / service account" is chosen after pressing it. The kind is validated by the api.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Form(form): Form<AssignForm>,
 ) -> Response {
@@ -505,12 +510,13 @@ pub struct UnassignForm {
 }
 
 /// Removes a principal (`POST /{tenant_id}/admin/applications/{id}/unassign`). Sent to the api matching the row's kind.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, application_id)): Path<(String, String)>,
     Form(form): Form<UnassignForm>,
 ) -> Response {

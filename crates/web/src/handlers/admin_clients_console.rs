@@ -11,6 +11,7 @@ use crate::api_client::AdminApiError;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -320,12 +321,13 @@ pub async fn create(
 
 // ── Details ──────────────────────────────────────────────────────────────────────
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn detail(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Query(query): Query<DetailQuery>,
 ) -> Response {
@@ -418,12 +420,13 @@ pub struct PermissionForm {
     pub csrf_token: String,
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant_permission(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<PermissionForm>,
 ) -> Response {
@@ -439,12 +442,13 @@ pub async fn grant_permission(
     .await
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_permission(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<PermissionForm>,
 ) -> Response {
@@ -569,12 +573,13 @@ pub struct EditClientForm {
     pub csrf_token: String,
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<EditClientForm>,
 ) -> Response {
@@ -665,12 +670,13 @@ pub struct CsrfForm {
 }
 
 /// Logically deletes a client (ADR-0035). The row remains, disappears from the list, and authorization/tokens stop working.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<CsrfForm>,
 ) -> Response {
@@ -702,12 +708,13 @@ pub async fn delete(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn rotate_secret(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<CsrfForm>,
 ) -> Response {

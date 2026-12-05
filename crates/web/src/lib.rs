@@ -38,6 +38,7 @@ pub mod device_observation;
 pub mod display_preferences;
 pub mod dto;
 pub mod error_pages;
+pub mod handler_context;
 pub mod handlers;
 pub mod i18n;
 mod internal_auth;

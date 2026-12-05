@@ -15,6 +15,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::dto::{FormPageQuery, TotpConfirmForm, TotpDeleteForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::step_up::{self, MANAGE_AUTHENTICATORS};
 use crate::handlers::{form_retry_error_key, forwarded_context, found, see_other};
 use crate::i18n::Messages;
@@ -577,13 +578,14 @@ fn render_verify_form(
 ///
 /// Passes the MFA-pending `auth_session_id` to the api and has it send a short-lived code to the registered email address.
 /// The outcome is returned via the screen banner; in either case it stays on the TOTP input screen.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn send_email_code(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<EmailCodeForm>,
 ) -> Response {
     let messages_locale = locale(&headers);
@@ -636,13 +638,14 @@ pub async fn send_email_code(
 /// Same shape as email OTP. Has a short-lived code sent to the registered phone number and returns the result via a banner.
 /// **Not registered and not configured return different wording** because what the user can do (register / ask an admin)
 /// differs; rounding both to "could not send" leaves them stuck.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn send_sms_code(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<EmailCodeForm>,
 ) -> Response {
     let messages_locale = locale(&headers);
