@@ -141,12 +141,6 @@ jobs:
       #   ⚠ If all 3 are taken, it waits until one frees up, and that time counts toward `timeout-minutes`.
       - name: Take a target slot
         run: ./scripts/with-target-lock.sh --take
-      # TEMPORARY (stage 2, removed before merge): where the governed lints fire.
-      - name: Lint locations (temporary)
-        run: |
-          out=$(mktemp)
-          ./scripts/with-target-lock.sh cargo clippy --workspace --all-targets --message-format=json > "$out" || true
-          python3 .stage2/locations.py linux "$out"
       - name: Clippy
         run: ./scripts/with-target-lock.sh cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit and DB integration tests
