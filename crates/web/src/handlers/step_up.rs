@@ -22,7 +22,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::{forwarded_context, found, locale, see_other};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -85,24 +85,22 @@ enum Gate {
 }
 
 /// Confines the gate decision to one place (both HTML and JSON paths go through here).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
-async fn evaluate(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
-    operation: &str,
-    next: &str,
-) -> Gate {
+async fn evaluate(context: HandlerRef<'_>, operation: &str, next: &str) -> Gate {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let Some(sso) = cookies::get(headers, cookies::SSO_SESSION_COOKIE) else {
         return Gate::LoginRequired;
     };
-    let request = InternalStepUpCheckRequest {
+    let context = InternalStepUpCheckRequest {
         tenant_id: Some(tenant.0.clone()),
         sso_session_id: sso,
         operation: operation.to_string(),
     };
-    match state.api.step_up_check(&correlation.0, &request).await {
+    match state.api.step_up_check(&correlation.0, &context).await {
         Ok(InternalStepUpCheckResponse::Satisfied) => Gate::Pass,
         Ok(InternalStepUpCheckResponse::ChallengeRequired { .. }) => {
             Gate::Challenge(challenge_path(tenant, operation, next))
@@ -130,16 +128,13 @@ async fn evaluate(
 ///
 /// `Ok(())` means the operation may proceed. `Err(response)` is returned by the caller as is (a redirect to the
 /// re-verification screen, or leading to the login screen when not signed in).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn require_step_up(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     operation: &str,
     next: &str,
 ) -> Result<(), Response> {
-    match evaluate(state, correlation, tenant, headers, operation, next).await {
+    let HandlerRef { tenant, .. } = context;
+    match evaluate(context, operation, next).await {
         Gate::Pass => Ok(()),
         Gate::Challenge(path) => Err(found(&path)),
         Gate::LoginRequired => Err(found(&format!("{}/login", tenant.prefix()))),
@@ -153,16 +148,12 @@ pub async fn require_step_up(
 /// authenticators is the JSON endpoint, which a caller holding a stolen cookie can hit directly without the screen.
 /// Returning a redirect would make `fetch` silently follow it and read HTML as JSON, so this one returns
 /// 403 carrying the destination and lets the script do the navigation.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn require_step_up_api(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     operation: &str,
     next: &str,
 ) -> Result<(), Response> {
-    match evaluate(state, correlation, tenant, headers, operation, next).await {
+    match evaluate(context, operation, next).await {
         Gate::Pass => Ok(()),
         Gate::Challenge(path) => Err((
             StatusCode::FORBIDDEN,

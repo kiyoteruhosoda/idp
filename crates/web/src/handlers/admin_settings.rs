@@ -18,6 +18,7 @@ use crate::dto::{
     AdminTenantSettingForm, AdminTenantSettingsForm, AdminTenantSmtpClearForm, AdminTenantSmtpForm,
     SettingsQuery,
 };
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -45,7 +46,8 @@ pub async fn page(
     headers: HeaderMap,
     Query(query): Query<SettingsQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -200,7 +202,7 @@ pub async fn update_tenant(
     headers: HeaderMap,
     Form(form): Form<AdminTenantSettingsForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -238,7 +240,8 @@ pub async fn update_tenant_setting(
     headers: HeaderMap,
     Form(form): Form<AdminTenantSettingForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(admin) => admin,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -305,7 +308,7 @@ pub async fn clear_tenant_setting(
     headers: HeaderMap,
     Form(form): Form<AdminTenantSettingClearForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -343,7 +346,7 @@ pub async fn update_tenant_smtp(
     headers: HeaderMap,
     Form(form): Form<AdminTenantSmtpForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -406,7 +409,7 @@ pub async fn clear_tenant_smtp(
     headers: HeaderMap,
     Form(form): Form<AdminTenantSmtpClearForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -435,7 +438,7 @@ pub async fn update_system(
     headers: HeaderMap,
     Form(form): Form<AdminSystemSettingsForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -496,7 +499,7 @@ pub async fn update_runtime(
     headers: HeaderMap,
     Form(form): Form<AdminRuntimeSettingForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

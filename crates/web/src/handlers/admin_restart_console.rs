@@ -22,6 +22,7 @@ use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
 use crate::csrf::console_csrf_valid;
 use crate::dto::AdminRestartForm;
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
@@ -57,7 +58,7 @@ pub async fn restart(
     headers: HeaderMap,
     Form(form): Form<AdminRestartForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

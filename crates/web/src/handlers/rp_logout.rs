@@ -19,10 +19,9 @@
 use super::{api_internal_error, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::dto::RpLogoutQuery;
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::{forwarded_context, found};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -56,7 +55,12 @@ pub async fn logout(
             return confirmation_page(&state, &tenant, &headers, &sso, &query, StatusCode::OK);
         }
     }
-    perform(&state, &correlation, &client_ip, &tenant, &headers, query).await
+    perform(
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
+        &client_ip,
+        query,
+    )
+    .await
 }
 
 /// Sign-out from the confirmation screen (`POST /{tenant_id}/logout/confirm`. task #588).
@@ -88,7 +92,12 @@ pub async fn confirm(
             );
         }
     }
-    perform(&state, &correlation, &client_ip, &tenant, &headers, query).await
+    perform(
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
+        &client_ip,
+        query,
+    )
+    .await
 }
 
 /// The sign-out confirmation screen. RP parameters are carried in hidden fields (only requests without `id_token_hint` come here).
@@ -114,17 +123,15 @@ fn confirmation_page(
 }
 
 /// Performs the sign-out (delegated to the api's `POST /internal/logout/rp`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
-async fn perform(
-    state: &WebState,
-    correlation: &CorrelationId,
-    client_ip: &ClientIp,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
-    query: RpLogoutQuery,
-) -> Response {
+async fn perform(context: HandlerRef<'_>, client_ip: &ClientIp, query: RpLogoutQuery) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let ctx = forwarded_context(headers, correlation, client_ip);
-    let request = InternalRpLogoutRequest {
+    let context = InternalRpLogoutRequest {
         tenant_id: Some(tenant.0.clone()),
         sso_session_id: cookies::get(headers, cookies::SSO_SESSION_COOKIE),
         client_id: query.client_id,
@@ -134,7 +141,7 @@ async fn perform(
         ip_address: ctx.ip_address,
         user_agent: ctx.user_agent,
     };
-    let outcome = match state.api.rp_logout(&ctx.correlation_id, &request).await {
+    let outcome = match state.api.rp_logout(&ctx.correlation_id, &context).await {
         Ok(outcome) => outcome,
         Err(e) => {
             tracing::error!(error = %e, "rp logout call to api failed");

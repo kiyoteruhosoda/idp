@@ -17,7 +17,7 @@ use crate::api_client::AdminCall;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -39,7 +39,14 @@ const APPLICATIONS_SEGMENT: &str = "/admin/applications";
 
 macro_rules! admin_or_return {
     ($state:expr, $correlation:expr, $tenant:expr, $headers:expr) => {
-        match resolve_admin($state, $correlation, $tenant, $headers).await {
+        match resolve_admin($crate::handler_context::HandlerRef::new(
+            $state,
+            $correlation,
+            $tenant,
+            $headers,
+        ))
+        .await
+        {
             AdminResolution::Ok(uid) => uid,
             AdminResolution::Reject(resp) => return resp,
         }
@@ -86,11 +93,8 @@ pub async fn detail(
 ) -> Response {
     let admin = admin_or_return!(&state, &correlation, &tenant, &headers);
     render_detail(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         None,
     )
@@ -119,11 +123,8 @@ pub async fn create(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return reload_list_with_error(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &sso,
             "admin-error-csrf",
         )
@@ -144,7 +145,13 @@ pub async fn create(
         // both the roster and authentication methods are empty and must be configured next.
         Ok(application) => redirect_detail(&tenant, &application.id),
         Err(AdminApiError::Validation(m) | AdminApiError::Conflict(m)) => {
-            reload_list_with_error(&state, &correlation, &tenant, &admin, &headers, &sso, &m).await
+            reload_list_with_error(
+                HandlerRef::new(&state, &correlation, &tenant, &headers),
+                &admin,
+                &sso,
+                &m,
+            )
+            .await
         }
         Err(e) => {
             let messages = Messages::new(locale(&headers));
@@ -176,11 +183,8 @@ pub async fn update(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -198,11 +202,8 @@ pub async fn update(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         result.map(|_| ()),
     )
@@ -224,7 +225,7 @@ pub struct BindForm {
 ///
 /// If the chosen target is another app's binding, it is not sent right away; a "move from X" confirmation is shown. Only when
 /// resent from the confirmation (with `move_from`) is the api asked to move it — the api does detach + bind in one go.
-#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn bind(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -237,11 +238,8 @@ pub async fn bind(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -249,11 +247,8 @@ pub async fn bind(
     }
     let Some((kind, reference)) = parse_binding_choice(&form.candidate) else {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-applications-bind-invalid"),
         )
@@ -285,11 +280,8 @@ pub async fn bind(
                     .is_some_and(|a| a != application_id)
         }) {
             return render_detail_with(
-                &state,
-                &correlation,
-                &tenant,
+                HandlerRef::new(&state, &correlation, &tenant, &headers),
                 &admin,
-                &headers,
                 &application_id,
                 None,
                 Some(owned),
@@ -310,11 +302,8 @@ pub async fn bind(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         result.map(|_| ()),
     )
@@ -344,11 +333,8 @@ pub async fn delete(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -369,11 +355,8 @@ pub async fn delete(
         }
         Err(e) => {
             finish(
-                &state,
-                &correlation,
-                &tenant,
+                HandlerRef::new(&state, &correlation, &tenant, &headers),
                 &admin,
-                &headers,
                 &application_id,
                 Err(e),
             )
@@ -403,11 +386,8 @@ pub async fn unbind(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -423,11 +403,8 @@ pub async fn unbind(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         result,
     )
@@ -465,11 +442,8 @@ pub async fn assign(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -486,11 +460,8 @@ pub async fn assign(
         )
         .await;
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         result.map(|_| ()),
     )
@@ -521,11 +492,8 @@ pub async fn unassign(
     let sso = sso(&headers);
     if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
         return render_detail(
-            &state,
-            &correlation,
-            &tenant,
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
             &admin,
-            &headers,
             &application_id,
             Some("admin-error-csrf"),
         )
@@ -551,11 +519,8 @@ pub async fn unassign(
         }
     };
     finish(
-        &state,
-        &correlation,
-        &tenant,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &admin,
-        &headers,
         &application_id,
         result,
     )

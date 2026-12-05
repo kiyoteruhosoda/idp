@@ -1,7 +1,7 @@
 //! SSH keys and devices on the security page: registering and revoking.
 
 use super::*;
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 
 /// Contents of the "SSH keys" section (carried until rendering).
 pub(super) struct SshKeysSection {
@@ -44,10 +44,7 @@ pub async fn register_ssh_key(
         return see_other(&format!("{base}?error=ssh-key-private#ssh-keys"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::MANAGE_SSH_KEYS,
         &format!("{base}#ssh-keys"),
     )
@@ -126,10 +123,7 @@ pub async fn revoke_ssh_key(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::MANAGE_SSH_KEYS,
         &format!("{base}#ssh-keys"),
     )
@@ -216,10 +210,7 @@ pub async fn register_device(
         percent_encoding::utf8_percent_encode(form.name.trim(), percent_encoding::NON_ALPHANUMERIC)
     );
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::REGISTER_DEVICE,
         &resume,
     )
@@ -305,10 +296,7 @@ pub async fn revoke_device(
         return see_other(&format!("{base}?error=csrf"));
     }
     if let Err(response) = step_up::require_step_up(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         step_up::REVOKE_SESSION,
         &format!("{base}#devices"),
     )

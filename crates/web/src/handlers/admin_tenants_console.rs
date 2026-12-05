@@ -13,7 +13,7 @@ use crate::dto::{
     AdminPasswordResetForm, AdminTenantActionForm, AdminTenantCreateForm, AdminTenantUpdateForm,
     TenantsQuery,
 };
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
@@ -36,7 +36,8 @@ pub async fn list(
     headers: HeaderMap,
     Query(query): Query<TenantsQuery>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -94,7 +95,8 @@ pub async fn create(
     headers: HeaderMap,
     Form(form): Form<AdminTenantCreateForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };
@@ -145,7 +147,7 @@ pub async fn update(
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminTenantUpdateForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -188,7 +190,7 @@ pub async fn delete(
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminTenantActionForm>,
 ) -> Response {
-    match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }
@@ -227,7 +229,8 @@ pub async fn reset_admin_password(
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminPasswordResetForm>,
 ) -> Response {
-    let admin = match resolve_admin(&state, &correlation, &tenant, &headers).await {
+    let admin = match resolve_admin(HandlerRef::new(&state, &correlation, &tenant, &headers)).await
+    {
         AdminResolution::Ok(uid) => uid,
         AdminResolution::Reject(resp) => return resp,
     };

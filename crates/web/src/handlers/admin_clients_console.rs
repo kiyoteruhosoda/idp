@@ -13,6 +13,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::handler_context::HandlerContext;
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
@@ -105,7 +106,14 @@ impl ClientKind {
 /// Common preprocessing at the start of each handler: resolves the admin and returns the user_id or a redirect Response.
 macro_rules! admin_or_return {
     ($state:expr, $correlation:expr, $tenant:expr, $headers:expr) => {
-        match resolve_admin($state, $correlation, $tenant, $headers).await {
+        match resolve_admin($crate::handler_context::HandlerRef::new(
+            $state,
+            $correlation,
+            $tenant,
+            $headers,
+        ))
+        .await
+        {
             AdminResolution::Ok(uid) => uid,
             AdminResolution::Reject(resp) => return resp,
         }
@@ -438,10 +446,7 @@ pub async fn grant_permission(
     Form(form): Form<PermissionForm>,
 ) -> Response {
     apply_permission_change(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &client_id,
         &form,
         true,
@@ -460,10 +465,7 @@ pub async fn revoke_permission(
     Form(form): Form<PermissionForm>,
 ) -> Response {
     apply_permission_change(
-        &state,
-        &correlation,
-        &tenant,
-        &headers,
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
         &client_id,
         &form,
         false,
@@ -471,17 +473,19 @@ pub async fn revoke_permission(
     .await
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn apply_permission_change(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
-    headers: &HeaderMap,
+    context: HandlerRef<'_>,
     client_id: &str,
     form: &PermissionForm,
     grant: bool,
 ) -> Response {
-    match resolve_admin(state, correlation, tenant, headers).await {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
+    match resolve_admin(context).await {
         AdminResolution::Ok(_) => {}
         AdminResolution::Reject(resp) => return resp,
     }

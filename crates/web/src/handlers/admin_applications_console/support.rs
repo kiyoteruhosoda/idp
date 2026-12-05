@@ -2,19 +2,19 @@
 
 use super::*;
 use crate::api_client::AdminCall;
+use crate::handler_context::HandlerRef;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) async fn finish(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     application_id: &str,
     result: Result<(), AdminApiError>,
 ) -> Response {
+    let HandlerRef {
+        tenant, headers, ..
+    } = context;
     match result {
         // PRG. The details are re-fetched for rendering, so a reload does not repeat the operation.
         Ok(()) => redirect_detail(tenant, application_id),
@@ -25,16 +25,7 @@ pub(super) async fn finish(
         // Input errors (400 / 409) show the api's message as is. Copying the checks into web would
         // split the rules into two places and one would go stale.
         Err(AdminApiError::Validation(m) | AdminApiError::Conflict(m)) => {
-            render_detail(
-                state,
-                correlation,
-                tenant,
-                admin,
-                headers,
-                application_id,
-                Some(&m),
-            )
-            .await
+            render_detail(context, admin, application_id, Some(&m)).await
         }
         Err(e) => {
             let messages = Messages::new(locale(headers));
@@ -44,50 +35,32 @@ pub(super) async fn finish(
 }
 
 /// Re-fetches the details and renders (with an error if needed).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) async fn render_detail(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     application_id: &str,
     error: Option<&str>,
 ) -> Response {
-    render_detail_with(
-        state,
-        correlation,
-        tenant,
-        admin,
-        headers,
-        application_id,
-        error,
-        None,
-    )
-    .await
+    render_detail_with(context, admin, application_id, error, None).await
 }
 
 /// Re-fetches the details and renders. If there is a `pending_move`, attaches the "move from X" confirmation (ADR-0067).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) async fn render_detail_with(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     application_id: &str,
     error: Option<&str>,
     pending_move: Option<ApplicationBindingCandidateView>,
 ) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let sso = sso(headers);
-    let detail = match state
-        .api
-        .get_application(
-            AdminCall::new(&correlation.0, &tenant.0, &sso),
-            application_id,
-        )
-        .await
-    {
+    let call = AdminCall::new(&correlation.0, &tenant.0, &sso);
+    let detail = match state.api.get_application(call, application_id).await {
         Ok(detail) => detail,
         Err(AdminApiError::NotFound) => {
             let messages = Messages::new(locale(headers));
@@ -105,20 +78,14 @@ pub(super) async fn render_detail_with(
     } else {
         state
             .api
-            .application_current_users(
-                AdminCall::new(&correlation.0, &tenant.0, &sso),
-                application_id,
-            )
+            .application_current_users(call, application_id)
             .await
             .ok()
     };
     // Binding candidates (ADR-0067). ⚠ Even if this fails, show the screen (the screen says the candidates could not be read).
     let candidates = state
         .api
-        .application_binding_candidates(
-            AdminCall::new(&correlation.0, &tenant.0, &sso),
-            application_id,
-        )
+        .application_binding_candidates(call, application_id)
         .await
         .ok();
     let candidates_unavailable = candidates.is_none();
@@ -175,16 +142,18 @@ pub(super) fn delete_summary(messages: &Messages, detail: &ApplicationDetailView
 }
 
 /// Re-fetches the list and re-renders with an error (not PRG, so the reason can be shown).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(super) async fn reload_list_with_error(
-    state: &WebState,
-    correlation: &CorrelationId,
-    tenant: &WebTenant,
+    context: HandlerRef<'_>,
     admin: &AdminContext,
-    headers: &HeaderMap,
     sso: &str,
     error: &str,
 ) -> Response {
+    let HandlerRef {
+        state,
+        correlation,
+        tenant,
+        headers,
+    } = context;
     let list = state
         .api
         .list_applications(AdminCall::new(&correlation.0, &tenant.0, sso))
