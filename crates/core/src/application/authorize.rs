@@ -36,6 +36,10 @@ use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+mod redirects;
+
+use redirects::*;
+
 /// Expiry of the web handoff handle (seconds). It only needs to cover the one-way trip from web receiving `/authorize`'s 302
 /// to passing it to `/internal/authorize/resume`, so it is much shorter than the auth_session's own
 /// TTL (single-use, short-lived, fixed binding. ADR-0018 decision 3).
@@ -715,79 +719,6 @@ impl AuthorizeService {
     }
 }
 
-fn non_empty(v: Option<&str>) -> Option<&str> {
-    v.filter(|s| !s.is_empty())
-}
-
-fn fatal(error: OAuthErrorCode, description: &str) -> AuthorizeOutcome {
-    AuthorizeOutcome::FatalError {
-        error,
-        description: description.to_string(),
-    }
-}
-
-/// URL returning an `/authorize` failure to `redirect_uri` (`state` passed through).
-///
-/// ⚠ **Only `/authorize` failures are returned in the query without looking at `response_mode`.** This is where api
-/// returns a 302 directly to the browser, and api doesn't render screens (auto-submitting forms; only web renders HTML).
-/// What is returned are validation and storage failures, with no code. Failures from resume onward are returned by
-/// [`resume_error`] according to `response_mode`.
-fn redirect_with_error(
-    request: &AuthorizationRequest,
-    error: OAuthErrorCode,
-    description: &str,
-) -> String {
-    error_redirect_with_state(
-        request.redirect_uri(),
-        error,
-        description,
-        Some(request.state()),
-    )
-}
-
-/// Returns failures from resume onward to the RP. Like success, follows the requested `response_mode` (the RP waits at the same
-/// endpoint. OAuth 2.0 Form Post Response Mode). web returns it with a 302 or an auto-submitting form.
-fn resume_error(
-    request: &AuthorizationRequest,
-    error: OAuthErrorCode,
-    description: &str,
-) -> ResumeOutcome {
-    let dispatch = AuthorizationDispatch::from(request.error_response(error, description));
-    ResumeOutcome::ErrorRedirect {
-        location: dispatch.location,
-        form_post: dispatch.form_post,
-    }
-}
-
-/// Builds a URL with query parameters added to `redirect_uri`.
-///
-/// `redirect_uri` has passed the exact match against registered values, but **don't panic here** (SEC12).
-/// A single value that slipped past registration-time validation (direct DB edit, a row from older loose validation)
-/// would make every authorization request using that RP fail. If it can't be parsed, the query is naively
-/// concatenated and returned, so only that RP's configuration is broken.
-fn append_query(redirect_uri: &str, pairs: &[(&str, &str)]) -> String {
-    if let Ok(mut url) = url::Url::parse(redirect_uri) {
-        {
-            let mut query = url.query_pairs_mut();
-            for (key, value) in pairs {
-                query.append_pair(key, value);
-            }
-        }
-        return url.to_string();
-    }
-    tracing::error!("redirect_uri is not a parsable URL; falling back to query concatenation");
-    let encoded: Vec<String> = pairs
-        .iter()
-        .map(|(key, value)| {
-            let value =
-                percent_encoding::utf8_percent_encode(value, percent_encoding::NON_ALPHANUMERIC);
-            format!("{key}={value}")
-        })
-        .collect();
-    let separator = if redirect_uri.contains('?') { '&' } else { '?' };
-    format!("{redirect_uri}{separator}{}", encoded.join("&"))
-}
-
 /// The shape in which the authorization response is put into each use case's outcome (G12).
 ///
 /// `location` is **the complete 302 target URL for `query`, and the form target for `form_post`**
@@ -840,23 +771,4 @@ pub fn error_redirect_with_state(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn builds_redirect_urls_with_encoded_query() {
-        let location = code_redirect("https://client.example.com/cb?keep=1", "c o+de", "st&ate");
-        assert!(location.starts_with("https://client.example.com/cb?keep=1&"));
-        assert!(location.contains("code=c+o%2Bde"));
-        assert!(location.contains("state=st%26ate"));
-
-        let location = error_redirect_with_state(
-            "https://client.example.com/cb",
-            OAuthErrorCode::InvalidScope,
-            "scope must include `openid`",
-            Some("xyz"),
-        );
-        assert!(location.contains("error=invalid_scope"));
-        assert!(location.contains("state=xyz"));
-    }
-}
+mod tests;
