@@ -1,6 +1,7 @@
 //! `PortalLoginService::verify_mfa`: the second step after a password sign-in.
 
 use super::*;
+use crate::domain::user_authenticator::AuthenticatorStatus;
 
 /// A code that is neither the TOTP code nor a stored one-time code.
 const WRONG_CODE: &str = "not-a-code";
@@ -164,4 +165,38 @@ async fn required_method_met_by_the_second_factor_signs_in() {
     let mfa_ticket = ticket(&w).await;
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "Success");
+}
+
+/// Task #1193: deleting or re-registering a TOTP keeps the earlier registry rows as `revoked`. They
+/// are not the TOTP the user has now, so the newly registered TOTP passes the second step.
+#[tokio::test]
+async fn a_new_totp_passes_after_an_earlier_one_was_deleted() {
+    let w = SignInWorld::setup();
+    w.give_totp();
+    w.give_totp_registry_rows(&[
+        AuthenticatorStatus::Revoked,
+        AuthenticatorStatus::Revoked,
+        AuthenticatorStatus::Active,
+    ]);
+    let mfa_ticket = ticket(&w).await;
+    let outcome = verify_mfa(&w, &mfa_ticket, &w.current_totp_code()).await;
+    assert_eq!(mfa_name(&outcome), "Success");
+    assert_eq!(w.trail(), SIGNED_IN);
+    assert_eq!(
+        w.last_sso_methods(),
+        [AuthenticationMethod::Password, AuthenticationMethod::Totp]
+    );
+}
+
+/// Task #1193: a TOTP suspended in the registry stays refused, also next to rows of earlier deleted ones.
+#[tokio::test]
+async fn a_suspended_totp_stays_refused_after_an_earlier_one_was_deleted() {
+    let w = SignInWorld::setup();
+    w.give_totp();
+    w.give_totp_registry_rows(&[AuthenticatorStatus::Revoked, AuthenticatorStatus::Suspended]);
+    let mfa_ticket = ticket(&w).await;
+    let outcome = verify_mfa(&w, &mfa_ticket, &w.current_totp_code()).await;
+    assert_eq!(mfa_name(&outcome), "InvalidCode");
+    assert_eq!(w.trail(), ["login.failed invalid_totp"]);
+    assert_eq!(w.sso_sessions_created(), 0);
 }
