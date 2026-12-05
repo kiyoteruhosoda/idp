@@ -14,6 +14,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_valid, portal_csrf_token, portal_csrf_valid};
 use crate::dto::{ForcedPasswordChangeForm, LoginForm, LogoutForm, PortalTotpForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, see_other};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -566,13 +567,14 @@ pub async fn mfa_submit(
 /// it is not a 422 but falls into verification as an empty token.
 ///
 /// Logout from an RP (OIDC end_session_endpoint = `GET /logout`) is received by `rp_logout` and does not come here.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     form: Result<Form<LogoutForm>, FormRejection>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

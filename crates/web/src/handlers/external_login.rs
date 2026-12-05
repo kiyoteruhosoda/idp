@@ -22,6 +22,7 @@ use super::{api_internal_error, internal_call_status};
 use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -105,13 +106,14 @@ pub async fn start(
 }
 
 /// Callback from the external IdP (`GET /{tenant_id}/external/{provider}/callback`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn callback(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
     let locale = locale(&headers);
@@ -177,13 +179,14 @@ fn browser_binding(state: &WebState, headers: &HeaderMap) -> Option<String> {
 ///
 /// No validation whatsoever — verifying the `SAMLResponse` signature is on the api side; web only carries it
 /// (web touches neither sqlx nor keys. ADR-0007).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn saml_acs(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     axum::extract::Form(form): axum::extract::Form<SamlAcsForm>,
 ) -> Response {
     let locale = locale(&headers);

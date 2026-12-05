@@ -22,25 +22,27 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
 use crate::dto::RpLogoutQuery;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found};
 use crate::i18n::Messages;
 use crate::state::WebState;
 use crate::templates::{render, MessagePage, RpLogoutConfirmPage, RpLogoutPage};
 use crate::tenant::WebTenant;
 use assay_contracts::auth::{InternalRpLogoutRequest, InternalRpLogoutResponse};
-use axum::extract::{Extension, Form, Query, State};
+use axum::extract::{Extension, Form, Query};
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 
 /// RP-initiated logout endpoint.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Query(query): Query<RpLogoutQuery>,
 ) -> Response {
     let has_hint = query
@@ -58,13 +60,14 @@ pub async fn logout(
 }
 
 /// Sign-out from the confirmation screen (`POST /{tenant_id}/logout/confirm`. task #588).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn confirm(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(query): Form<RpLogoutQuery>,
 ) -> Response {
     if let Some(sso) = cookies::get(&headers, cookies::SSO_SESSION_COOKIE) {

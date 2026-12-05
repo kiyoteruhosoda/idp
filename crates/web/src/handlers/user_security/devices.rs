@@ -1,6 +1,7 @@
 //! SSH keys and devices on the security page: registering and revoking.
 
 use super::*;
+use crate::handler_context::HandlerContext;
 
 /// Contents of the "SSH keys" section (carried until rendering).
 pub(super) struct SshKeysSection {
@@ -13,13 +14,14 @@ pub(super) struct SshKeysSection {
 ///
 /// Allowed only **within 5 minutes after a passkey check**. If not yet, redirect to the re-authentication screen (passkey only),
 /// and on return the user pastes and presses again (the form contents are not carried over).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_ssh_key(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RegisterSshKeyForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());
@@ -102,13 +104,14 @@ pub async fn register_ssh_key(
 /// Revokes an SSH public key (`POST /{tenant_id}/settings/security/revoke-ssh-key`. task #885).
 ///
 /// Revocation too is only within 5 minutes of a passkey check (so a thief cannot remove the owner's key to lock them out).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_ssh_key(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RevokeSshKeyForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());
@@ -185,13 +188,14 @@ pub(super) struct DevicesSection {
 /// Allowed only **within 5 minutes after a passkey check**. If not yet, redirect to the re-authentication screen (passkey only),
 /// carrying the typed name (`resume_device`) in the return destination. If the check is fresh and this browser is unregistered,
 /// the returned screen submits the registration form automatically (task #916; it used to require pressing again, which got forgotten).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_device(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RegisterDeviceForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());
@@ -279,13 +283,14 @@ pub async fn register_device(
 ///
 /// It also ends signed-in states created on that device, so re-authentication is required as for session revocation
 /// (prevents a thief from locking out the owner's device first).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_device(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RevokeDeviceForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());

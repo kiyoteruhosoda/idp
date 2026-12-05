@@ -24,6 +24,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::forwarded_context;
 use crate::handlers::step_up::{self, MANAGE_AUTHENTICATORS};
 use crate::i18n::Messages;
@@ -547,13 +548,14 @@ pub async fn login_complete_api(
 ///
 /// Unlike the authorization flow's `login_complete_api`, the returned `redirect_to` is the admin console home, not the RP
 /// (no `form_post` either, since there is no authorization response to return to an RP).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn admin_login_complete_api(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Json(body): Json<LoginCompleteBody>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);
@@ -634,13 +636,14 @@ pub async fn admin_login_complete_api(
 ///
 /// Destination and cookie building go through the same decisions as the password path (SAML continuation, display language sync)
 /// (`portal::sso_success_parts`). A 302 cannot be returned, so the result is put in the JSON `redirect_to`.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn portal_login_complete_api(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Json(body): Json<LoginCompleteBody>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

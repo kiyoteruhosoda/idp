@@ -12,6 +12,7 @@ use super::{api_internal_error, found, internal_call_status, locale};
 use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
+use crate::handler_context::HandlerContext;
 use crate::handlers::forwarded_context;
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -245,13 +246,14 @@ struct CompleteJson {
 }
 
 /// Confirms with a passkey, registers and signs in (`POST /{t}/device-enrollment/complete`. JSON).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn complete_api(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Json(body): Json<CompleteBody>,
 ) -> Response {
     let Some(ticket) = ticket(&state, &headers) else {

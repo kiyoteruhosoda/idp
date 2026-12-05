@@ -22,6 +22,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale, see_other};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -235,13 +236,14 @@ pub async fn page(
 }
 
 /// Performs re-verification (`POST /{tenant_id}/settings/verify`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn verify(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<StepUpForm>,
 ) -> Response {
     let Some(sso) = cookies::get(&headers, cookies::SSO_SESSION_COOKIE) else {
@@ -357,13 +359,14 @@ pub struct PasskeyCompleteBody {
 /// Completes passkey re-verification (`POST /{tenant_id}/settings/verify/passkey/complete`).
 ///
 /// On success returns `{ redirect_to }`, and the script navigates there (equivalent to the form path's 303).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn passkey_complete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Json(body): Json<PasskeyCompleteBody>,
 ) -> Response {
     let Some(sso) = cookies::get(&headers, cookies::SSO_SESSION_COOKIE) else {

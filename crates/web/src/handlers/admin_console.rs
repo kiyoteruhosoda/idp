@@ -19,6 +19,7 @@ use crate::correlation::CorrelationId;
 use crate::csrf::{admin_csrf_token, admin_csrf_valid, console_csrf_token, console_csrf_valid};
 use crate::dto::{ForcedPasswordChangeForm, FormPageQuery, LoginForm, LogoutForm};
 use crate::error_pages;
+use crate::handler_context::HandlerContext;
 use crate::handlers::{form_retry_error_key, forwarded_context, found, see_other};
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -474,13 +475,14 @@ pub async fn password_change(
 /// external pages (task #143; previously protected only by SameSite=Lax). Without an SSO cookie there is nothing
 /// to revoke, so it goes to login without checking the token. When the form cannot be read (no Content-Type etc.),
 /// it is not a 422 but falls into verification as an empty token.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     form: Result<Form<LogoutForm>, FormRejection>,
 ) -> Response {
     let ctx = forwarded_context(&headers, &correlation, &client_ip);

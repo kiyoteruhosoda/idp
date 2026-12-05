@@ -16,18 +16,17 @@
 
 use super::locale;
 use crate::api_client::AdminApiError;
-use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
 use crate::handlers::found;
 use crate::i18n::Messages;
-use crate::state::WebState;
 use crate::templates::{
     render, LoginIdentifierRow, LoginIdentifierTypeOption, LoginIdentifiersConsole,
 };
 use crate::tenant::WebTenant;
 use assay_contracts::admin::LOGIN_IDENTIFIER_TYPE_CODES;
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::{Path, Query};
 use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
@@ -68,12 +67,13 @@ pub struct PromotePrimaryEmailForm {
     pub csrf_token: String,
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn list(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Query(query): Query<ViewQuery>,
 ) -> Response {
@@ -136,12 +136,13 @@ pub async fn list(
     .into_response()
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, user_id)): Path<(String, String)>,
     Form(form): Form<AddForm>,
 ) -> Response {
@@ -169,12 +170,13 @@ pub async fn add(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_active(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<ActiveForm>,
 ) -> Response {
@@ -210,12 +212,13 @@ pub async fn set_active(
 ///
 /// Only email rows that are not yet primary can be pressed (the template decides). The api has the same
 /// condition, so pressing from a stale screen does not swap anything.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn promote_primary_email(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<PromotePrimaryEmailForm>,
 ) -> Response {
@@ -238,12 +241,13 @@ pub async fn promote_primary_email(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, user_id, identifier_id)): Path<(String, String, String)>,
     Form(form): Form<DeleteForm>,
 ) -> Response {

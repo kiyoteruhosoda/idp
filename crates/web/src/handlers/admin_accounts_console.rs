@@ -16,6 +16,7 @@ use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{MemberActionForm, MemberNoteForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_clients_console::permission_error_key;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
@@ -250,12 +251,13 @@ pub async fn service_account_detail(
 }
 
 /// Writes a service account's admin note (`POST .../service-accounts/{client_id}/note`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_service_account_note(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id)): Path<(String, String)>,
     Form(form): Form<MemberNoteForm>,
 ) -> Response {
@@ -272,12 +274,13 @@ pub async fn update_service_account_note(
 
 /// Assigns this service account to an app
 /// (`POST .../service-accounts/{client_id}/applications/{application_id}/assign`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign_service_account_application(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id, application_id)): Path<(String, String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {
@@ -296,12 +299,13 @@ pub async fn assign_service_account_application(
 
 /// Removes this service account's assignment
 /// (`POST .../service-accounts/{client_id}/applications/{application_id}/unassign`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_service_account_application(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, client_id, application_id)): Path<(String, String, String)>,
     Form(form): Form<MemberActionForm>,
 ) -> Response {

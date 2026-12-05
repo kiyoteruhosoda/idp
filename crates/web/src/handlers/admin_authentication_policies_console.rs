@@ -23,6 +23,7 @@ use crate::authentication_policy_form::{
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_from, console_csrf_valid_in};
 use crate::dto::{AdminAuthenticationPolicyDeleteForm, AdminAuthenticationPolicyForm};
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
 use crate::handlers::found;
 use crate::i18n::Messages;
@@ -151,13 +152,14 @@ pub async fn create(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, policy_id)): Path<(String, String)>,
-    headers: HeaderMap,
     Form(form): Form<AdminAuthenticationPolicyForm>,
 ) -> Response {
     match resolve_admin(&state, &correlation, &tenant, &headers).await {
@@ -190,13 +192,14 @@ pub async fn update(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_tenant_id, policy_id)): Path<(String, String)>,
-    headers: HeaderMap,
     Form(form): Form<AdminAuthenticationPolicyDeleteForm>,
 ) -> Response {
     match resolve_admin(&state, &correlation, &tenant, &headers).await {

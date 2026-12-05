@@ -14,6 +14,7 @@ use crate::client_ip::ClientIp;
 use crate::cookies;
 use crate::correlation::CorrelationId;
 use crate::csrf::{console_csrf_token, console_csrf_valid, login_csrf_valid};
+use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, found, locale, see_other, step_up};
 use crate::i18n::{Locale, Messages};
 use crate::state::WebState;
@@ -84,13 +85,14 @@ pub struct StartForm {
 /// "Continue in the app" (`POST /{tenant_id}/login/app/start`).
 ///
 /// Comes only from the login screen in the middle of authorization (checked with the login screen's CSRF token).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn start(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<StartForm>,
 ) -> Response {
     let loc = locale(&headers);
@@ -544,13 +546,14 @@ pub struct RevokeKeyForm {
 /// Revokes the authenticator app's key (`POST /{tenant_id}/settings/security/revoke-approver-key`).
 ///
 /// This also ends signed-in states approved with that key, so re-authentication is required as for revoking a device.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_key(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Extension(client_ip): Extension<ClientIp>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
     Form(form): Form<RevokeKeyForm>,
 ) -> Response {
     let base = format!("{}/settings/security", tenant.prefix());

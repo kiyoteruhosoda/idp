@@ -12,6 +12,7 @@ use crate::dto::{
     AdminPasswordResetForm, AdminTenantActionForm, AdminTenantCreateForm, AdminTenantUpdateForm,
     TenantsQuery,
 };
+use crate::handler_context::HandlerContext;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
@@ -132,12 +133,13 @@ pub async fn create(
 /// Delegates to the api's `PATCH /admin/tenants/{child_id}`; on success returns to the list with a completion notice
 /// (Post/Redirect/Get). Allowed status values are validated by the api (`TenantStatus::parse`); web only
 /// passes values through (invalid values give `?error=validation`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminTenantUpdateForm>,
 ) -> Response {
@@ -176,12 +178,13 @@ pub async fn update(
 
 /// Deletes a child tenant (`POST /{tenant_id}/admin/tenants/{child_id}/delete`). If child tenants,
 /// users or clients remain under it, the api returns 409 (`?error=delete-conflict`).
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminTenantActionForm>,
 ) -> Response {
@@ -214,12 +217,13 @@ pub async fn delete(
 /// Reissues the child tenant admin's password
 /// (`POST /{tenant_id}/admin/tenants/{child_id}/reset-admin-password`).
 /// On success the generated password is shown only once.
-#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_admin_password(
-    State(state): State<WebState>,
-    Extension(correlation): Extension<CorrelationId>,
-    Extension(tenant): Extension<WebTenant>,
-    headers: HeaderMap,
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
     Path((_, child_id)): Path<(String, String)>,
     Form(form): Form<AdminPasswordResetForm>,
 ) -> Response {
