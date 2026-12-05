@@ -121,6 +121,8 @@ AuthSession（集約ルート。フィールドは非公開）
 | 認証が成立した後（SSO の確立 → 認証の記録 → 同意 → code 発行） | `sign_in_completion::SignInCompletion` |
 | 全端末からのサインアウト（SSO セッションを消す → リフレッシュトークンを失効 → 未使用の認可コードを失効。3 つとも必ず試す）。呼び出し元ごとの違いは `SessionToKeep`（本人のパスワード変更だけ今のセッションを残す）と `sign_out`／`sign_out_or_fail`（失敗を記録して進むか、最初の失敗を返すか）で表す。RP への知らせと監査は呼び出し元に残す | `sign_out_everywhere::SignOutEverywhere` |
 | code の発行と、アプリの利用可否の判定（ADR-0054） | `code_issuance::CodeIssuanceService` |
+| トークンの署名（今の署名鍵とそのアルゴリズム・種類ごとの `typ`・テナントごとの `iss`・種類ごとの有効期間 `TokenLifetimes`）。`/token` の 3 つのグラントと、SSO から換える管理トークンが使う。時計は持たない（呼び出し元が 1 回取った「今」を使う） | `token_signer::TokenSigner` |
+| `/token` のクライアントの確かめ（client_id を決める → 有効なクライアントか → 認証 → 失敗を監査）。3 つのグラントが使う | `token::TokenClientVerifier` |
 | 同意済みかの判定 | `consent::consent_is_granted` |
 
 順序に意味がある手順は、前の段の結果を次の段の引数にして型で守る（`continue_authorization` は

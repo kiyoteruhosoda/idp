@@ -42,8 +42,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 mod client_credentials;
+mod client_verification;
 mod code;
 mod refresh;
+
+pub use client_verification::TokenClientVerifier;
 
 /// ID Token claims (design spec §5.1). Optional claims are added according to scope.
 #[derive(Debug, Serialize, Deserialize)]
@@ -252,7 +255,6 @@ pub struct TokenLifetimes {
 }
 
 pub struct TokenService {
-    clients: Arc<dyn ClientRepository>,
     users: Arc<dyn UserRepository>,
     /// Held to look at the state of the user's **home** tenant (ADR-0009 §8). Resolution of the requested tenant
     /// is already done by presentation (`TenantResolver`), so only the home tenant is looked at here.
@@ -275,9 +277,8 @@ pub struct TokenService {
     application_access: Arc<ApplicationAccessService>,
     /// Signs with the active key, composes `iss` per tenant and holds the lifetimes (shared with the management token).
     signer: Arc<TokenSigner>,
-    /// Client authentication (secret matching, assertion verification). Per-method branching is
-    /// consolidated in `client_authentication` (ADR-0030).
-    client_auth: Arc<ClientAuthenticator>,
+    /// Resolves, loads and authenticates the client the same way for every grant, and audits failures.
+    client_verifier: Arc<TokenClientVerifier>,
     /// DPoP proofs (ADR-0075). Used only for `authorization_code` and `refresh_token`.
     dpop: Arc<DpopProofVerifier>,
     audit: Arc<AuditService>,
@@ -289,7 +290,6 @@ pub struct TokenService {
 impl TokenService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
-        clients: Arc<dyn ClientRepository>,
         users: Arc<dyn UserRepository>,
         tenants: Arc<dyn TenantRepository>,
         codes: Arc<dyn AuthorizationCodeRepository>,
@@ -299,14 +299,13 @@ impl TokenService {
         applications: Arc<dyn ApplicationRepository>,
         application_access: Arc<ApplicationAccessService>,
         signer: Arc<TokenSigner>,
-        client_auth: Arc<ClientAuthenticator>,
+        client_verifier: Arc<TokenClientVerifier>,
         dpop: Arc<DpopProofVerifier>,
         audit: Arc<AuditService>,
         sign_in_history: Arc<dyn SignInHistoryRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            clients,
             users,
             tenants,
             codes,
@@ -316,7 +315,7 @@ impl TokenService {
             applications,
             application_access,
             signer,
-            client_auth,
+            client_verifier,
             dpop,
             audit,
             sign_in_history,
@@ -416,53 +415,6 @@ impl TokenService {
             .map_err(|e| internal(&e))
     }
 
-    /// Client authentication (design spec §4.4, RFC 6749 §2.3.1).
-    ///
-    /// Both the choice of credentials to check (Basic / body / assertion) and the check itself are
-    /// consolidated in `client_authentication` (G3, ADR-0030). This only handles audit recording.
-    async fn authenticate_client(
-        &self,
-        tenant: TenantContext,
-        client: &Client,
-        cmd: &TokenCommand,
-        ctx: &RequestContext,
-    ) -> Result<(), TokenError> {
-        match self
-            .client_auth
-            .authenticate(tenant, client, &cmd.credentials)
-            .await
-        {
-            // Public clients (`none`) pass without authentication.
-            Ok(ClientAuthOutcome::NotRequired | ClientAuthOutcome::Authenticated) => Ok(()),
-            Err(ClientAuthError::Failed(failure)) => Err(self
-                .client_auth_failed(tenant, &client.client_id, failure.as_str(), ctx)
-                .await),
-            Err(ClientAuthError::Internal(message)) => Err(internal(&message)),
-        }
-    }
-
-    async fn load_active_client(
-        &self,
-        tenant: TenantContext,
-        client_id: &str,
-        ctx: &RequestContext,
-    ) -> Result<Client, TokenError> {
-        match self
-            .clients
-            .find_by_client_id(tenant.tenant_id(), client_id)
-            .await
-        {
-            Ok(Some(c)) if c.is_active() => Ok(c),
-            Ok(Some(_)) => Err(self
-                .client_auth_failed(tenant, client_id, "client_not_active", ctx)
-                .await),
-            Ok(None) => Err(self
-                .client_auth_failed(tenant, client_id, "unknown_client", ctx)
-                .await),
-            Err(e) => Err(internal(&e)),
-        }
-    }
-
     /// Whether the user may be issued tokens (common to both grants. Both code exchange and refresh go through this).
     ///
     /// In addition to the user's own status, also checks that **the home tenant is `ACTIVE`** (ADR-0009 §8).
@@ -505,52 +457,6 @@ impl TokenService {
             )),
             Err(e) => Err(internal(&e)),
         }
-    }
-
-    async fn client_auth_failed(
-        &self,
-        tenant: TenantContext,
-        client_id: &str,
-        reason: &str,
-        ctx: &RequestContext,
-    ) -> TokenError {
-        self.audit
-            .record(
-                AuditEventType::ClientAuthenticationFailed,
-                AuditResult::Failure,
-                Some(tenant.tenant_id()),
-                None,
-                Some(client_id),
-                Some(reason),
-                ctx,
-            )
-            .await;
-        TokenError::new(
-            OAuthErrorCode::InvalidClient,
-            "client authentication failed",
-        )
-    }
-}
-
-/// Resolves client_id with the Basic header taking precedence.
-fn resolve_client_id(cmd: &TokenCommand) -> Result<String, TokenError> {
-    // RFC 6749 §2.3.1: multiple authentication methods must not be used in one request (G3). Rejected before looking up the client.
-    cmd.credentials.ensure_single_method().map_err(|_| {
-        TokenError::new(
-            OAuthErrorCode::InvalidRequest,
-            "client credentials must be presented with a single authentication method",
-        )
-    })?;
-    match cmd.credentials.resolve_client_id() {
-        Ok(client_id) => Ok(client_id),
-        Err(ClientAuthFailure::ClientIdMismatch) => Err(TokenError::new(
-            OAuthErrorCode::InvalidRequest,
-            "client_id mismatch between Authorization header and body",
-        )),
-        Err(_) => Err(TokenError::new(
-            OAuthErrorCode::InvalidClient,
-            "client authentication is required",
-        )),
     }
 }
 

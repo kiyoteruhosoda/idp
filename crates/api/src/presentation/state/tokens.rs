@@ -51,8 +51,13 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
             management: config.management_token_ttl(),
         },
     ));
-    let token = Arc::new(TokenService::new(
+    // Every grant verifies its client through this one part (task #1190).
+    let client_verifier = Arc::new(TokenClientVerifier::new(
         clients.clone(),
+        client_auth.clone(),
+        audit.clone(),
+    ));
+    let token = Arc::new(TokenService::new(
         users.clone(),
         tenants.clone(),
         codes.clone(),
@@ -62,7 +67,7 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
         applications.clone(),
         application_access.clone(),
         signer.clone(),
-        client_auth.clone(),
+        client_verifier.clone(),
         dpop.clone(),
         audit.clone(),
         sign_in_history_repository.clone(),

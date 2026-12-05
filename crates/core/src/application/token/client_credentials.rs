@@ -16,11 +16,12 @@ impl TokenService {
         ctx: &RequestContext,
     ) -> Result<IssuedTokens, TokenError> {
         let tenant_id = tenant.tenant_id();
-        // 1. Client existence, status and authentication. `authenticate_client` lets public clients through, so
+        // 1. Client existence, status and authentication. The verifier lets public clients through, so
         //    here the grant permission check (`allows_client_credentials`) also enforces confidential.
-        let client_id = resolve_client_id(&cmd)?;
-        let client = self.load_active_client(tenant, &client_id, ctx).await?;
-        self.authenticate_client(tenant, &client, &cmd, ctx).await?;
+        let (client_id, client) = self
+            .client_verifier
+            .verify(tenant, &cmd.credentials, ctx)
+            .await?;
 
         // 2. Check grant permission. Only confidential clients that registered `client_credentials`.
         if !client.allows_client_credentials() {
