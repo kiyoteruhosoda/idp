@@ -13,7 +13,9 @@
 //!    from being a loophole that bypasses OIDC login's MFA to obtain SSO.
 //!
 //! Lockout (design spec §4.3), IP rate limiting, the email verification gate (SEC6b) and forced password change
-//! (ADR-0009 §5) are applied with the same policy as normal login.
+//! (ADR-0009 §5) are applied with the same policy as normal login. As in OIDC login (SEC3), a wrong second factor
+//! counts on the same failure counter as a wrong password, and the counter is reset only when the sign-in completes
+//! (never when the password alone passes and the second factor is still to come).
 //!
 //! Authentication policies (AP2. User authentication & authentication policy spec §7–§9) are also applied with the same rules as OIDC login.
 //! A policy is "a condition to satisfy at authentication", not "a condition to satisfy in the OIDC flow", so
@@ -206,8 +208,10 @@ pub enum PortalMfaOutcome {
         sso_absolute_ttl_secs: u64,
         user_language: Option<String>,
     },
-    /// Invalid TOTP code (can retry while the ticket is valid).
+    /// Invalid TOTP code (can retry while the ticket is valid). Counted as a failed sign-in.
     InvalidCode,
+    /// The account is locked (this failure reached the limit, or it was already locked).
+    Locked,
     /// Denied by the authentication policy (AP2; when the policy changed after the ticket was issued).
     PolicyDenied,
     /// The ticket is invalid or expired (start over from login).
@@ -423,12 +427,10 @@ impl PortalLoginService {
             return self.handle_password_failure(tenant_id, &user, ctx).await;
         }
 
-        // 6. Success: reset the failure counter and lock.
-        if user.failed_login_count > 0 || user.locked_until.is_some() {
-            if let Err(e) = self.users.update_login_state(user.id, 0, None).await {
-                return PortalLoginOutcome::Internal(e.to_string());
-            }
-        }
+        // 6. Password verified. **The failure counter is not reset here** (SEC3, same as `login.rs`).
+        //    It is reset when the sign-in completes (right before 10., or in `verify_mfa` once the second
+        //    factor passes). Resetting it here would let someone who knows the password fail the second
+        //    factor up to just below the limit, sign in again to zero the counter, and never be locked.
 
         // 7. Email verification gate (SEC6b). Checked after password verification succeeds to prevent enumeration.
         if !user.email_verified {
@@ -505,6 +507,12 @@ impl PortalLoginService {
             )
             .await;
             return PortalLoginOutcome::PolicyDenied;
+        }
+
+        // 9.5. Reaching here = the sign-in completed with a single factor. Reset the failure counter and lock
+        //      (SEC3; on the path awaiting the second factor `verify_mfa` does it).
+        if let Err(e) = self.clear_login_failures(&user).await {
+            return PortalLoginOutcome::Internal(e);
         }
 
         // 10. No TOTP: issue the SSO session.
@@ -610,6 +618,17 @@ impl PortalLoginService {
             sso_session_id,
             sso_absolute_ttl_secs: sso.absolute_ttl_secs(),
         })
+    }
+
+    /// Resets the failure counter and lock. Called only once a sign-in has completed (SEC3).
+    async fn clear_login_failures(&self, user: &User) -> Result<(), String> {
+        if user.failed_login_count > 0 || user.locked_until.is_some() {
+            self.users
+                .update_login_state(user.id, 0, None)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// Puts credential mismatches on the forced password change path (current password mismatch, failed check when no

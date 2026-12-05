@@ -32,7 +32,23 @@ impl PortalLoginService {
             Ok(None) => return PortalMfaOutcome::TicketExpired,
             Err(e) => return PortalMfaOutcome::Internal(e.to_string()),
         };
-        if user.is_locked_at(now) || !user.is_active() {
+        // 3.1. Check the lock state (SEC3). The same `locked_until` as password authentication, so a lock from
+        //      wrong passwords or wrong second factors on any path stops this step too.
+        if user.is_locked_at(now) {
+            self.audit
+                .record(
+                    AuditEventType::LoginLocked,
+                    AuditResult::Failure,
+                    Some(tenant_id),
+                    Some(user_id),
+                    None,
+                    Some("account_locked"),
+                    ctx,
+                )
+                .await;
+            return PortalMfaOutcome::Locked;
+        }
+        if !user.is_active() {
             return PortalMfaOutcome::TicketExpired;
         }
 
@@ -44,9 +60,9 @@ impl PortalLoginService {
         {
             Ok(Some(method)) => method,
             Ok(None) => {
-                self.record_failure(tenant_id, Some(user_id), "invalid_totp", ctx)
-                    .await;
-                return PortalMfaOutcome::InvalidCode;
+                return self
+                    .handle_second_factor_failure(tenant_id, &user, ctx)
+                    .await
             }
             Err(e) => return PortalMfaOutcome::Internal(e),
         };
@@ -92,6 +108,11 @@ impl PortalLoginService {
             Err(e) => return PortalMfaOutcome::Internal(e),
         }
 
+        // 4.9. The sign-in is complete: reset the failure counter and lock (SEC3, same as `MfaLoginService`).
+        if let Err(e) = self.clear_login_failures(&user).await {
+            return PortalMfaOutcome::Internal(e);
+        }
+
         // 5. Issue the SSO session.
         let (sso_session_id, sso_absolute_ttl_secs) = match self
             .issue_sso(
@@ -117,5 +138,44 @@ impl PortalLoginService {
             sso_absolute_ttl_secs,
             user_language: user.language.clone(),
         }
+    }
+
+    /// Counts a wrong second factor on the same `users.failed_login_count` as a wrong password and locks at the
+    /// limit (SEC3, same as `MfaLoginService::handle_totp_failure`). A separate counter, or none, would let
+    /// someone who knows the password keep guessing the second factor without ever being locked.
+    async fn handle_second_factor_failure(
+        &self,
+        tenant_id: TenantId,
+        user: &User,
+        ctx: &RequestContext,
+    ) -> PortalMfaOutcome {
+        let now = self.clock.now();
+        // The threshold is the value of the user's home tenant (the lock state lives on the user row. ADR-0058).
+        let lockout = match self.settings.login_lockout(user.tenant_id).await {
+            Ok(lockout) => lockout,
+            Err(e) => return PortalMfaOutcome::Internal(e.to_string()),
+        };
+        // The increment and lock decision are kept in a single UPDATE statement (SEC13).
+        let failure = match self.users.record_login_failure(user.id, lockout, now).await {
+            Ok(f) => f,
+            Err(e) => return PortalMfaOutcome::Internal(e.to_string()),
+        };
+        self.record_failure(tenant_id, Some(user.id), "invalid_totp", ctx)
+            .await;
+        if failure.is_locked() {
+            self.audit
+                .record(
+                    AuditEventType::LoginLocked,
+                    AuditResult::Failure,
+                    Some(tenant_id),
+                    Some(user.id),
+                    None,
+                    Some("too_many_failures"),
+                    ctx,
+                )
+                .await;
+            return PortalMfaOutcome::Locked;
+        }
+        PortalMfaOutcome::InvalidCode
     }
 }

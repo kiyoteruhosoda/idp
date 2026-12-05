@@ -253,8 +253,10 @@ pub enum InternalPortalMfaResponse {
         #[serde(default)]
         user_language: Option<String>,
     },
-    /// Invalid TOTP code (can retry if the ticket is valid).
+    /// Invalid TOTP code (can retry if the ticket is valid). Counted as a failed sign-in.
     InvalidCode,
+    /// The account is locked (this failure reached the limit, or it was already locked). Start over from login.
+    Locked,
     /// The ticket is invalid or expired (start over from login).
     TicketExpired,
     /// Refused by an authentication policy (AP2; when the policy changed after the ticket was issued).
