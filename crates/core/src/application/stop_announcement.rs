@@ -22,7 +22,8 @@ use uuid::Uuid;
 
 /// The outlet that tells RPs "this user has been stopped".
 ///
-/// Admin operations (`UserLifecycleService`) notify only through this trait. The concrete type holds both the RP list
+/// Signing a user out everywhere (`SignOutEverywhere`: admin operations, the reset link, the user's own
+/// password change) notifies only through this trait. The concrete type holds both the RP list
 /// and the delivery queue, so without a trait in between, admin-operation tests would have to assemble
 /// the whole delivery machinery.
 #[async_trait::async_trait]

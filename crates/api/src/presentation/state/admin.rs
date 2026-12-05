@@ -121,7 +121,6 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
         ..
     } = ground.password_rules.clone();
     let LogoutAndExternalGates {
-        stop_announcement,
         sign_out_everywhere,
         ..
     } = ground.logout_and_external_gates.clone();
@@ -149,7 +148,6 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
         hasher.clone(),
         password_policy.clone(),
         audit.clone(),
-        stop_announcement.clone(),
         account_setup_links.clone(),
         clock.clone(),
     ));

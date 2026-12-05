@@ -165,14 +165,30 @@ impl AuthorizationCodeRepository for FakeCodes {
     }
 }
 
+/// Records whom the relying parties were told about (ADR-0049 I7); delivery itself is not tested here.
+struct RecordingAnnouncer {
+    steps: Steps,
+    announced: Mutex<Vec<(TenantId, Uuid)>>,
+}
+#[async_trait]
+impl crate::application::stop_announcement::SessionStopAnnouncer for RecordingAnnouncer {
+    async fn announce_all_sessions_ended(&self, tenant_id: TenantId, subject: Uuid) {
+        self.steps.lock().unwrap().push("announce");
+        self.announced.lock().unwrap().push((tenant_id, subject));
+    }
+}
+
 struct Harness {
     svc: AccountPasswordService,
     user_id: Uuid,
+    tenant_id: TenantId,
+    sub: Uuid,
     session_hash: String,
     users: Arc<FakeUsers>,
     sso: Arc<FakeSsoSessions>,
     refresh: Arc<FakeRefreshTokens>,
     codes: Arc<FakeCodes>,
+    announcer: Arc<RecordingAnnouncer>,
     sink: Arc<CapturingSink>,
     steps: Steps,
 }
@@ -180,11 +196,12 @@ struct Harness {
 fn harness() -> Harness {
     let tenant_id: TenantId = Uuid::now_v7().into();
     let user_id = Uuid::now_v7();
+    let sub = Uuid::now_v7();
     let users = Arc::new(FakeUsers::default());
     users.rows.lock().unwrap().push(User {
         id: user_id,
         tenant_id,
-        sub: Uuid::now_v7(),
+        sub,
         email: "user@example.com".to_string(),
         email_verified: true,
         preferred_username: Some("user".to_string()),
@@ -226,6 +243,10 @@ fn harness() -> Harness {
         steps: steps.clone(),
         revoked: Mutex::default(),
     });
+    let announcer = Arc::new(RecordingAnnouncer {
+        steps: steps.clone(),
+        announced: Mutex::default(),
+    });
     let sink = Arc::new(CapturingSink::default());
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
     let hasher: Arc<dyn PasswordHasher> = Arc::new(PlainHasher);
@@ -236,6 +257,7 @@ fn harness() -> Harness {
             sso.clone(),
             refresh.clone(),
             codes.clone(),
+            announcer.clone(),
         )),
         hasher.clone(),
         Arc::new(PasswordPolicyService::without_history(
@@ -249,11 +271,14 @@ fn harness() -> Harness {
     Harness {
         svc,
         user_id,
+        tenant_id,
+        sub,
         session_hash,
         users,
         sso,
         refresh,
         codes,
+        announcer,
         sink,
         steps,
     }
@@ -297,14 +322,24 @@ async fn changing_the_password_signs_out_everywhere_but_the_session_in_hand() {
 }
 
 #[tokio::test]
-async fn the_three_revocations_run_sessions_then_refresh_tokens_then_codes() {
+async fn the_three_revocations_run_then_the_relying_parties_are_told() {
     let h = harness();
 
     h.svc.change(command(CURRENT_PASSWORD), &ctx()).await;
 
     assert_eq!(
         *h.steps.lock().unwrap(),
-        vec!["sso_sessions", "refresh_tokens", "authorization_codes"]
+        vec![
+            "sso_sessions",
+            "refresh_tokens",
+            "authorization_codes",
+            "announce"
+        ]
+    );
+    // Identified by `sub` in the home tenant: that is what the relying parties know (task #1191).
+    assert_eq!(
+        *h.announcer.announced.lock().unwrap(),
+        vec![(h.tenant_id, h.sub)]
     );
 }
 
@@ -321,10 +356,15 @@ async fn a_failed_sign_out_does_not_undo_the_change() {
         h.users.rows.lock().unwrap()[0].password_hash,
         format!("hash:{NEW_PASSWORD}")
     );
-    // The other two are still attempted.
+    // The other two are still attempted, and the relying parties are still told.
     assert_eq!(
         *h.steps.lock().unwrap(),
-        vec!["sso_sessions", "refresh_tokens", "authorization_codes"]
+        vec![
+            "sso_sessions",
+            "refresh_tokens",
+            "authorization_codes",
+            "announce"
+        ]
     );
     let events = h.sink.events.lock().unwrap();
     assert_eq!(events.len(), 1);

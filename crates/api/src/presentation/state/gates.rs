@@ -340,12 +340,11 @@ pub(super) fn token_gates(base: &Base, foundation: &Foundation) -> TokenGates {
     }
 }
 
-/// Back-channel logout, announcing a stop to clients, signing a user out everywhere, and the client for external
-/// OIDC providers.
+/// Back-channel logout, signing a user out everywhere (which announces the stop to clients), and the client for
+/// external OIDC providers.
 #[derive(Clone)]
 pub(super) struct LogoutAndExternalGates {
     pub(super) backchannel_logout: Arc<BackchannelLogoutDeliveryService>,
-    pub(super) stop_announcement: Arc<StopAnnouncementService>,
     pub(super) sign_out_everywhere: Arc<SignOutEverywhere>,
     pub(super) external_oidc_client: Arc<ReqwestExternalOidcClient>,
 }
@@ -389,12 +388,13 @@ pub(super) fn logout_and_external_gates(
         clients.clone(),
         backchannel_logout.clone(),
     ));
-    // Ends every session and token of a user (task #1186). Shared by the password reset link, the user's own
-    // password change and the admin's lifecycle operations.
+    // Ends every session and token of a user and tells the RPs (tasks #1186, #1191). Shared by the password reset
+    // link, the user's own password change and the admin's lifecycle operations.
     let sign_out_everywhere = Arc::new(SignOutEverywhere::new(
         sso_sessions.clone(),
         refresh_tokens.clone(),
         codes.clone(),
+        stop_announcement,
     ));
     // HTTP to external IdPs goes through one client (with timeouts, not following redirects).
     // Token exchange at login and discovery import before registration (task #77) follow the same rules.
@@ -404,7 +404,6 @@ pub(super) fn logout_and_external_gates(
     ));
     LogoutAndExternalGates {
         backchannel_logout,
-        stop_announcement,
         sign_out_everywhere,
         external_oidc_client,
     }
