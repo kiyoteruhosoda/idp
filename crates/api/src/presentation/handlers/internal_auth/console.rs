@@ -181,6 +181,7 @@ pub async fn authenticate_portal_mfa(
             user_language,
         },
         PortalMfaOutcome::InvalidCode => InternalPortalMfaResponse::InvalidCode,
+        PortalMfaOutcome::Locked => InternalPortalMfaResponse::Locked,
         PortalMfaOutcome::TicketExpired => InternalPortalMfaResponse::TicketExpired,
         PortalMfaOutcome::PolicyDenied => InternalPortalMfaResponse::PolicyDenied,
         PortalMfaOutcome::DeviceEnrollmentRequired { ticket } => {

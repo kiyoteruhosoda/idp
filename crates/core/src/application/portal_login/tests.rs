@@ -621,11 +621,10 @@ async fn signing_in_again_does_not_give_second_factor_attempts_back() {
     let ticket = h.ticket().await;
     assert_eq!(h.user().failed_login_count, MAX_FAILED_ATTEMPTS - 1);
 
-    let outcome = h.second_factor(&ticket, WRONG_CODE).await;
-    assert!(
-        !matches!(outcome, PortalMfaOutcome::Success { .. }),
-        "a wrong code never signs in"
-    );
+    assert!(matches!(
+        h.second_factor(&ticket, WRONG_CODE).await,
+        PortalMfaOutcome::Locked
+    ));
     assert!(h.user().is_locked_at(now()), "the limit locks the account");
 }
 
@@ -667,4 +666,16 @@ async fn password_change_awaiting_the_second_factor_keeps_the_failure_counter() 
         2,
         "not reset before the second factor"
     );
+}
+
+/// A locked account stops at the second step even with a ticket issued before the lock.
+#[tokio::test]
+async fn locked_account_stops_at_the_second_factor() {
+    let h = harness(true, 0);
+    let ticket = h.ticket().await;
+    h.users.rows.lock().unwrap()[0].locked_until = Some(now() + time::Duration::hours(1));
+    assert!(matches!(
+        h.second_factor(&ticket, &current_totp_code()).await,
+        PortalMfaOutcome::Locked
+    ));
 }

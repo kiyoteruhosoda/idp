@@ -165,12 +165,6 @@ impl PortalLoginService {
                 .await;
         }
 
-        if user.failed_login_count > 0 || user.locked_until.is_some() {
-            if let Err(e) = self.users.update_login_state(user.id, 0, None).await {
-                return PortalChangePasswordOutcome::Internal(e.to_string());
-            }
-        }
-
         // Authentication policy evaluation (AP2). This path also issues SSO, so the same rules as `login()` apply
         // (the password change itself completes as self-service; only session issuance is gated).
         let policy_decision = match self
@@ -223,6 +217,12 @@ impl PortalLoginService {
             )
             .await;
             return PortalChangePasswordOutcome::PolicyDenied;
+        }
+
+        // The sign-in completed with a single factor: reset the failure counter and lock (SEC3; not before the
+        // second factor above, or this path would hand back the attempts a wrong second factor used up).
+        if let Err(e) = self.clear_login_failures(&user).await {
+            return PortalChangePasswordOutcome::Internal(e);
         }
 
         let (sso_session_id, sso_absolute_ttl_secs) = match self

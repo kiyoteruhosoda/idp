@@ -521,6 +521,24 @@ pub async fn mfa_submit(
             &csrf,
             "mfa-error-invalid-code",
         ),
+        // Locked by failed attempts: the ticket is of no further use, so expire it and show the login form with
+        // the same message as a locked password sign-in.
+        InternalPortalMfaResponse::Locked => {
+            let set_cookies = state
+                .set_cookies()
+                .expire_local(&state.origin_bound_cookie(cookies::PORTAL_MFA_COOKIE));
+            (
+                set_cookies.into_headers(),
+                reshow_login(
+                    &messages,
+                    &tenant.prefix(),
+                    StatusCode::FORBIDDEN,
+                    &csrf,
+                    "login-error-locked",
+                ),
+            )
+                .into_response()
+        }
         // Expired ticket / rate limit: start over from login (expire the ticket cookie).
         InternalPortalMfaResponse::TicketExpired | InternalPortalMfaResponse::RateLimited => {
             let set_cookies = state
