@@ -8,6 +8,20 @@
 //! The former transitional mode "apply the root resolved at startup to every request as the default
 //! tenant" (`default_tenant`) was removed in SEC4.
 
+mod account;
+mod admin;
+mod gates;
+mod groundwork;
+mod sign_in;
+mod tokens;
+
+use account::*;
+use admin::*;
+use gates::*;
+use groundwork::*;
+use sign_in::*;
+use tokens::*;
+
 use crate::application::access_token_verification::AccessTokenVerifier;
 use crate::application::account_directory::AccountDirectoryService;
 use crate::application::account_language::AccountLanguageService;
@@ -349,1006 +363,195 @@ impl AppState {
     #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn build(pool: Db, config: Arc<Config>, clock: Arc<dyn Clock>) -> Self {
         let started_at = clock.now();
-        let users = Arc::new(SqlxUserRepository::new(pool.clone()));
-        let tenant_memberships = Arc::new(SqlxTenantMembershipRepository::new(pool.clone()));
-        // Domains assigned to tenants (ADR-0029). Shared by login resolution and the admin API.
-        let tenant_domains = Arc::new(SqlxTenantDomainRepository::new(pool.clone()));
-        let clients = Arc::new(SqlxClientRepository::new(pool.clone()));
-        let auth_sessions = Arc::new(SqlxAuthSessionRepository::new(pool.clone()));
-        let sso_sessions = Arc::new(SqlxSsoSessionRepository::new(pool.clone()));
-        let codes = Arc::new(SqlxAuthorizationCodeRepository::new(pool.clone()));
-        let refresh_tokens = Arc::new(SqlxRefreshTokenRepository::new(pool.clone()));
-        let revoked_access_tokens = Arc::new(SqlxRevokedAccessTokenRepository::new(pool.clone()));
-        let signing_keys = Arc::new(SqlxSigningKeyRepository::new(pool.clone()));
-        let saml_service_provider_repo =
-            Arc::new(SqlxSamlServiceProviderRepository::new(pool.clone()));
-        let tenants = Arc::new(SqlxTenantRepository::new(pool.clone()));
-        // scope → permission resolution (ADR-0009 §7): caches `has_permission` results with a TTL and
-        // invalidates on grant / revoke. The check (admin_access) and changes (permissions_admin) share the
-        // same instance, which avoids stale allow/deny right after a grant.
-        let permission_cache: Arc<dyn Cache<PermissionKey, bool>> = Arc::new(
-            InMemoryTtlCache::new(time_from_std(config.permission_cache_ttl()), clock.clone()),
-        );
-        let user_permissions: Arc<dyn UserPermissionRepository> =
-            Arc::new(CachedUserPermissionRepository::new(
-                Arc::new(SqlxUserPermissionRepository::new(pool.clone())),
-                permission_cache,
-            ));
-        let client_consents = Arc::new(SqlxClientConsentRepository::new(pool.clone()));
-        let totp_secrets = Arc::new(SqlxTotpSecretRepository::new(pool.clone()));
-        let authentication_policies =
-            Arc::new(SqlxAuthenticationPolicyRepository::new(pool.clone()));
-        let webauthn_credentials = Arc::new(SqlxWebAuthnCredentialRepository::new(pool.clone()));
-        let passkey_challenges = Arc::new(SqlxPasskeyChallengeRepository::new(pool.clone()));
-        // Rejected logins are also copied to the user's history where they are written to the audit log (task #879).
-        let sign_in_history_repository: Arc<dyn SignInHistoryRepository> =
-            Arc::new(SqlxSignInHistoryRepository::new(pool.clone()));
-        let audit_sink = Arc::new(SignInFailureRecordingSink::new(
-            Arc::new(SqlxAuditLogSink::new(pool.clone())),
-            sign_in_history_repository.clone(),
-            // The country is only the value web attached to the internal call (task #895; read only on `/internal/*`).
-            Arc::new(crate::presentation::client_country::TaskLocalRequestCountry),
-        ));
-        let audit_logs = Arc::new(SqlxAuditLogQuery::new(pool.clone()));
-        let hasher = Arc::new(Argon2PasswordHasher::new());
-        let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7Generator);
-        // AP8: login identifier registry. Resolution at login is on the `SqlxUserRepository` side (one query);
-        // what lives here is admin operations and syncing the `users.preferred_username` copy.
-        let login_identifier_repository: Arc<
-            dyn crate::domain::repositories::UserLoginIdentifierRepository,
-        > = Arc::new(SqlxUserLoginIdentifierRepository::new(pool.clone()));
-        // Auditing is also used by tenant setting writes (#111), so it is assembled before tenant settings.
-        let audit = Arc::new(AuditService::new(audit_sink, clock.clone()));
-        // Tenant setting resolution (ADR-0058). Tenant and global rows are read on every lookup and bounded
-        // by a TTL cache with the same lifetime as tenant resolution. ⚠ Do not make the cache lifetime itself
-        // a tenant setting (a tenant could stop its own resolution). The env var → built-in default layers do
-        // not change at runtime, so they are built once here and passed in.
-        // Password policy, default auth policy behaviour and app assignment enforcement are also read from
-        // here (ADR-0058 §4), so it is assembled before the deciders (password policy, app gate, auth paths).
-        // Readers get it as the domain trait `EffectiveTenantSettings`, **only once** (never pass the same
-        // resolver twice through different handles). Only `AppState`'s admin endpoints (list, write, invalidate) keep the concrete type.
-        let tenant_settings_fallback =
-            crate::domain::system_setting::tenant_overridable_setting_keys()
-                .filter_map(|key| {
-                    config
-                        .value_without_db(key)
-                        .map(|value| (key.to_string(), value))
-                })
-                .collect();
-        let tenant_settings = Arc::new(
-            crate::application::tenant_settings::TenantSettingsService::new(
-                Arc::new(
-                    crate::infrastructure::repositories::tenant_setting::SqlxTenantSettingsRepository::new(
-                        pool.clone(),
-                    ),
-                ),
-                Arc::new(SqlxSystemSettingsRepository::new(pool.clone())),
-                tenant_settings_fallback,
-                Arc::new(InMemoryTtlCache::new(
-                    time_from_std(config.tenant_cache_ttl()),
-                    clock.clone(),
-                )),
-                Arc::new(InMemoryTtlCache::new(
-                    time_from_std(config.tenant_cache_ttl()),
-                    clock.clone(),
-                )),
-                audit.clone(),
-            ),
-        );
-
-        // AP7: password policy. Every path that sets a password (self-registration, forced change, self-service
-        // change, reset) goes through this one. The breach check is off by default (no outbound traffic assumed).
-        let password_history: Arc<dyn crate::domain::repositories::PasswordHistoryRepository> =
-            Arc::new(SqlxPasswordHistoryRepository::new(pool.clone()));
-        // Whether to use the breach check is decided per tenant (`PASSWORD_BREACH_CHECK_ENABLED`; ADR-0058), so
-        // the checker is always built. Outbound traffic only happens when validating for tenants that enabled it.
-        let breach_checker: Arc<dyn crate::domain::password_policy::BreachedPasswordChecker> =
-            match RangeApiBreachedPasswordChecker::new(
-                config.password_breach_api_base_url(),
-                config.password_breach_check_timeout(),
-            ) {
-                Ok(checker) => Arc::new(checker),
-                Err(e) => {
-                    // Cannot build the client = cannot check. Keep starting and drop only the breach
-                    // check (the same fail-open as the implementation; failing here would stop the whole of
-                    // assay from starting because of a misconfiguration).
-                    tracing::error!(
-                        error = %e,
-                        "failed to build breached password checker; breach check is disabled"
-                    );
-                    Arc::new(crate::domain::password_policy::NoBreachCheck)
-                }
-            };
-        let password_policy = Arc::new(PasswordPolicyService::new(
-            tenant_settings.clone(),
-            password_history,
-            breach_checker,
-            hasher.clone(),
-            clock.clone(),
-        ));
-
-        let rate_limiter = Arc::new(InMemoryLoginRateLimiter::new(
-            LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
-            time::Duration::minutes(LOGIN_RATE_LIMIT_WINDOW_MINUTES),
-        ));
-
-        let saml_service_providers = Arc::new(SamlServiceProviderManagementService::new(
-            saml_service_provider_repo.clone(),
-            ids.clone(),
-            clock.clone(),
-        ));
-        // System settings (SMTP etc.; root only; MT14). Secrets are stored encrypted with key_encryption_key.
-        // Also passes whether the development default secrets are in use (to decide, before saving runtime
-        // settings, "can the next start succeed with that value"; ADR-0017).
-        let system_settings = Arc::new(SystemSettingsService::new(
-            Arc::new(SqlxSystemSettingsRepository::new(pool.clone())),
-            // The tenant's mail route (ADR-0058 §8).
-            Arc::new(
-                crate::infrastructure::repositories::tenant_setting::SqlxTenantSettingsRepository::new(
-                    pool.clone(),
-                ),
-            ),
-            *config.key_encryption_key(),
-            config.deployment_state(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // AP9: unified authenticator management. Gathers registration status scattered over per-kind tables
-        // into one registry, and adds recovery codes and email OTP.
-        let authenticator_repository: Arc<
-            dyn crate::domain::repositories::UserAuthenticatorRepository,
-        > = Arc::new(SqlxUserAuthenticatorRepository::new(pool.clone()));
-        let authenticators = Arc::new(AuthenticatorManagementService::new(
-            authenticator_repository.clone(),
-            users.clone(),
-            system_settings.clone(),
-            Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
-            Arc::new(crate::infrastructure::sms::HttpSmsGateway::with_trust(
-                config.outbound_trust(),
-            )),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-
-        // Self-service password change (signed-in user; MT15).
-        let account_password = Arc::new(AccountPasswordService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            // After the change, drops refresh tokens and unconsumed codes for other devices (ADR-0045).
-            refresh_tokens.clone(),
-            codes.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Self-service display language change (signed-in user; MT20).
-        let account_language = Arc::new(AccountLanguageService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            clock.clone(),
-        ));
-        // Self-service color scheme change (signed-in user).
-        let account_theme = Arc::new(AccountThemeService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            clock.clone(),
-        ));
-        // Self-service display name (profile) read and update (signed-in user).
-        let account_profile = Arc::new(AccountProfileService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            clock.clone(),
-        ));
-        // Lists the tenants of the signed-in user (tenant switcher UI).
-        let account_tenants = Arc::new(AccountTenantsService::new(
-            sso_sessions.clone(),
-            tenant_memberships.clone(),
-            tenants.clone(),
-            clock.clone(),
-        ));
-        // Password reset (when forgotten; MT18). SMTP comes from system settings (MT14), delivery reuses the
-        // MT17 Mailer. Requests are rate-limited per IP; on success all sessions and tokens are revoked.
-        // ⚠ Password reset and account setup links use **the same table** (ADR-0062). Do not create the same
-        // value twice; pass one repository to both.
-        let reset_tokens = Arc::new(SqlxPasswordResetTokenRepository::new(pool.clone()));
-        let password_reset = Arc::new(PasswordResetService::new(
-            users.clone(),
-            reset_tokens.clone(),
-            sso_sessions.clone(),
-            refresh_tokens.clone(),
-            codes.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            system_settings.clone(),
-            Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
-            Arc::new(InMemoryLoginRateLimiter::new(
-                PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS,
-                time::Duration::minutes(PASSWORD_RESET_RATE_LIMIT_WINDOW_MINUTES),
-            )),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-            config.public_web_base_url().to_string(),
-        ));
-        let keys = Arc::new(KeyService::new(
-            signing_keys.clone(),
-            clock.clone(),
-            *config.key_encryption_key(),
-        ));
-        // Apps (ADR-0054). The single source of "which user may use which app", read by both the
-        // code issuance gate (`CodeIssuanceService`) and auth policy target resolution.
-        let applications: Arc<dyn crate::domain::repositories::ApplicationRepository> =
-            Arc::new(SqlxApplicationRepository::new(pool.clone()));
-        let application_access = Arc::new(ApplicationAccessService::new(
-            applications.clone(),
-            audit.clone(),
-            tenant_settings.clone(),
-        ));
-        // Entry point of auth policy evaluation (shared by 8 paths; `authentication_policy_gate`).
-        let policy_gate = Arc::new(AuthenticationPolicyGate::new(
-            authentication_policies.clone(),
-            tenant_settings.clone(),
-            application_access.clone(),
-        ));
-        let code_issuance = Arc::new(CodeIssuanceService::new(
-            codes.clone(),
-            application_access.clone(),
-            audit.clone(),
-            clock.clone(),
-            config.authorization_code_ttl(),
-        ));
-        // task #872: the user's device list and the notice sender. Also used by the task #916 gate.
-        let security_alerts = security_alert_sink(&config);
-        let user_devices: Arc<dyn UserDeviceRepository> =
-            Arc::new(SqlxUserDeviceRepository::new(pool.clone()));
-        // The gate that lets logins finish only from registered devices (task #916, ADR-0079). All 8 places
-        // that create an SSO session (`sign_in_completion`, portal, admin console) go through it.
-        let device_gate = Arc::new(DeviceGate::new(
-            user_devices.clone(),
-            users.clone(),
-            tenant_settings.clone(),
-            // The device mark is only the value web attached to the internal call (read only on `/internal/*`).
-            Arc::new(crate::presentation::client_device::TaskLocalRequestDevice),
-            Arc::new(crate::presentation::client_country::TaskLocalRequestCountry),
-            security_alerts.clone(),
-            audit.clone(),
-            *config.csrf_secret(),
-        ));
-        // Common post-processing after authentication succeeds (shared by 5 paths; `sign_in_completion`).
-        let sign_in = Arc::new(
-            SignInCompletion::new(
-                sso_sessions.clone(),
-                auth_sessions.clone(),
-                client_consents.clone(),
-                code_issuance.clone(),
-                audit.clone(),
-                tenant_settings.clone(),
-            )
-            .with_device_gate(device_gate.clone()),
-        );
-
-        // Self-registration (SEC6): tenant setting toggle (default OFF) + per-IP rate limit. Uses a limiter
-        // separate from login (so failed registrations do not consume the login attempt budget).
-        let register_rate_limiter = Arc::new(InMemoryLoginRateLimiter::new(
-            REGISTER_RATE_LIMIT_MAX_ATTEMPTS,
-            time::Duration::minutes(REGISTER_RATE_LIMIT_WINDOW_MINUTES),
-        ));
-        let register = Arc::new(RegisterService::new(
-            users.clone(),
-            tenant_memberships.clone(),
-            tenants.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            register_rate_limiter,
-            clock.clone(),
-            ids.clone(),
-        ));
-        // Email verification (SEC6b): sends a confirmation link on self-registration; consuming it sets
-        // email_verified. SMTP comes from system settings (MT14), delivery reuses the MT17 Mailer.
-        let email_verification = Arc::new(EmailVerificationService::new(
-            users.clone(),
-            Arc::new(SqlxEmailVerificationTokenRepository::new(pool.clone())),
-            system_settings.clone(),
-            Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-            config.public_web_base_url().to_string(),
-        ));
-        // Common SSO restore check (shared by OIDC authorize and SAML SSO).
-        let sso_restorer = Arc::new(SsoRestorer::new(
-            sso_sessions.clone(),
-            users.clone(),
-            tenant_memberships.clone(),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-        ));
-        // Tenant resolution (ADR-0009 §7): keeps the id → tenant hot path cheap with a TTL cache + invalidation
-        // on update. In MT9 the `TenantResolver` middleware mounts this service on the router.
-        // `AuthorizeService` (tenant display name on the login screen) also rides on the same cache, so it is
-        // assembled before its dependents.
-        let tenant_cache: Arc<dyn Cache<TenantId, Tenant>> = Arc::new(InMemoryTtlCache::new(
-            time_from_std(config.tenant_cache_ttl()),
-            clock.clone(),
-        ));
-        let tenant_resolution =
-            Arc::new(TenantResolutionService::new(tenants.clone(), tenant_cache));
-        let authorize = Arc::new(AuthorizeService::new(
-            clients.clone(),
-            auth_sessions.clone(),
-            sso_restorer.clone(),
-            client_consents.clone(),
-            code_issuance.clone(),
-            clock.clone(),
-            config.auth_session_ttl(),
-            policy_gate.clone(),
-            tenant_resolution.clone(),
-        ));
-        // SAML SP-initiated SSO. The progress state TTL uses the same value as the OIDC auth_session.
-        let saml_sso = Arc::new(SamlSsoService::new(
-            Arc::new(SqlxSamlServiceProviderRepository::new(pool.clone())),
-            Arc::new(SqlxSamlSsoRequestRepository::new(pool.clone())),
-            users.clone(),
-            sso_restorer.clone(),
-            application_access.clone(),
-            keys.clone(),
-            audit.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-            config.auth_session_ttl(),
-        ));
-        let login = Arc::new(LoginService::new(
-            users.clone(),
-            tenant_domains.clone(),
-            auth_sessions.clone(),
-            totp_secrets.clone(),
-            policy_gate.clone(),
-            sign_in.clone(),
-            hasher.clone(),
-            rate_limiter.clone(),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-            *config.csrf_secret(),
-        ));
-        let change_password = Arc::new(ChangePasswordService::new(
-            auth_sessions.clone(),
-            users.clone(),
-            totp_secrets.clone(),
-            policy_gate.clone(),
-            sign_in.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            audit.clone(),
-            clock.clone(),
-            *config.csrf_secret(),
-        ));
-        let consent = Arc::new(ConsentService::new(
-            auth_sessions.clone(),
-            client_consents.clone(),
-            clients.clone(),
-            code_issuance.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // The WebAuthn RP ID and origin are derived from **the host of web's public base URL** (ADR-0019 decision 2;
-        // Passkey ceremonies run on web's pages. When `PUBLIC_WEB_BASE_URL` is unset it follows the
-        // issuer, so under single-origin it is the same as before). No per-tenant path is passed —
-        // WebAuthn is per host by protocol and cannot include a path (ADR-0009 §6).
-        // Tenant isolation is achieved by the app-level link "credential ⇔ user ⇔ home tenant".
-        let webauthn = Arc::new(WebAuthnService::new(config.public_web_base_url()));
-        // Passkey registration (used by both the user's settings screen and admin-issued setup links; ADR-0062).
-        let passkey_registration = Arc::new(PasskeyRegistrationService::new(
-            authenticators.clone(),
-            webauthn_credentials.clone(),
-            passkey_challenges.clone(),
-            sso_sessions.clone(),
-            webauthn.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // Account setup links issued by admins (ADR-0062). Used for create / reissue and by the linked screen.
-        let account_setup_links = Arc::new(AccountSetupLinkIssuer::new(
-            reset_tokens.clone(),
-            tenant_settings.clone(),
-            clock.clone(),
-            config.public_web_base_url().to_string(),
-        ));
-        let account_setup = Arc::new(AccountSetupService::new(
-            users.clone(),
-            reset_tokens.clone(),
-            passkey_registration.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Passkey ceremonies (challenge issuance, assertion verification). Shared by the three paths: OIDC
-        // authorization flow, admin console and portal (`application::passkey_assertion`).
-        let passkey_assertion = Arc::new(PasskeyAssertionService::new(
-            webauthn_credentials.clone(),
-            authenticator_repository.clone(),
-            passkey_challenges.clone(),
-            users.clone(),
-            tenant_memberships.clone(),
-            webauthn.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Admin console login (ADR-0006 §6). The IP rate limiter is shared with normal login.
-        let admin_login = Arc::new(
-            AdminLoginService::new(
-                users.clone(),
-                passkey_assertion.clone(),
-                tenant_domains.clone(),
-                sso_sessions.clone(),
-                user_permissions.clone(),
-                totp_secrets.clone(),
-                policy_gate.clone(),
-                hasher.clone(),
-                password_policy.clone(),
-                rate_limiter.clone(),
-                audit.clone(),
-                clock.clone(),
-                tenant_settings.clone(),
-            )
-            .with_device_gate(device_gate.clone()),
-        );
-        // Direct login to the end-user portal. Same mechanism as admin_login (client-independent direct SSO issuance)
-        // but it does not require admin permission and honours TOTP (MFA). The `mfa_ticket` signing key reuses the CSRF secret.
-        let portal_login = Arc::new(
-            PortalLoginService::new(
-                authenticator_repository.clone(),
-                users.clone(),
-                passkey_assertion.clone(),
-                tenant_domains.clone(),
-                sso_sessions.clone(),
-                totp_secrets.clone(),
-                policy_gate.clone(),
-                hasher.clone(),
-                password_policy.clone(),
-                rate_limiter.clone(),
-                audit.clone(),
-                clock.clone(),
-                *config.key_encryption_key(),
-                *config.csrf_secret(),
-                tenant_settings.clone(),
-            )
-            .with_device_gate(device_gate.clone()),
-        );
-        // A person signing in correctly from an unregistered device verifies with a passkey and registers it (task #916).
-        let device_enrollment = Arc::new(DeviceEnrollmentService::new(
-            device_gate.clone(),
-            user_devices.clone(),
-            users.clone(),
-            passkey_assertion.clone(),
-            sign_in.clone(),
-            security_alerts.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Admin notes (ADR-0063 / ADR-0065). One table and one repository for people and service accounts.
-        let account_note_repository: Arc<dyn AccountNoteRepository> =
-            Arc::new(SqlxAccountNoteRepository::new(pool.clone(), ids.clone()));
-        let clients_admin = Arc::new(ClientManagementService::new(
-            clients.clone(),
-            applications.clone(),
-            account_note_repository.clone(),
-            hasher.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // Client status list (A3): registered clients × last-used time from the audit log.
-        let clients_status = Arc::new(ClientStatusService::new(
-            clients.clone(),
-            audit_logs.clone(),
-        ));
-        let audit_query = Arc::new(AuditQueryService::new(audit_logs));
-        let application_logs = Arc::new(ApplicationLogService::new(
-            Arc::new(SqlxApplicationLogSink::new(pool.clone())),
-            Arc::new(SqlxApplicationLogQuery::new(pool.clone())),
-            clock.clone(),
-        ));
-        // Client authentication shared by the three token paths (`/token`, `/introspect`, `/revoke`)
-        // (ADR-0030). Keeps the per-method branching in one implementation injected into each service.
-        let client_auth = Arc::new(ClientAuthenticator::new(
-            hasher.clone(),
-            Arc::new(SqlxClientAssertionReplayRepository::new(pool.clone())),
-            clock.clone(),
-            config.issuer().to_string(),
-        ));
-        // Admin API permissions held by system clients (ADR-0037). Looked up only when `client_credentials`
-        // requests the admin API via `resource`.
-        let client_permissions: Arc<dyn crate::domain::repositories::ClientPermissionRepository> =
-            Arc::new(SqlxClientPermissionRepository::new(pool.clone()));
-        // Audiences stamped into tokens and the clients allowed to request them (ADR-0042). Looked up only for
-        // `client_credentials` whose `resource` names something other than assay itself.
-        let resources: Arc<dyn crate::domain::repositories::ProtectedResourceRepository> =
-            Arc::new(SqlxProtectedResourceRepository::new(pool.clone()));
-        // DPoP proofs (ADR-0075). `/token` and `/userinfo` use the same one.
-        let dpop = Arc::new(
-            crate::application::dpop_proof_verification::DpopProofVerifier::new(
-                Arc::new(SqlxDpopProofReplayRepository::new(pool.clone())),
-                clock.clone(),
-            ),
-        );
-        let token = Arc::new(TokenService::new(
-            clients.clone(),
-            users.clone(),
-            tenants.clone(),
-            codes.clone(),
-            refresh_tokens.clone(),
-            client_permissions.clone(),
-            resources.clone(),
-            applications.clone(),
-            application_access.clone(),
-            keys.clone(),
-            client_auth.clone(),
-            dpop.clone(),
-            audit.clone(),
-            sign_in_history_repository.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-            config.access_token_ttl(),
-            config.management_token_ttl(),
-            config.id_token_ttl(),
-            config.refresh_token_ttl(),
-        ));
-        // Access token verification (shared by /userinfo, /introspect, /revoke; `access_token_verification`).
-        let access_tokens = Arc::new(AccessTokenVerifier::new(
-            signing_keys.clone(),
-            revoked_access_tokens.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-            config.clock_skew(),
-        ));
-        let userinfo = Arc::new(UserInfoService::new(
-            users.clone(),
-            access_tokens.clone(),
-            dpop.clone(),
-            config.issuer().to_string(),
-        ));
-        let permissions_admin = Arc::new(PermissionManagementService::new(
-            users.clone(),
-            tenant_memberships.clone(),
-            user_permissions.clone(),
-            tenants.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        let admin_account_guard = Arc::new(AdminAccountGuard::new(
-            users.clone(),
-            user_permissions.clone(),
-            clients.clone(),
-            client_permissions.clone(),
-            tenants.clone(),
-            applications.clone(),
-        ));
-        // Auth policy management (CRUD). Shares the same implementation as the evaluation repositories (login / passkey_authentication).
-        let authentication_policies_admin = Arc::new(AuthenticationPolicyManagementService::new(
-            authentication_policies.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // User creation by an admin (ADR-0009 §5). The initial admin user created by the tenant creation flow
-        // (tenants_admin) also goes through this service (single source of the creation logic).
-        let users_admin = Arc::new(UserManagementService::new(
-            users.clone(),
-            tenant_memberships.clone(),
-            hasher.clone(),
-            account_setup_links.clone(),
-            account_note_repository.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // G5: back-channel logout send queue. Logout handlers only enqueue notification requests, and the
-        // actual HTTP sending is done with retries by the worker `assay_api::run` starts.
-        let backchannel_logout = Arc::new(BackchannelLogoutDeliveryService::new(
-            Arc::new(SqlxBackchannelLogoutDeliveryRepository::new(pool.clone())),
-            Arc::new(KeyServiceLogoutTokenSigner::new(keys.clone())),
-            Arc::new(ReqwestBackchannelLogoutSender::with_trust(
-                config.outbound_trust(),
-            )),
-            ids.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-            config.backchannel_logout_max_attempts() as i32,
-            BACKCHANNEL_LOGOUT_BATCH_SIZE,
-        ));
-
-        // ADR-0049 I7: the outlet that tells RPs about revocations. ⚠ Deleting inside assay alone leaves the RP's
-        // login state, so admin operations go through here to enqueue back-channel logout.
-        let stop_announcement = Arc::new(StopAnnouncementService::new(
-            clients.clone(),
-            backchannel_logout.clone(),
-        ));
-        // User lifecycle operations by an admin (ADR-0009 §5, MT21). Password reissue, disable and MFA reset
-        // revoke that user's sessions and tokens.
-        let users_lifecycle = Arc::new(UserLifecycleService::new(
-            authenticator_repository.clone(),
-            users.clone(),
-            sso_sessions.clone(),
-            refresh_tokens.clone(),
-            codes.clone(),
-            totp_secrets.clone(),
-            webauthn_credentials.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            audit.clone(),
-            stop_announcement.clone(),
-            account_setup_links.clone(),
-            clock.clone(),
-        ));
-        // Login identifier assignment by an admin (AP8; spec §4). An admin operation to let users sign in with
-        // values the organization already hands out, like phone numbers or employee numbers.
-        let login_identifiers_admin = Arc::new(LoginIdentifierManagementService::new(
-            login_identifier_repository.clone(),
-            users.clone(),
-            tenant_domains.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // Tenant creation and management (ADR-0009 §4, §6). Registers the creator as the new tenant's bootstrap admin
-        // (ACTIVE GUEST + idp.tenant.admin), persisting tenant, membership and permission grants in a
-        // single transaction (unit of work; REF2). Grants bypass the check cache, but since the tenant ID is
-        // newly generated, no such key can be in the cache.
-        let tenants_admin = Arc::new(TenantManagementService::new(
-            tenants.clone(),
-            tenant_domains.clone(),
-            Arc::new(SqlxTenantProvisioningRepository::new(pool.clone())),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // Guest invitations and memberships (ADR-0009 §3). Permissions share the same cached repository, so
-        // permission revocation from membership removal is reflected in the check cache immediately. Invitation
-        // mails (MT17) are sent best-effort via system SMTP (MT14); if unset or failing, the token is passed by hand.
-        let invitations = Arc::new(InvitationService::new(
-            users.clone(),
-            tenant_memberships.clone(),
-            user_permissions.clone(),
-            // When a guest is suspended, revoke refresh tokens for that tenant (MT24).
-            refresh_tokens.clone(),
-            system_settings.clone(),
-            Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-            config.public_web_base_url().to_string(),
-        ));
-        // Member list lookup (MT22). A read-only path that filters and pages on the DB side, kept
-        // separate from membership changes (InvitationService).
-        let member_directory = Arc::new(MemberDirectoryService::new(Arc::new(
-            SqlxTenantMemberQuery::new(pool.clone()),
-        )));
-        let account_notes = Arc::new(AccountNoteService::new(
-            Arc::new(SqlxTenantMemberQuery::new(pool.clone())),
-            clients.clone(),
-            account_note_repository.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Account list (people and service accounts; ADR-0065). Lists only readable kinds.
-        let account_directory = Arc::new(AccountDirectoryService::new(Arc::new(
-            SqlxAccountQuery::new(pool.clone()),
-        )));
-        let admin_access = Arc::new(AdminAccessService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            user_permissions,
-            tenant_memberships.clone(),
-            clock.clone(),
-        ));
-        // Admin API authorization (ADR-0037). Handles both the `RequirePerms` check and the admin console's
-        // "SSO session → admin token" exchange.
-        let management_tokens = Arc::new(ManagementTokenService::new(
-            admin_access.clone(),
-            keys.clone(),
-            signing_keys.clone(),
-            users.clone(),
-            clients.clone(),
-            revoked_access_tokens.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-            config.management_token_ttl(),
-            config.clock_skew(),
-        ));
-        let client_permissions_admin = Arc::new(ClientPermissionManagementService::new(
-            clients.clone(),
-            client_permissions,
-            audit.clone(),
-            clock.clone(),
-        ));
-        // App management (ADR-0054). Shares the repository implementation with the decider
-        // (`ApplicationAccessService`), so adding / removing assignments takes effect from the next code issuance.
-        let applications_admin = Arc::new(ApplicationManagementService::new(
-            applications.clone(),
-            clients.clone(),
-            saml_service_provider_repo.clone(),
-            resources.clone(),
-            Arc::new(SqlxTenantMemberQuery::new(pool.clone())),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-        ));
-        // App roster lookup (ADR-0057 / ADR-0059). The target app is determined by the calling service
-        // account's identity binding (`find_by_binding_target`).
-        let application_users = Arc::new(ApplicationUserDirectoryService::new(
-            applications.clone(),
-            Arc::new(SqlxApplicationUserQuery::new(pool.clone())),
-        ));
-        // Audience registration and lending to clients (ADR-0042). Shares the repository implementation with
-        // the issuer (TokenService), so registration / revocation affects issuance immediately.
-        let resources_admin = Arc::new(ResourceManagementService::new(
-            resources,
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-            config.issuer().to_string(),
-        ));
-
-        // F4: Logout (RP-initiated / front-channel / back-channel).
-        let logout = Arc::new(LogoutService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            clients.clone(),
-            codes,
-            // Used to verify the `id_token_hint` signature (G12). Old ID Tokens signed with retired keys also
-            // arrive as hints, so a kid-lookup repository is passed rather than the ACTIVE key.
-            signing_keys.clone(),
-            // Looked up to drop refresh tokens issued from the logged-out session (ADR-0044).
-            refresh_tokens.clone(),
-            audit.clone(),
-            clock.clone(),
-            config.issuer().to_string(),
-        ));
-
-        // AP10: external IdP login. External IdPs are the only path where "assay acts as a client", and
-        // ID Token validation (signature, iss, aud, exp, nonce) is enclosed in the `ExternalOidcClient` implementation.
-        let external_providers: Arc<
-            dyn crate::domain::repositories::ExternalIdentityProviderRepository,
-        > = Arc::new(SqlxExternalIdentityProviderRepository::new(pool.clone()));
-        let external_login_requests: Arc<
-            dyn crate::domain::repositories::ExternalLoginRequestRepository,
-        > = Arc::new(SqlxExternalLoginRequestRepository::new(pool.clone()));
-        // HTTP to external IdPs goes through one client (with timeouts, not following redirects).
-        // Token exchange at login and discovery import before registration (task #77) follow the same rules.
-        // Also checks the addresses a name resolves to (does not connect if internal; task #585).
-        let external_oidc_client = Arc::new(ReqwestExternalOidcClient::with_trust(
-            config.outbound_trust(),
-        ));
-        let external_login = Arc::new(ExternalLoginService::new(
-            external_providers.clone(),
-            Arc::new(SqlxExternalIdentityRepository::new(pool.clone())),
-            external_login_requests.clone(),
-            users.clone(),
-            auth_sessions.clone(),
-            sign_in.clone(),
-            policy_gate.clone(),
-            external_oidc_client.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-            *config.key_encryption_key(),
-            config.public_web_base_url().to_string(),
-        ));
-        let external_idps = Arc::new(ExternalIdpManagementService::new(
-            external_providers.clone(),
-            audit.clone(),
-            clock.clone(),
-            ids.clone(),
-            *config.key_encryption_key(),
-        ));
-        let external_idp_discovery =
-            Arc::new(ExternalIdpDiscoveryService::new(external_oidc_client));
-
-        // AP5: step-up authentication. Shares the IP rate limiter with login (with a separate budget,
-        // an attacker locked out of login could keep trying through step-up).
-        let step_up = Arc::new(StepUpService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            totp_secrets.clone(),
-            // Passkey path for identity verification (AP5, T38). The ceremony shares the implementation with the three login paths.
-            passkey_assertion.clone(),
-            authenticator_repository.clone(),
-            hasher.clone(),
-            rate_limiter.clone(),
-            audit.clone(),
-            clock.clone(),
-            *config.key_encryption_key(),
-            tenant_settings.clone(),
-        ));
-
-        // G10: self-service security screen.
-        let account_security = Arc::new(AccountSecurityService::new(
-            sso_sessions.clone(),
-            users.clone(),
-            client_consents.clone(),
-            clients.clone(),
-            refresh_tokens.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-
-        // task #872: the user's device list and notices of logins from unregistered devices.
-        let device_registry = Arc::new(DeviceRegistryService::new(
-            user_devices.clone(),
-            sso_sessions.clone(),
-            users.clone(),
-            refresh_tokens.clone(),
-            tenant_settings.clone(),
-            security_alerts.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // task #885: SSH public keys registered by users (the notice sender is the same as for devices).
-        let ssh_keys = Arc::new(SshKeyRegistryService::new(
-            Arc::new(SqlxUserSshKeyRepository::new(pool.clone())),
-            sso_sessions.clone(),
-            users.clone(),
-            tenant_settings.clone(),
-            security_alerts.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Binding the SSO session to the device key (DBSC; task #887, ADR-0074).
-        let session_key_binding = Arc::new(SessionKeyBindingService::new(
-            Arc::new(SqlxSessionKeyBindingRepository::new(pool.clone())),
-            sso_sessions.clone(),
-            user_devices.clone(),
-            users.clone(),
-            refresh_tokens.clone(),
-            tenant_settings.clone(),
-            security_alerts.clone(),
-            audit.clone(),
-            clock.clone(),
-            *config.csrf_secret(),
-        ));
-        // Logins approved in the authenticator app ("Continue with the app"; task #892, ADR-0077).
-        let app_approval = Arc::new(AppApprovalService::new(
-            AppApprovalDependencies {
-                keys: Arc::new(SqlxApproverKeyRepository::new(pool.clone())),
-                enrollments: Arc::new(SqlxApproverEnrollmentRepository::new(pool.clone())),
-                requests: Arc::new(SqlxApprovalRequestRepository::new(pool.clone())),
-                users: users.clone(),
-                memberships: tenant_memberships.clone(),
-                sso_sessions: sso_sessions.clone(),
-                refresh_tokens: refresh_tokens.clone(),
-                auth_sessions: auth_sessions.clone(),
-                clients: clients.clone(),
-                policy_gate: policy_gate.clone(),
-                sign_in: sign_in.clone(),
-                settings: tenant_settings.clone(),
-                audit: audit.clone(),
-                alerts: security_alerts,
-                rate_limiter: rate_limiter.clone(),
-                clock: clock.clone(),
-            },
-            app_approver_policy(&config),
-        ));
-
-        // task #896: the "Status" the user sees (read-only).
-        let security_status = Arc::new(SecurityStatusService::new(SecurityStatusDeps {
-            query: Arc::new(SqlxSecurityStatusQuery::new(pool.clone())),
-            sso_sessions: sso_sessions.clone(),
-            users: users.clone(),
-            authenticators: authenticator_repository.clone(),
-            devices: user_devices.clone(),
-            approver_keys: Arc::new(SqlxApproverKeyRepository::new(pool.clone())),
-            ssh_keys: Arc::new(SqlxUserSshKeyRepository::new(pool.clone())),
-            settings: tenant_settings.clone(),
+        let base = Base {
+            pool: pool.clone(),
+            config: config.clone(),
             clock: clock.clone(),
-        }));
-
-        // task #879: sign-in history the user sees.
-        let sign_in_history = Arc::new(SignInHistoryService::new(
-            sign_in_history_repository.clone(),
-            sso_sessions.clone(),
-            users.clone(),
-            clock.clone(),
-        ));
-
-        // F5: token management (revocation / introspection).
-        let revocation = Arc::new(RevocationService::new(
-            clients.clone(),
-            refresh_tokens.clone(),
-            revoked_access_tokens.clone(),
-            access_tokens.clone(),
-            client_auth.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        let introspection = Arc::new(IntrospectionService::new(
-            clients.clone(),
-            refresh_tokens,
-            access_tokens.clone(),
-            users.clone(),
-            client_auth,
-            clock.clone(),
-            config.issuer().to_string(),
-        ));
-
-        let totp_registration = Arc::new(TotpRegistrationService::new(
-            authenticators.clone(),
-            totp_secrets.clone(),
-            sso_sessions.clone(),
-            users.clone(),
-            *config.key_encryption_key(),
-            config.issuer().to_string(),
-            clock.clone(),
-        ));
-        let mfa_login = Arc::new(MfaLoginService::new(
-            authenticator_repository.clone(),
-            auth_sessions.clone(),
-            totp_secrets,
-            users.clone(),
-            sign_in.clone(),
-            // Shares the same limiter instance and lock policy as password authentication (SEC3).
-            // With a separate budget one could try "up to the limit with password, then up to the limit with TOTP".
-            rate_limiter.clone(),
-            audit.clone(),
-            clock.clone(),
-            *config.key_encryption_key(),
-            tenant_settings.clone(),
-            *config.csrf_secret(),
-            policy_gate.clone(),
-        ));
-
-        let passkey_authentication = Arc::new(PasskeyAuthenticationService::new(
-            passkey_assertion,
-            auth_sessions.clone(),
-            policy_gate.clone(),
-            sign_in.clone(),
-            // The rate limit shares its budget with the passkey paths of login and direct login (T39).
-            rate_limiter.clone(),
-            audit.clone(),
-            clock.clone(),
-        ));
-        // Restart from the settings screen (ADR-0017). The signal itself goes to `run()`'s graceful shutdown and
-        // the use case (audit → stop request) to the handler, so the same value is held on two paths.
-        let restart = ServiceRestart::new();
-        let service_restart = Arc::new(ServiceRestartService::new(
-            Arc::new(restart.clone()),
-            audit.clone(),
-        ));
-
-        // CORS allowed origins (G1). `/token` and `/userinfo` are hot paths, so the tenant → origin set is
-        // cached with the same TTL as tenant resolution. Right after `redirect_uris` change in the admin screen
-        // a set up to TTL old may be used, but the TTL is short by default and the only effect is "reads from a
-        // new origin fail for a short while" (an old origin passing extra for the same duration also happens).
-        let cors_policy = Arc::new(ApiCorsPolicy::new(
-            clients.clone(),
-            config.cors_allowed_origins(),
-            Arc::new(InMemoryTtlCache::new(
-                time_from_std(config.tenant_cache_ttl()),
-                clock.clone(),
-            )),
-        ));
-
-        // Bulk GC of expired records (G2). The target table list is defined once on the infrastructure side;
-        // this only assembles it and passes it to the `run()` task.
-        let expired_records = Arc::new(ExpiredRecordPurgeService::new(
-            crate::infrastructure::repositories::expired_records::all_expiring_record_stores(
-                pool.clone(),
-            ),
-            clock.clone(),
-        ));
-
-        // Load gate for the token endpoints (SEC10). Limits concurrent Argon2 verifications and
-        // requests per source.
-        let token_endpoint_load = Arc::new(
-            crate::presentation::token_endpoint_load::TokenEndpointLoadGate::new(
-                config.token_endpoint_max_concurrency(),
-                config.token_endpoint_rate_limit().map(per_source_limiter),
-                clock.clone(),
-            ),
-        );
-
+        };
+        let identity_repositories = identity_repositories(&base);
+        let session_repositories = session_repositories(&base);
+        let client_repositories = client_repositories(&base);
+        let repos = Repositories {
+            identity: identity_repositories,
+            sessions: session_repositories,
+            clients: client_repositories,
+        };
+        let core_parts = core_parts(&base, &repos);
+        let settings_and_keys = settings_and_keys(&base, &repos, &core_parts);
+        let foundation = Foundation {
+            repos,
+            core_parts,
+            settings_and_keys,
+        };
+        let password_rules = password_rules(&base, &foundation);
+        let access_policies = access_policies(&base, &foundation);
+        let sign_in_gates = sign_in_gates(&base, &foundation, &access_policies);
+        let tenant_and_passkey_gates = tenant_and_passkey_gates(&base, &foundation);
+        let token_gates = token_gates(&base, &foundation);
+        let logout_and_external_gates = logout_and_external_gates(&base, &foundation);
+        let ground = Groundwork {
+            foundation,
+            password_rules,
+            access_policies,
+            sign_in_gates,
+            tenant_and_passkey_gates,
+            token_gates,
+            logout_and_external_gates,
+        };
+        let account_settings = account_settings(&base, &ground);
+        let registration = registration(&base, &ground);
+        let authorization = authorization(&base, &ground);
+        let password_sign_in = password_sign_in(&base, &ground);
+        let second_factor_sign_in = second_factor_sign_in(&base, &ground, &password_sign_in);
+        let console_sign_in = console_sign_in(&base, &ground);
+        let enrollment_and_step_up = enrollment_and_step_up(&base, &ground, &password_sign_in);
+        let password_reset_and_totp = password_reset_and_totp(&base, &ground);
+        let passkey_setup = passkey_setup(&base, &ground);
+        let external_login_services = external_login_services(&base, &ground);
+        let token_issuing = token_issuing(&base, &ground);
+        let revocation_and_logout = revocation_and_logout(&base, &ground);
+        let permissions_and_tenants_admin = permissions_and_tenants_admin(&base, &ground);
+        let users_admin = users_admin(&base, &ground);
+        let members = members(&base, &ground);
+        let clients_admin = clients_admin(&base, &ground);
+        let applications_admin = applications_admin(&base, &ground);
+        let account_security = account_security(&base, &ground);
+        let security_overview = security_overview(&base, &ground, &account_security);
+        let app_approval_and_logs = app_approval_and_logs(&base, &ground);
+        let runtime_services = runtime_services(&base, &ground);
+        let IdentityRepositories {
+            authenticator_repository,
+            ..
+        } = ground.foundation.repos.identity.clone();
+        let ClientRepositories {
+            external_providers,
+            external_login_requests,
+            ..
+        } = ground.foundation.repos.clients.clone();
+        let CoreParts {
+            audit,
+            tenant_settings,
+            ..
+        } = ground.foundation.core_parts.clone();
+        let SettingsAndKeys {
+            system_settings,
+            keys,
+            ..
+        } = ground.foundation.settings_and_keys.clone();
+        let PasswordRules { authenticators, .. } = ground.password_rules.clone();
+        let SignInGates { device_gate, .. } = ground.sign_in_gates.clone();
+        let TenantAndPasskeyGates {
+            tenant_resolution, ..
+        } = ground.tenant_and_passkey_gates.clone();
+        let TokenGates { admin_access, .. } = ground.token_gates.clone();
+        let LogoutAndExternalGates {
+            backchannel_logout, ..
+        } = ground.logout_and_external_gates.clone();
+        let AccountSettings {
+            account_password,
+            account_language,
+            account_theme,
+            account_profile,
+            account_tenants,
+        } = account_settings;
+        let Registration {
+            register,
+            email_verification,
+        } = registration;
+        let Authorization {
+            authorize,
+            saml_sso,
+            consent,
+        } = authorization;
+        let PasswordSignIn {
+            login,
+            change_password,
+        } = password_sign_in;
+        let SecondFactorSignIn {
+            mfa_login,
+            passkey_authentication,
+        } = second_factor_sign_in;
+        let ConsoleSignIn {
+            admin_login,
+            portal_login,
+        } = console_sign_in;
+        let EnrollmentAndStepUp {
+            device_enrollment,
+            step_up,
+        } = enrollment_and_step_up;
+        let PasswordResetAndTotp {
+            password_reset,
+            totp_registration,
+        } = password_reset_and_totp;
+        let PasskeySetup {
+            passkey_registration,
+            account_setup,
+        } = passkey_setup;
+        let ExternalLoginServices {
+            external_login,
+            external_idps,
+            external_idp_discovery,
+        } = external_login_services;
+        let TokenIssuing {
+            token,
+            userinfo,
+            management_tokens,
+        } = token_issuing;
+        let RevocationAndLogout {
+            logout,
+            revocation,
+            introspection,
+        } = revocation_and_logout;
+        let PermissionsAndTenantsAdmin {
+            permissions_admin,
+            admin_account_guard,
+            authentication_policies_admin,
+            login_identifiers_admin,
+            tenants_admin,
+        } = permissions_and_tenants_admin;
+        let UsersAdmin {
+            users_admin,
+            users_lifecycle,
+        } = users_admin;
+        let Members {
+            invitations,
+            member_directory,
+            account_notes,
+            account_directory,
+        } = members;
+        let ClientsAdmin {
+            clients_admin,
+            clients_status,
+            client_permissions_admin,
+        } = clients_admin;
+        let ApplicationsAdmin {
+            saml_service_providers,
+            applications_admin,
+            application_users,
+            resources_admin,
+        } = applications_admin;
+        let AccountSecurityServices {
+            account_security,
+            device_registry,
+            ssh_keys,
+        } = account_security;
+        let SecurityOverview {
+            session_key_binding,
+            security_status,
+            sign_in_history,
+        } = security_overview;
+        let AppApprovalAndLogs {
+            audit_query,
+            application_logs,
+            app_approval,
+        } = app_approval_and_logs;
+        let RuntimeServices {
+            restart,
+            service_restart,
+            cors_policy,
+            expired_records,
+            token_endpoint_load,
+        } = runtime_services;
         Self {
             database: Arc::new(SqlxDatabaseProbe::new(pool)),
             config,
