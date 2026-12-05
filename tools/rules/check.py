@@ -703,7 +703,9 @@ def _path_pattern(path: str) -> re.Pattern:
 
 
 def _under(rel: str, where: str) -> bool:
-    return rel == where or rel.startswith(where + "/") or rel == where + ".rs"
+    # A module is its file and the directory of its child modules: `state.rs` also names `state/`.
+    module_dir = where[:-3] + "/" if where.endswith(".rs") else where + "/"
+    return rel == where or rel.startswith(module_dir) or rel == where + ".rs"
 
 
 def source_violations(rel: str, code: str, layers: Layers, tree: Tree) -> None:
