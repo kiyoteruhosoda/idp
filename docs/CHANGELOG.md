@@ -1,3 +1,11 @@
+## 2026-12-05（`/token` のグラントが共有する部品を抜き出す。task #1190）
+
+- 3 つのグラント（認可コード・リフレッシュ・client_credentials）がそれぞれ持っていた「署名して発行する」部分を
+  `token_signer::TokenSigner`（管理トークンとも共有）に、「クライアントを確かめる」部分を `token::TokenClientVerifier` に寄せ、
+  有効期間 4 つを `TokenLifetimes` にまとめた。動きは変えていない。`TokenService` のコンストラクタは 20 → 14、
+  `ManagementTokenService` は 10 → 8 個の引数になった。グラントごとのサービスには分けていない（分けても各 7〜9 個で、
+  「引数が多い」の印が 1 → 3 に増えるため）。
+
 ## 2026-12-05（管理画面のサインインにも 2 段目を置く。task #1184 の 1）
 
 - TOTP を設定している管理者は、パスワードの後に `/{tenant}/admin/login/mfa` で TOTP・回復コード・メールや SMS の

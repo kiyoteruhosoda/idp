@@ -14,9 +14,10 @@ impl TokenService {
     ) -> Result<IssuedTokens, TokenError> {
         let tenant_id = tenant.tenant_id();
         // 1. Determine and authenticate client_id.
-        let client_id = resolve_client_id(&cmd)?;
-        let client = self.load_active_client(tenant, &client_id, ctx).await?;
-        self.authenticate_client(tenant, &client, &cmd, ctx).await?;
+        let (client_id, _) = self
+            .client_verifier
+            .verify(tenant, &cmd.credentials, ctx)
+            .await?;
 
         // 2. Extract the refresh_token parameter.
         let Some(rt_plain) = cmd.refresh_token.as_deref().filter(|v| !v.is_empty()) else {

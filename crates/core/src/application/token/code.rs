@@ -13,12 +13,12 @@ impl TokenService {
         ctx: &RequestContext,
     ) -> Result<IssuedTokens, TokenError> {
         let tenant_id = tenant.tenant_id();
-        // 1. Determine client_id (Basic header takes precedence).
-        let client_id = resolve_client_id(&cmd)?;
-
-        // 2. Client existence, status and authentication (resolves only clients belonging to the flow's tenant).
-        let client = self.load_active_client(tenant, &client_id, ctx).await?;
-        self.authenticate_client(tenant, &client, &cmd, ctx).await?;
+        // 1-2. Determine client_id (Basic header takes precedence), then the client's existence, status and
+        //      authentication (resolves only clients belonging to the flow's tenant).
+        let (client_id, _) = self
+            .client_verifier
+            .verify(tenant, &cmd.credentials, ctx)
+            .await?;
 
         // 3. Format validation of code_verifier (RFC 7636 §4.1).
         let Some(code_verifier) = cmd.code_verifier.as_deref().filter(|v| !v.is_empty()) else {
