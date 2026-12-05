@@ -163,24 +163,35 @@ async fn totp_user_goes_to_the_second_step_after_the_change() {
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
-/// The policy is evaluated after the new password is saved: a denied user keeps the new password.
+/// Like the admin console, the policy is evaluated before saving: a denied user keeps the old password
+/// (task #1184 point 5).
 #[tokio::test]
-async fn policy_deny_refuses_the_session_after_saving() {
+async fn policy_deny_refuses_before_saving() {
     let w = SignInWorld::setup();
     must_change(&w, 0);
     w.add_policy("block-all", PolicyEffect::Deny, None);
     let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
     assert_eq!(change_name(&outcome), "PolicyDenied");
-    assert_eq!(
-        w.trail(),
-        ["password.changed", "login.policy_denied policy=block-all"]
-    );
-    assert!(password_was_changed(&w));
+    assert_eq!(w.trail(), ["login.policy_denied policy=block-all"]);
+    assert!(!password_was_changed(&w));
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
+/// A user with TOTP is refused by a `deny` policy before saving too (the second step would refuse anyway).
 #[tokio::test]
-async fn required_mfa_without_totp_asks_for_enrollment_after_saving() {
+async fn policy_deny_refuses_a_totp_user_before_saving() {
+    let w = SignInWorld::setup();
+    must_change(&w, 0);
+    w.give_totp();
+    w.add_policy("block-all", PolicyEffect::Deny, None);
+    let outcome = change_password(&w, PASSWORD, NEW_PASSWORD).await;
+    assert_eq!(change_name(&outcome), "PolicyDenied");
+    assert_eq!(w.trail(), ["login.policy_denied policy=block-all"]);
+    assert!(!password_was_changed(&w));
+}
+
+#[tokio::test]
+async fn required_mfa_without_totp_asks_for_enrollment_before_saving() {
     let w = SignInWorld::setup();
     must_change(&w, 0);
     w.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
@@ -188,15 +199,13 @@ async fn required_mfa_without_totp_asks_for_enrollment_after_saving() {
     assert_eq!(change_name(&outcome), "MfaEnrollmentRequired");
     assert_eq!(
         w.trail(),
-        [
-            "password.changed",
-            "login.policy_denied policy=need-mfa reason=mfa_not_enrolled"
-        ]
+        ["login.policy_denied policy=need-mfa reason=mfa_not_enrolled"]
     );
+    assert!(!password_was_changed(&w));
 }
 
 #[tokio::test]
-async fn required_method_the_password_cannot_meet_is_refused_after_saving() {
+async fn required_method_the_password_cannot_meet_is_refused_before_saving() {
     let w = SignInWorld::setup();
     must_change(&w, 0);
     w.require_method("need-key", AuthenticationMethod::WebAuthn);
@@ -204,9 +213,7 @@ async fn required_method_the_password_cannot_meet_is_refused_after_saving() {
     assert_eq!(change_name(&outcome), "PolicyDenied");
     assert_eq!(
         w.trail(),
-        [
-            "password.changed",
-            "login.policy_denied policy=need-key reason=method_required required=webauthn"
-        ]
+        ["login.policy_denied policy=need-key reason=method_required required=webauthn"]
     );
+    assert!(!password_was_changed(&w));
 }
