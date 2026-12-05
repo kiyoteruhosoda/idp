@@ -217,5 +217,94 @@ class Tree(unittest.TestCase):
         self.assertIn("nothing to compare with yet", out)
 
 
+LAYERS = """
+[layers.crates]
+core = []
+ui = ["core"]
+
+[layers.forbid_deps]
+core = ["egui*"]
+
+[layers.modules."crates/core/src"]
+domain = []
+application = ["domain"]
+infrastructure = ["domain", "application"]
+
+[layers.forbid."crates/core/src/domain"]
+paths = ["sqlx", "OffsetDateTime::now_utc"]
+allow_in = ["clock.rs"]
+"""
+
+
+def member(name: str, deps: str = "", dev: str = "") -> str:
+    return f'[package]\nname = "{name}"\n\n[lints]\nworkspace = true\n\n[dependencies]\n{deps}\n[dev-dependencies]\n{dev}\n'
+
+
+def layered_tree() -> dict[str, str]:
+    return clean_tree() | {
+        "rules.toml": RULES + LAYERS,
+        "crates/core/Cargo.toml": member("core"),
+        "crates/ui/Cargo.toml": member("ui", 'core = { path = "../core" }\n'),
+        "crates/core/src/domain/user.rs": "pub struct User;\n",
+        "crates/core/src/application/login.rs": "use crate::domain::user::User;\n",
+        "crates/core/src/infrastructure/db.rs": "use crate::application::login;\nuse crate::domain::user::User;\nfn q() { sqlx::query(); }\n",
+    }
+
+
+class LayerRules(unittest.TestCase):
+    run_check = Tree.run_check
+
+    def test_test_items_are_blanked(self):
+        code = check.strip_code("fn a() {}\n#[cfg(test)]\n#[allow(dead_code)]\nmod tests {\n    use crate::infrastructure::Fake;\n    fn b() { if x { } }\n}\n#[cfg(test)]\nuse crate::infrastructure::Other;\nfn c() {}\n")
+        kept = check.without_test_items(code)
+        self.assertEqual(len(kept), len(code))
+        self.assertNotIn("infrastructure", kept)
+        self.assertIn("fn a()", kept)
+        self.assertIn("fn c()", kept)
+
+    def test_a_layered_tree_that_follows_the_tables_passes(self):
+        code, out = self.run_check(layered_tree(), base=layered_tree())
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("across a layer boundary", out)
+
+    def test_what_crosses_a_boundary_may_not_grow(self):
+        base = layered_tree() | {"crates/core/src/domain/legacy.rs": "fn now() { time::OffsetDateTime::now_utc(); }\n"}
+        cases = {
+            "a crate depends on one it may not": ({"crates/core/Cargo.toml": member("core", 'ui = { path = "../ui" }\n')}, 1, "crate: core -> ui"),
+            "a forbidden dependency": ({"crates/core/Cargo.toml": member("core", 'egui_extras = "1"\n')}, 1, "dependency: core -> egui_extras"),
+            "the domain reaches outwards": ({"crates/core/src/domain/user.rs": "use crate::infrastructure::db;\n"}, 1, "module: crates/core/src/domain/user.rs -> infrastructure"),
+            "the application reaches for the database": ({"crates/core/src/application/login.rs": "use crate :: infrastructure::db;\n"}, 1, "-> infrastructure"),
+            "a forbidden path in the domain": ({"crates/core/src/domain/user.rs": "fn q() { sqlx::query(); }\n"}, 1, "path: crates/core/src/domain/user.rs -> sqlx"),
+            "one more of what was already there": ({"crates/core/src/domain/legacy.rs": "fn now() { time::OffsetDateTime::now_utc(); OffsetDateTime::now_utc(); }\n"}, 1, "2 references cross a layer boundary, 1 on the base"),
+            "a table widened": ({"rules.toml": RULES + LAYERS.replace("domain = []", 'domain = ["infrastructure"]')}, 1, "domain may now use infrastructure"),
+            "a crate allowed more": ({"rules.toml": RULES + LAYERS.replace("core = []", 'core = ["ui"]')}, 1, "core may now depend on ui"),
+            "a forbidden path dropped": ({"rules.toml": RULES + LAYERS.replace('"sqlx", ', "")}, 1, "no longer forbids sqlx"),
+            "an exception added": ({"rules.toml": RULES + LAYERS.replace('["clock.rs"]', '["clock.rs", "user.rs"]')}, 1, "now lets user.rs through"),
+            "a crate missing from the table": ({"rules.toml": RULES + LAYERS.replace('ui = ["core"]\n', "")}, 1, "no entry for the crate ui"),
+            "only a test crosses": ({"crates/core/src/domain/user.rs": "#[cfg(test)]\nmod tests {\n    use crate::infrastructure::db;\n}\n"}, 0, "OK"),
+            "a test dependency": ({"crates/core/Cargo.toml": member("core", dev='ui = { path = "../ui" }\n')}, 0, "OK"),
+            "a comment or a string names the layer": ({"crates/core/src/domain/user.rs": '// crate::infrastructure\nconst A: &str = "sqlx";\n'}, 0, "OK"),
+            "the file that is let through": ({"crates/core/src/domain/clock.rs": "fn now() { OffsetDateTime::now_utc(); }\n"}, 0, "OK"),
+            "a module outside the layers": ({"crates/core/src/lib.rs": LIB + "use crate::infrastructure::db;\n"}, 0, "OK"),
+            "what was there moves to another file": (
+                {"crates/core/src/domain/legacy.rs": "", "crates/core/src/domain/other.rs": "fn now() { OffsetDateTime::now_utc(); }\n"},
+                0,
+                "OK",
+            ),
+        }
+        for name, (changes, expected_code, expected) in cases.items():
+            with self.subTest(name):
+                code, out = self.run_check(base | changes, base=base)
+                self.assertEqual(code, expected_code, out)
+                self.assertIn(expected, out)
+
+    def test_bringing_the_tables_in_is_not_a_violation_by_itself(self):
+        crossing = {"crates/core/src/domain/user.rs": "use crate::infrastructure::db;\n"}
+        base = layered_tree() | crossing | {"rules.toml": RULES}
+        code, out = self.run_check(layered_tree() | crossing, base=base)
+        self.assertEqual(code, 0, out)
+        self.assertIn("references across a layer boundary: 1", out)
+
+
 if __name__ == "__main__":
     unittest.main()
