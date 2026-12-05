@@ -18,8 +18,8 @@ use crate::application::client_authentication::{
     PresentedClientCredentials,
 };
 use crate::application::dpop_proof_verification::{DpopProofFailure, DpopProofVerifier};
-use crate::application::key_service::KeyService;
 use crate::application::sign_in_history::log_history_error;
+use crate::application::token_signer::TokenSigner;
 use crate::domain::application::{ApplicationAccess, BindingTarget};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authorization_code::{AuthorizationCodeValue, CodeRedemptionRejection};
@@ -28,8 +28,6 @@ use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::dpop::VerifiedDpopProof;
 use crate::domain::error::OAuthErrorCode;
-use crate::domain::issuer::tenant_issuer;
-use crate::domain::jwt;
 use crate::domain::pkce;
 use crate::domain::refresh_token::RefreshToken;
 use crate::domain::repositories::{
@@ -275,7 +273,8 @@ pub struct TokenService {
     /// (task #582), so that removed people or stopped apps do not keep getting new tokens
     /// with the refresh tokens they hold.
     application_access: Arc<ApplicationAccessService>,
-    keys: Arc<KeyService>,
+    /// Signs with the active key, composes `iss` per tenant and holds the lifetimes (shared with the management token).
+    signer: Arc<TokenSigner>,
     /// Client authentication (secret matching, assertion verification). Per-method branching is
     /// consolidated in `client_authentication` (ADR-0030).
     client_auth: Arc<ClientAuthenticator>,
@@ -285,10 +284,6 @@ pub struct TokenService {
     /// Sign-in history the user sees (task #879). Which apps tokens were issued to, and how refresh was used.
     sign_in_history: Arc<dyn SignInHistoryRepository>,
     clock: Arc<dyn Clock>,
-    /// Base issuer (`https://<host>`). `iss` is composed per tenant as `<base>/<tenant_id>`
-    /// (ADR-0009 §6. `domain::issuer::tenant_issuer`).
-    base_issuer: String,
-    lifetimes: TokenLifetimes,
 }
 
 impl TokenService {
@@ -303,14 +298,12 @@ impl TokenService {
         resources: Arc<dyn ProtectedResourceRepository>,
         applications: Arc<dyn ApplicationRepository>,
         application_access: Arc<ApplicationAccessService>,
-        keys: Arc<KeyService>,
+        signer: Arc<TokenSigner>,
         client_auth: Arc<ClientAuthenticator>,
         dpop: Arc<DpopProofVerifier>,
         audit: Arc<AuditService>,
         sign_in_history: Arc<dyn SignInHistoryRepository>,
         clock: Arc<dyn Clock>,
-        base_issuer: String,
-        lifetimes: TokenLifetimes,
     ) -> Self {
         Self {
             clients,
@@ -322,14 +315,12 @@ impl TokenService {
             resources,
             applications,
             application_access,
-            keys,
+            signer,
             client_auth,
             dpop,
             audit,
             sign_in_history,
             clock,
-            base_issuer,
-            lifetimes,
         }
     }
 
@@ -400,10 +391,7 @@ impl TokenService {
         let Some(proof) = cmd.dpop_proof.as_deref() else {
             return Ok(None);
         };
-        let token_endpoint = format!(
-            "{}/token",
-            tenant_issuer(&self.base_issuer, tenant.tenant_id())
-        );
+        let token_endpoint = format!("{}/token", self.signer.issuer(tenant.tenant_id()));
         match self.dpop.verify(proof, "POST", &token_endpoint, None).await {
             Ok(verified) => Ok(Some(verified)),
             Err(DpopProofFailure::Rejected(rejection)) => Err(TokenError::new(
@@ -415,22 +403,16 @@ impl TokenService {
     }
 
     async fn sign_id_token(&self, claims: &IdTokenClaims) -> Result<String, TokenError> {
-        let key = self
-            .keys
-            .active_signing_key()
+        self.signer
+            .sign_id_token(claims)
             .await
-            .map_err(|e| internal(&e))?;
-        jwt::sign(&key.private_pem, &key.kid, "JWT", &key.algorithm, claims)
             .map_err(|e| internal(&e))
     }
 
     async fn sign_access_token(&self, claims: &AccessTokenClaims) -> Result<String, TokenError> {
-        let key = self
-            .keys
-            .active_signing_key()
+        self.signer
+            .sign_access_token(claims)
             .await
-            .map_err(|e| internal(&e))?;
-        jwt::sign(&key.private_pem, &key.kid, "at+jwt", &key.algorithm, claims)
             .map_err(|e| internal(&e))
     }
 

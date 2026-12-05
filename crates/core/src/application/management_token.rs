@@ -22,11 +22,10 @@
 //! don't leak into tokens for other resource servers is upheld by this fixed `aud`.
 
 use crate::application::admin_access::AdminAccessService;
-use crate::application::key_service::KeyService;
 use crate::application::token::{management_audience, AccessTokenClaims, SUBJECT_TYPE_CLIENT};
+use crate::application::token_signer::TokenSigner;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::clock::Clock;
-use crate::domain::issuer::tenant_issuer;
 use crate::domain::jwt;
 use crate::domain::permission;
 use crate::domain::repositories::{
@@ -85,14 +84,13 @@ pub enum ManagementTokenError {
 
 pub struct ManagementTokenService {
     admin_access: Arc<AdminAccessService>,
-    keys: Arc<KeyService>,
+    /// Signs with the active key and composes `iss` (shared with the token endpoint). The lifetime is its `management`.
+    signer: Arc<TokenSigner>,
     signing_keys: Arc<dyn SigningKeyRepository>,
     users: Arc<dyn UserRepository>,
     clients: Arc<dyn ClientRepository>,
     revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,
     clock: Arc<dyn Clock>,
-    base_issuer: String,
-    ttl: StdDuration,
     clock_skew: Duration,
 }
 
@@ -100,26 +98,22 @@ impl ManagementTokenService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         admin_access: Arc<AdminAccessService>,
-        keys: Arc<KeyService>,
+        signer: Arc<TokenSigner>,
         signing_keys: Arc<dyn SigningKeyRepository>,
         users: Arc<dyn UserRepository>,
         clients: Arc<dyn ClientRepository>,
         revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,
         clock: Arc<dyn Clock>,
-        base_issuer: String,
-        ttl: StdDuration,
         clock_skew: StdDuration,
     ) -> Self {
         Self {
             admin_access,
-            keys,
+            signer,
             signing_keys,
             users,
             clients,
             revoked_access_tokens,
             clock,
-            base_issuer,
-            ttl,
             clock_skew: crate::domain::clock::duration_from_std(clock_skew),
         }
     }
@@ -151,7 +145,7 @@ impl ManagementTokenService {
 
         Ok(IssuedManagementToken {
             access_token,
-            expires_in: self.ttl.as_secs(),
+            expires_in: self.signer.lifetimes().management.as_secs(),
             permission_codes: grant.permission_codes,
             name: grant.name,
             preferred_username: grant.preferred_username,
@@ -217,7 +211,7 @@ impl ManagementTokenService {
     ) -> Result<String, ManagementTokenError> {
         let now = self.clock.now();
         let iat = now.unix_timestamp();
-        let issuer = tenant_issuer(&self.base_issuer, tenant.tenant_id());
+        let issuer = self.signer.issuer(tenant.tenant_id());
         let claims = AccessTokenClaims {
             iss: issuer.clone(),
             sub: subject.to_string(),
@@ -226,26 +220,17 @@ impl ManagementTokenService {
             // with the actor itself (when the actor is a client).
             client_id: client_id.unwrap_or_default().to_string(),
             scope: String::new(),
-            exp: iat + self.ttl.as_secs() as i64,
+            exp: iat + self.signer.lifetimes().management.as_secs() as i64,
             iat,
             jti: Uuid::new_v4().to_string(),
             sub_type: client_id.map(|_| SUBJECT_TYPE_CLIENT.to_string()),
             perms: Some(permission_codes.join(" ")),
             cnf: None,
         };
-        let key = self
-            .keys
-            .active_signing_key()
+        self.signer
+            .sign_access_token(&claims)
             .await
-            .map_err(|e| ManagementTokenError::Internal(e.to_string()))?;
-        jwt::sign(
-            &key.private_pem,
-            &key.kid,
-            "at+jwt",
-            &key.algorithm,
-            &claims,
-        )
-        .map_err(|e| ManagementTokenError::Internal(e.to_string()))
+            .map_err(|e| ManagementTokenError::Internal(e.to_string()))
     }
 
     /// Verifies signature, `typ`, `iss`, `aud`, `exp` and revocation, and returns the claims.
@@ -268,7 +253,7 @@ impl ManagementTokenService {
             .ok_or("unknown signing key")?;
         let claims = decode_signed_claims(&key.algorithm, &key.public_key, token)?;
 
-        let expected_issuer = tenant_issuer(&self.base_issuer, tenant.tenant_id());
+        let expected_issuer = self.signer.issuer(tenant.tenant_id());
         if claims.iss != expected_issuer {
             return Err("issuer mismatch");
         }

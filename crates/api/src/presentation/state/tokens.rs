@@ -40,6 +40,17 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
         access_tokens,
         admin_access,
     } = ground.token_gates.clone();
+    // Both the token endpoint and the management token sign through this one part (task #1190).
+    let signer = Arc::new(TokenSigner::new(
+        keys.clone(),
+        config.issuer().to_string(),
+        TokenLifetimes {
+            access: config.access_token_ttl(),
+            id: config.id_token_ttl(),
+            refresh: config.refresh_token_ttl(),
+            management: config.management_token_ttl(),
+        },
+    ));
     let token = Arc::new(TokenService::new(
         clients.clone(),
         users.clone(),
@@ -50,19 +61,12 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
         resources.clone(),
         applications.clone(),
         application_access.clone(),
-        keys.clone(),
+        signer.clone(),
         client_auth.clone(),
         dpop.clone(),
         audit.clone(),
         sign_in_history_repository.clone(),
         clock.clone(),
-        config.issuer().to_string(),
-        TokenLifetimes {
-            access: config.access_token_ttl(),
-            id: config.id_token_ttl(),
-            refresh: config.refresh_token_ttl(),
-            management: config.management_token_ttl(),
-        },
     ));
     let userinfo = Arc::new(UserInfoService::new(
         users.clone(),
@@ -74,14 +78,12 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
     // "SSO session → admin token" exchange.
     let management_tokens = Arc::new(ManagementTokenService::new(
         admin_access.clone(),
-        keys.clone(),
+        signer.clone(),
         signing_keys.clone(),
         users.clone(),
         clients.clone(),
         revoked_access_tokens.clone(),
         clock.clone(),
-        config.issuer().to_string(),
-        config.management_token_ttl(),
         config.clock_skew(),
     ));
     TokenIssuing {
