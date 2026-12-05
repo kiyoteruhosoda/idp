@@ -13,7 +13,7 @@ use crate::dto::{
     AdminPasswordResetForm, AdminTenantActionForm, AdminTenantCreateForm, AdminTenantUpdateForm,
     TenantsQuery,
 };
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };

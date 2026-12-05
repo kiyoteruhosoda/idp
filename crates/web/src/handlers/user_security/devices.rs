@@ -1,7 +1,7 @@
 //! SSH keys and devices on the security page: registering and revoking.
 
 use super::*;
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 
 /// Contents of the "SSH keys" section (carried until rendering).
 pub(super) struct SshKeysSection {

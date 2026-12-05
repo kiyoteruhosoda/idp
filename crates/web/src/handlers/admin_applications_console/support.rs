@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::api_client::AdminCall;
+use crate::handler_context::HandlerRef;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 

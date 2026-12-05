@@ -18,7 +18,7 @@ use super::locale;
 use crate::api_client::AdminApiError;
 use crate::api_client::AdminCall;
 use crate::csrf::{console_csrf_token, console_csrf_valid};
-use crate::handler_context::HandlerContext;
+use crate::handler_context::{HandlerContext, HandlerRef};
 use crate::handlers::admin_console::{redirect_to_login, resolve_admin, AdminResolution};
 use crate::handlers::found;
 use crate::i18n::Messages;

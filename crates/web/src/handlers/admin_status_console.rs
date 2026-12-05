@@ -9,6 +9,7 @@ use crate::admin_dto::AuditLogView;
 use crate::api_client::AdminApiError;
 use crate::api_client::AdminCall;
 use crate::correlation::CorrelationId;
+use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::{
     forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
 };
