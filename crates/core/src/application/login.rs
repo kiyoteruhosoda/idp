@@ -20,7 +20,7 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
-use crate::application::login_user_resolution::resolve_login_user;
+use crate::application::credential_check::{Attempt, CredentialCheck, Refusal};
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
@@ -30,15 +30,9 @@ use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
-use crate::domain::login_identifier::LoginIdentifierMatch;
-use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::password_change_required;
-use crate::domain::rate_limit::LoginRateLimiter;
-use crate::domain::repositories::TenantDomainRepository;
-use crate::domain::repositories::{AuthSessionRepository, TotpSecretRepository, UserRepository};
-use crate::domain::tenant::TenantId;
+use crate::domain::repositories::{AuthSessionRepository, TotpSecretRepository};
 use crate::domain::tenant_context::TenantContext;
-use crate::domain::user::User;
 use crate::domain::values::AuthenticationMethod;
 use std::sync::Arc;
 
@@ -140,18 +134,14 @@ pub enum LoginOutcome {
 }
 
 pub struct LoginService {
-    users: Arc<dyn UserRepository>,
-    /// Domains assigned to tenants (ADR-0029). Looked up when the login input has the form `local@domain`,
-    /// to pin down a single home tenant (`login_user_resolution`).
-    tenant_domains: Arc<dyn TenantDomainRepository>,
     auth_sessions: Arc<dyn AuthSessionRepository>,
     totp_secrets: Arc<dyn TotpSecretRepository>,
     /// Authentication policy evaluation (looking up inputs and evaluating. `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Shared tail after authentication succeeds (establishing SSO, continuing the authorization flow).
     sign_in: Arc<SignInCompletion>,
-    hasher: Arc<dyn PasswordHasher>,
-    rate_limiter: Arc<dyn LoginRateLimiter>,
+    /// Shared first half before it (rate limit, user lookup, password check, failure counter).
+    credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     /// Settings tenants can override (ADR-0058). Looked up every time. The default behavior when no policy
@@ -163,28 +153,22 @@ pub struct LoginService {
 impl LoginService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
-        users: Arc<dyn UserRepository>,
-        tenant_domains: Arc<dyn TenantDomainRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
         totp_secrets: Arc<dyn TotpSecretRepository>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         sign_in: Arc<SignInCompletion>,
-        hasher: Arc<dyn PasswordHasher>,
-        rate_limiter: Arc<dyn LoginRateLimiter>,
+        credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         settings: Arc<dyn EffectiveTenantSettings>,
         csrf_secret: [u8; 32],
     ) -> Self {
         Self {
-            users,
-            tenant_domains,
             auth_sessions,
             totp_secrets,
             policy_gate,
             sign_in,
-            hasher,
-            rate_limiter,
+            credentials,
             audit,
             clock,
             settings,
@@ -258,103 +242,22 @@ impl LoginService {
 
         let client_id = session.client_id().to_string();
 
-        // 3. Per-IP rate limit.
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.audit
-                    .record(
-                        AuditEventType::LoginFailed,
-                        AuditResult::Failure,
-                        Some(tenant_id),
-                        None,
-                        Some(&client_id),
-                        Some("ip_rate_limited"),
-                        ctx,
-                    )
-                    .await;
-                return LoginOutcome::RateLimited;
-            }
-        }
-
-        // 4. Look up the user (login identifier, resolved via the AP8 registry). Targets are this tenant's ACTIVE
-        //    members = home (HOME) users and GUESTs joined by invitation (ADR-0009 §8; resolution rules in
-        //    `login_user_resolution`).
-        let user = match resolve_login_user(
-            self.users.as_ref(),
-            self.tenant_domains.as_ref(),
+        // 3.-7. The first half (rate limit -> user -> lock and status -> password -> failure counter;
+        //       `credential_check`). The failure counter is counted there but **not cleared** on a match.
+        let attempt = Attempt {
             tenant_id,
-            &cmd.username,
-        )
-        .await
+            client_id: Some(client_id.as_str()),
+            now,
+            ctx,
+        };
+        let user = match self
+            .credentials
+            .sign_in(&attempt, &cmd.username, &cmd.password)
+            .await
         {
-            Ok(LoginIdentifierMatch::Resolved(u)) => u,
-            // The response is the same for missing and ambiguous (avoid revealing existence). Only the audit reason differs.
-            Ok(LoginIdentifierMatch::Unresolved(reason)) => {
-                // Spend one argon2 verification, same as for a real user, so the user's existence can't be
-                // inferred from response time (enumeration countermeasure).
-                crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-                self.audit
-                    .record(
-                        AuditEventType::LoginFailed,
-                        AuditResult::Failure,
-                        Some(tenant_id),
-                        None,
-                        Some(&client_id),
-                        Some(reason.audit_code()),
-                        ctx,
-                    )
-                    .await;
-                return LoginOutcome::InvalidCredentials;
-            }
-            Err(e) => return LoginOutcome::Internal(e.to_string()),
+            Ok(user) => user,
+            Err(refusal) => return refusal.into(),
         };
-
-        // 5. Check the lock state.
-        if user.is_locked_at(now) {
-            // Spend the same argon2 verification as for a missing user (don't let the state be inferred from response time. task #590).
-            crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(&client_id),
-                    Some("account_locked"),
-                    ctx,
-                )
-                .await;
-            return LoginOutcome::Locked;
-        }
-
-        // 6. Check the account state (same response as a credential error to avoid revealing existence).
-        if !user.is_active() {
-            // Spend the same argon2 verification as for a missing user (don't let the state be inferred from response time. task #590).
-            crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-            self.audit
-                .record(
-                    AuditEventType::LoginFailed,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(&client_id),
-                    Some("account_not_active"),
-                    ctx,
-                )
-                .await;
-            return LoginOutcome::InvalidCredentials;
-        }
-
-        // 7. Verify the password.
-        let verified = match self.hasher.verify(&cmd.password, &user.password_hash) {
-            Ok(v) => v,
-            Err(e) => return LoginOutcome::Internal(e.to_string()),
-        };
-        if !verified {
-            return self
-                .handle_password_failure(tenant_id, &user, &client_id, ctx)
-                .await;
-        }
 
         // 8. Password verified. **The failure counter is not reset here** (SEC3).
         //    The reset happens "when authentication has fully completed" (right before 10., or in
@@ -505,10 +408,8 @@ impl LoginService {
 
         // 9.5. Reaching here = authentication completed with a single factor (not awaiting MFA). Reset the failure
         //      counter and lock (SEC3; on the MFA-pending path `MfaLoginService` does it on TOTP success).
-        if user.failed_login_count > 0 || user.locked_until.is_some() {
-            if let Err(e) = self.users.update_login_state(user.id, 0, None).await {
-                return LoginOutcome::Internal(e.to_string());
-            }
+        if let Err(e) = self.credentials.clear_failures(&user).await {
+            return LoginOutcome::Internal(e);
         }
 
         // 10. Establish the SSO session and continue the authorization flow (consent check -> code issuance).
@@ -566,54 +467,16 @@ impl LoginService {
             Err(e) => LoginOutcome::Internal(e.to_string()),
         }
     }
+}
 
-    /// Updates the failure count and decides locking on a password mismatch.
-    async fn handle_password_failure(
-        &self,
-        tenant_id: TenantId,
-        user: &User,
-        client_id: &str,
-        ctx: &RequestContext,
-    ) -> LoginOutcome {
-        let now = self.clock.now();
-        // The threshold is the value of the user's home tenant (the lock state lives on the user row. ADR-0058).
-        let lockout = match self.settings.login_lockout(user.tenant_id).await {
-            Ok(lockout) => lockout,
-            Err(e) => return LoginOutcome::Internal(e.to_string()),
-        };
-        // The increment and lock decision are kept in a single UPDATE statement (SEC13).
-        let failure = match self.users.record_login_failure(user.id, lockout, now).await {
-            Ok(f) => f,
-            Err(e) => return LoginOutcome::Internal(e.to_string()),
-        };
-
-        self.audit
-            .record(
-                AuditEventType::LoginFailed,
-                AuditResult::Failure,
-                Some(tenant_id),
-                Some(user.id),
-                Some(client_id),
-                Some("invalid_password"),
-                ctx,
-            )
-            .await;
-
-        if failure.is_locked() {
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(client_id),
-                    Some("too_many_failures"),
-                    ctx,
-                )
-                .await;
-            return LoginOutcome::Locked;
+impl From<Refusal> for LoginOutcome {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::RateLimited => LoginOutcome::RateLimited,
+            Refusal::InvalidCredentials => LoginOutcome::InvalidCredentials,
+            Refusal::Locked => LoginOutcome::Locked,
+            Refusal::Internal(e) => LoginOutcome::Internal(e),
         }
-        LoginOutcome::InvalidCredentials
     }
 }
 

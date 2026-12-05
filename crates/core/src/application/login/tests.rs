@@ -21,12 +21,16 @@ use crate::domain::authentication_policy::{PolicyConditions, PolicyEffect, Requi
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::consent::ClientConsent;
 use crate::domain::error::{DomainError, Result as DomainResult};
+use crate::domain::password::PasswordHasher;
+use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
     AuthenticationPolicyRepository, AuthorizationCodeRepository, ClientConsentRepository,
-    SsoSessionRepository,
+    SsoSessionRepository, UserRepository,
 };
 use crate::domain::sso_session::SsoSession;
+use crate::domain::tenant::TenantId;
 use crate::domain::totp_secret::TotpSecret;
+use crate::domain::user::User;
 use crate::domain::values::UserStatus;
 use crate::domain::{auth_session, authorization_request};
 use crate::infrastructure::repositories::in_memory_auth_session::InMemoryAuthSessions;
@@ -358,8 +362,6 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
 
     let settings = crate::application::tenant_settings::testing::tenant_settings().service;
     let service = LoginService::new(
-        users.clone(),
-        Arc::new(NoTenantDomains),
         auth_sessions.clone(),
         Arc::new(FakeTotpSecrets {
             confirmed: has_totp,
@@ -377,8 +379,14 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
             audit.clone(),
             settings.clone(),
         )),
-        Arc::new(PlainHasher),
-        Arc::new(AllowAll),
+        Arc::new(CredentialCheck::new(
+            users.clone(),
+            Arc::new(NoTenantDomains),
+            Arc::new(PlainHasher),
+            Arc::new(AllowAll),
+            audit.clone(),
+            settings.clone(),
+        )),
         audit,
         clock,
         settings,

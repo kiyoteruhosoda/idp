@@ -27,21 +27,12 @@ impl AdminLoginService {
         let tenant_id = tenant.tenant_id();
 
         // 1. Per-IP rate limit (same order and limit as the password path).
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.audit
-                    .record(
-                        AuditEventType::LoginFailed,
-                        AuditResult::Failure,
-                        Some(tenant_id),
-                        None,
-                        None,
-                        Some("ip_rate_limited"),
-                        ctx,
-                    )
-                    .await;
-                return AdminLoginOutcome::RateLimited;
-            }
+        if let Err(refusal) = self
+            .credentials
+            .admit(&self.attempt(tenant_id, now, ctx), RateLimitAudit::Record)
+            .await
+        {
+            return refusal.into();
         }
 
         // 2. Verify the WebAuthn assertion. Account validity and the tenant boundary (ADR-0009 §8) are

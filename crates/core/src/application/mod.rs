@@ -36,6 +36,7 @@ pub mod client_status;
 pub mod code_issuance;
 pub mod consent;
 pub mod cors_policy;
+pub mod credential_check;
 pub mod device_enrollment;
 pub mod device_registry;
 pub mod dpop_proof_verification;

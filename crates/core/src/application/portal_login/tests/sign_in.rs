@@ -20,19 +20,30 @@ fn service(w: &SignInWorld) -> PortalLoginService {
         w.authenticators.clone(),
         w.users.clone(),
         w.passkey_assertion.clone(),
-        Arc::new(NoTenantDomains),
         w.sso_sessions.clone(),
         w.totp_secrets.clone(),
         w.policy_gate.clone(),
         w.hasher.clone(),
         w.password_policy.clone(),
-        w.rate_limiter.clone(),
+        credential_check(w),
         w.audit.clone(),
         w.clock.clone(),
         KEY_ENCRYPTION_KEY,
         SECRET,
         w.settings.clone(),
     )
+}
+
+/// The shared first half of a sign-in, wired to the same fakes.
+fn credential_check(w: &SignInWorld) -> Arc<CredentialCheck> {
+    Arc::new(CredentialCheck::new(
+        w.users.clone(),
+        Arc::new(NoTenantDomains),
+        w.hasher.clone(),
+        w.rate_limiter.clone(),
+        w.audit.clone(),
+        w.settings.clone(),
+    ))
 }
 
 async fn login_as(w: &SignInWorld, username: &str, password: &str) -> PortalLoginOutcome {

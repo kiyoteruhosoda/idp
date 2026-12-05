@@ -31,8 +31,10 @@ use crate::application::authentication_policy_gate::{
 use crate::application::authenticator_management::{
     consume_single_use_code, is_blocked_in_registry,
 };
+use crate::application::credential_check::{
+    Attempt, CredentialCheck, FailureCount, RateLimitAudit, Refusal, Screening,
+};
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
-use crate::application::login_user_resolution::resolve_login_user;
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
@@ -44,11 +46,8 @@ use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
-use crate::domain::login_identifier::LoginIdentifierMatch;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
-use crate::domain::rate_limit::LoginRateLimiter;
-use crate::domain::repositories::TenantDomainRepository;
 use crate::domain::repositories::{
     SsoSessionRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
 };
@@ -230,16 +229,15 @@ pub struct PortalLoginService {
     users: Arc<dyn UserRepository>,
     /// WebAuthn ceremony (for passkey login). Shares the same one as OIDC authorization flow login.
     passkey_assertion: Arc<PasskeyAssertionService>,
-    /// Domains assigned to tenants (ADR-0029). Looked up when the login input has the form `local@domain`,
-    /// to pin down a single home tenant (`login_user_resolution`).
-    tenant_domains: Arc<dyn TenantDomainRepository>,
     sso_sessions: Arc<dyn SsoSessionRepository>,
     totp_secrets: Arc<dyn TotpSecretRepository>,
     /// Authentication policy evaluation (looking up inputs and evaluating. `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
+    /// Hashes the new password on a forced change.
     hasher: Arc<dyn PasswordHasher>,
     password_policy: Arc<PasswordPolicyService>,
-    rate_limiter: Arc<dyn LoginRateLimiter>,
+    /// Shared first half of a sign-in (rate limit, user lookup, password check, failure counter).
+    credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     key_encryption_key: [u8; 32],
@@ -268,13 +266,12 @@ impl PortalLoginService {
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
         passkey_assertion: Arc<PasskeyAssertionService>,
-        tenant_domains: Arc<dyn TenantDomainRepository>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
         totp_secrets: Arc<dyn TotpSecretRepository>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
-        rate_limiter: Arc<dyn LoginRateLimiter>,
+        credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         key_encryption_key: [u8; 32],
@@ -285,13 +282,12 @@ impl PortalLoginService {
             authenticators,
             users,
             passkey_assertion,
-            tenant_domains,
             sso_sessions,
             totp_secrets,
             policy_gate,
             hasher,
             password_policy,
-            rate_limiter,
+            credentials,
             audit,
             clock,
             key_encryption_key,
@@ -359,73 +355,20 @@ impl PortalLoginService {
         let now = self.clock.now();
         let tenant_id = tenant.tenant_id();
 
-        // 1. Per-IP rate limit (before credential verification; same order as normal login).
-        if let Some(ip) = &ctx.ip_address {
-            if !self.rate_limiter.check_and_record(ip, now) {
-                self.record_failure(tenant_id, None, "ip_rate_limited", ctx)
-                    .await;
-                return PortalLoginOutcome::RateLimited;
-            }
-        }
-
-        // 2. Look up the user (login identifier, resolved via the AP8 registry). Targets are this tenant's ACTIVE
-        //    members (HOME / GUEST. ADR-0009 §8; resolution rules in `login_user_resolution`).
-        let user = match resolve_login_user(
-            self.users.as_ref(),
-            self.tenant_domains.as_ref(),
-            tenant_id,
-            &cmd.username,
-        )
-        .await
+        // 1.-5. The first half (rate limit -> user -> lock and status -> password -> failure counter;
+        //       `credential_check`, same as normal login).
+        let user = match self
+            .credentials
+            .sign_in(
+                &self.attempt(tenant_id, now, ctx),
+                &cmd.username,
+                &cmd.password,
+            )
+            .await
         {
-            Ok(LoginIdentifierMatch::Resolved(u)) => u,
-            // The response is the same for missing and ambiguous (avoid revealing existence). Only the audit reason differs.
-            Ok(LoginIdentifierMatch::Unresolved(reason)) => {
-                // Spend one argon2 verification, same as for a real user, so the user's existence can't be
-                // inferred from response time (enumeration countermeasure).
-                crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-                self.record_failure(tenant_id, None, reason.audit_code(), ctx)
-                    .await;
-                return PortalLoginOutcome::InvalidCredentials;
-            }
-            Err(e) => return PortalLoginOutcome::Internal(e.to_string()),
+            Ok(user) => user,
+            Err(refusal) => return refusal.into(),
         };
-
-        // 3. Check the lock state.
-        if user.is_locked_at(now) {
-            // Spend the same argon2 verification as for a missing user (don't let the state be inferred from response time. task #590).
-            crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    None,
-                    Some("account_locked"),
-                    ctx,
-                )
-                .await;
-            return PortalLoginOutcome::Locked;
-        }
-
-        // 4. Check the account state (same response as a credential error to avoid revealing existence).
-        if !user.is_active() {
-            // Spend the same argon2 verification as for a missing user (don't let the state be inferred from response time. task #590).
-            crate::domain::password::verify_against_dummy(self.hasher.as_ref(), &cmd.password);
-            self.record_failure(tenant_id, Some(user.id), "account_not_active", ctx)
-                .await;
-            return PortalLoginOutcome::InvalidCredentials;
-        }
-
-        // 5. Verify the password.
-        let verified = match self.hasher.verify(&cmd.password, &user.password_hash) {
-            Ok(v) => v,
-            Err(e) => return PortalLoginOutcome::Internal(e.to_string()),
-        };
-        if !verified {
-            return self.handle_password_failure(tenant_id, &user, ctx).await;
-        }
 
         // 6. Password verified. **The failure counter is not reset here** (SEC3, same as `login.rs`).
         //    It is reset when the sign-in completes (right before 10., or in `verify_mfa` once the second
@@ -511,18 +454,16 @@ impl PortalLoginService {
 
         // 9.5. Reaching here = the sign-in completed with a single factor. Reset the failure counter and lock
         //      (SEC3; on the path awaiting the second factor `verify_mfa` does it).
-        if let Err(e) = self.clear_login_failures(&user).await {
+        if let Err(e) = self.credentials.clear_failures(&user).await {
             return PortalLoginOutcome::Internal(e);
         }
 
         // 10. No TOTP: issue the SSO session.
         let (sso_session_id, sso_absolute_ttl_secs) = match self
             .issue_sso(
-                tenant_id,
+                &self.attempt(tenant_id, now, ctx),
                 &user,
                 vec![AuthenticationMethod::Password],
-                ctx,
-                now,
             )
             .await
         {
@@ -543,15 +484,18 @@ impl PortalLoginService {
     }
 
     /// Issues the SSO session and records it in the audit (same mechanism as `login.rs` / `admin_login.rs`).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn issue_sso(
         &self,
-        tenant_id: TenantId,
+        attempt: &Attempt<'_>,
         user: &User,
         methods: Vec<AuthenticationMethod>,
-        ctx: &RequestContext,
-        now: OffsetDateTime,
     ) -> Result<PortalSso, String> {
+        let Attempt {
+            tenant_id,
+            now,
+            ctx,
+            ..
+        } = *attempt;
         if let Some(gate) = &self.device_gate {
             let admission = gate
                 .admit(
@@ -620,92 +564,19 @@ impl PortalLoginService {
         })
     }
 
-    /// Resets the failure counter and lock. Called only once a sign-in has completed (SEC3).
-    async fn clear_login_failures(&self, user: &User) -> Result<(), String> {
-        if user.failed_login_count > 0 || user.locked_until.is_some() {
-            self.users
-                .update_login_state(user.id, 0, None)
-                .await
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    }
-
-    /// Puts credential mismatches on the forced password change path (current password mismatch, failed check when no
-    /// change is needed) on the same failure count and lock decision as normal login (same policy as
-    /// [`Self::handle_password_failure`]; only the return type differs).
-    async fn handle_change_password_failure(
+    /// The attempt as the first half sees it. The portal has no client context.
+    fn attempt<'a>(
         &self,
         tenant_id: TenantId,
-        user: &User,
-        reason: &str,
-        ctx: &RequestContext,
-    ) -> PortalChangePasswordOutcome {
-        let now = self.clock.now();
-        // The threshold is the value of the user's home tenant (the lock state lives on the user row. ADR-0058).
-        let lockout = match self.settings.login_lockout(user.tenant_id).await {
-            Ok(lockout) => lockout,
-            Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
-        };
-        // The increment and lock decision are kept in a single UPDATE statement (SEC13).
-        let failure = match self.users.record_login_failure(user.id, lockout, now).await {
-            Ok(f) => f,
-            Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
-        };
-        self.record_failure(tenant_id, Some(user.id), reason, ctx)
-            .await;
-        if failure.is_locked() {
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    None,
-                    Some("too_many_failures"),
-                    ctx,
-                )
-                .await;
-            return PortalChangePasswordOutcome::Locked;
+        now: OffsetDateTime,
+        ctx: &'a RequestContext,
+    ) -> Attempt<'a> {
+        Attempt {
+            tenant_id,
+            client_id: None,
+            now,
+            ctx,
         }
-        PortalChangePasswordOutcome::InvalidCredentials
-    }
-
-    /// Updates the failure count and decides locking on a password mismatch (same policy as login.rs / admin_login.rs).
-    async fn handle_password_failure(
-        &self,
-        tenant_id: TenantId,
-        user: &User,
-        ctx: &RequestContext,
-    ) -> PortalLoginOutcome {
-        let now = self.clock.now();
-        // The threshold is the value of the user's home tenant (the lock state lives on the user row. ADR-0058).
-        let lockout = match self.settings.login_lockout(user.tenant_id).await {
-            Ok(lockout) => lockout,
-            Err(e) => return PortalLoginOutcome::Internal(e.to_string()),
-        };
-        // The increment and lock decision are kept in a single UPDATE statement (SEC13).
-        let failure = match self.users.record_login_failure(user.id, lockout, now).await {
-            Ok(f) => f,
-            Err(e) => return PortalLoginOutcome::Internal(e.to_string()),
-        };
-        self.record_failure(tenant_id, Some(user.id), "invalid_password", ctx)
-            .await;
-        if failure.is_locked() {
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    None,
-                    Some("too_many_failures"),
-                    ctx,
-                )
-                .await;
-            return PortalLoginOutcome::Locked;
-        }
-        PortalLoginOutcome::InvalidCredentials
     }
 
     async fn record_failure(
@@ -764,6 +635,28 @@ fn ticket_signature(secret: &[u8; 32], tenant: &str, user: &str, exp: i64) -> St
     let mut mac = hmac_sha256(secret);
     mac.update(format!("portal-mfa:{tenant}:{user}:{exp}").as_bytes());
     hex::encode(mac.finalize().into_bytes())
+}
+
+impl From<Refusal> for PortalLoginOutcome {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::RateLimited => PortalLoginOutcome::RateLimited,
+            Refusal::InvalidCredentials => PortalLoginOutcome::InvalidCredentials,
+            Refusal::Locked => PortalLoginOutcome::Locked,
+            Refusal::Internal(e) => PortalLoginOutcome::Internal(e),
+        }
+    }
+}
+
+impl From<Refusal> for PortalChangePasswordOutcome {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::RateLimited => PortalChangePasswordOutcome::RateLimited,
+            Refusal::InvalidCredentials => PortalChangePasswordOutcome::InvalidCredentials,
+            Refusal::Locked => PortalChangePasswordOutcome::Locked,
+            Refusal::Internal(e) => PortalChangePasswordOutcome::Internal(e),
+        }
+    }
 }
 
 impl From<PasskeyAssertionError> for PortalLoginOutcome {

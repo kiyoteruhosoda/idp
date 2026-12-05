@@ -153,7 +153,6 @@ pub(super) fn password_sign_in(base: &Base, ground: &Groundwork) -> PasswordSign
     let Base { config, clock, .. } = base.clone();
     let IdentityRepositories {
         users,
-        tenant_domains,
         totp_secrets,
         ..
     } = ground.foundation.repos.identity.clone();
@@ -162,23 +161,23 @@ pub(super) fn password_sign_in(base: &Base, ground: &Groundwork) -> PasswordSign
         hasher,
         audit,
         tenant_settings,
-        rate_limiter,
         ..
     } = ground.foundation.core_parts.clone();
     let PasswordRules {
         password_policy, ..
     } = ground.password_rules.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
-    let SignInGates { sign_in, .. } = ground.sign_in_gates.clone();
+    let SignInGates {
+        sign_in,
+        credential_check,
+        ..
+    } = ground.sign_in_gates.clone();
     let login = Arc::new(LoginService::new(
-        users.clone(),
-        tenant_domains.clone(),
         auth_sessions.clone(),
         totp_secrets.clone(),
         policy_gate.clone(),
         sign_in.clone(),
-        hasher.clone(),
-        rate_limiter.clone(),
+        credential_check.clone(),
         audit.clone(),
         clock.clone(),
         tenant_settings.clone(),
@@ -274,7 +273,6 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
     let Base { config, clock, .. } = base.clone();
     let IdentityRepositories {
         users,
-        tenant_domains,
         user_permissions,
         totp_secrets,
         authenticator_repository,
@@ -285,30 +283,32 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         hasher,
         audit,
         tenant_settings,
-        rate_limiter,
         ..
     } = ground.foundation.core_parts.clone();
     let PasswordRules {
         password_policy, ..
     } = ground.password_rules.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
-    let SignInGates { device_gate, .. } = ground.sign_in_gates.clone();
+    let SignInGates {
+        credential_check,
+        device_gate,
+        ..
+    } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
-    // Admin console login (ADR-0006 §6). The IP rate limiter is shared with normal login.
+    // Admin console login (ADR-0006 §6). The first half (and with it the IP rate limiter) is shared with normal login.
     let admin_login = Arc::new(
         AdminLoginService::new(
             users.clone(),
             passkey_assertion.clone(),
-            tenant_domains.clone(),
             sso_sessions.clone(),
             user_permissions.clone(),
             totp_secrets.clone(),
             policy_gate.clone(),
             hasher.clone(),
             password_policy.clone(),
-            rate_limiter.clone(),
+            credential_check.clone(),
             audit.clone(),
             clock.clone(),
             tenant_settings.clone(),
@@ -322,13 +322,12 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
             authenticator_repository.clone(),
             users.clone(),
             passkey_assertion.clone(),
-            tenant_domains.clone(),
             sso_sessions.clone(),
             totp_secrets.clone(),
             policy_gate.clone(),
             hasher.clone(),
             password_policy.clone(),
-            rate_limiter.clone(),
+            credential_check.clone(),
             audit.clone(),
             clock.clone(),
             *config.key_encryption_key(),
