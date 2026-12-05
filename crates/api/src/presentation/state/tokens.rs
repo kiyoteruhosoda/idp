@@ -111,7 +111,6 @@ pub(super) fn revocation_and_logout(base: &Base, ground: &Groundwork) -> Revocat
     } = ground.foundation.repos.sessions.clone();
     let ClientRepositories { clients, .. } = ground.foundation.repos.clients.clone();
     let CoreParts { audit, .. } = ground.foundation.core_parts.clone();
-    let SettingsAndKeys { keys, .. } = ground.foundation.settings_and_keys.clone();
     let TokenGates {
         client_auth,
         access_tokens,
@@ -193,9 +192,7 @@ pub(super) fn app_approval_and_logs(base: &Base, ground: &Groundwork) -> AppAppr
         ..
     } = ground.foundation.core_parts.clone();
     let SettingsAndKeys {
-        keys,
-        security_alerts,
-        ..
+        security_alerts, ..
     } = ground.foundation.settings_and_keys.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
     let SignInGates { sign_in, .. } = ground.sign_in_gates.clone();

@@ -269,11 +269,7 @@ pub(super) struct SecurityOverview {
 }
 
 /// Builds [`SecurityOverview`].
-pub(super) fn security_overview(
-    base: &Base,
-    ground: &Groundwork,
-    account_security: &AccountSecurityServices,
-) -> SecurityOverview {
+pub(super) fn security_overview(base: &Base, ground: &Groundwork) -> SecurityOverview {
     let Base {
         pool,
         config,
@@ -299,8 +295,6 @@ pub(super) fn security_overview(
     let SettingsAndKeys {
         security_alerts, ..
     } = ground.foundation.settings_and_keys.clone();
-    let PasswordRules { authenticators, .. } = ground.password_rules.clone();
-    let AccountSecurityServices { ssh_keys, .. } = account_security.clone();
     // Binding the SSO session to the device key (DBSC; task #887, ADR-0074).
     let session_key_binding = Arc::new(SessionKeyBindingService::new(
         Arc::new(SqlxSessionKeyBindingRepository::new(pool.clone())),

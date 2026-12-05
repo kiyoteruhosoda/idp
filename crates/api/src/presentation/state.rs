@@ -402,9 +402,9 @@ impl AppState {
         let registration = registration(&base, &ground);
         let authorization = authorization(&base, &ground);
         let password_sign_in = password_sign_in(&base, &ground);
-        let second_factor_sign_in = second_factor_sign_in(&base, &ground, &password_sign_in);
+        let second_factor_sign_in = second_factor_sign_in(&base, &ground);
         let console_sign_in = console_sign_in(&base, &ground);
-        let enrollment_and_step_up = enrollment_and_step_up(&base, &ground, &password_sign_in);
+        let enrollment_and_step_up = enrollment_and_step_up(&base, &ground);
         let password_reset_and_totp = password_reset_and_totp(&base, &ground);
         let passkey_setup = passkey_setup(&base, &ground);
         let external_login_services = external_login_services(&base, &ground);
@@ -416,7 +416,7 @@ impl AppState {
         let clients_admin = clients_admin(&base, &ground);
         let applications_admin = applications_admin(&base, &ground);
         let account_security = account_security(&base, &ground);
-        let security_overview = security_overview(&base, &ground, &account_security);
+        let security_overview = security_overview(&base, &ground);
         let app_approval_and_logs = app_approval_and_logs(&base, &ground);
         let runtime_services = runtime_services(&base, &ground);
         let IdentityRepositories {

@@ -210,11 +210,7 @@ pub(super) struct SecondFactorSignIn {
 }
 
 /// Builds [`SecondFactorSignIn`].
-pub(super) fn second_factor_sign_in(
-    base: &Base,
-    ground: &Groundwork,
-    password_sign_in: &PasswordSignIn,
-) -> SecondFactorSignIn {
+pub(super) fn second_factor_sign_in(base: &Base, ground: &Groundwork) -> SecondFactorSignIn {
     let Base { config, clock, .. } = base.clone();
     let IdentityRepositories {
         users,
@@ -234,7 +230,6 @@ pub(super) fn second_factor_sign_in(
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
-    let PasswordSignIn { login, .. } = password_sign_in.clone();
     let mfa_login = Arc::new(MfaLoginService::new(
         authenticator_repository.clone(),
         auth_sessions.clone(),
@@ -356,11 +351,7 @@ pub(super) struct EnrollmentAndStepUp {
 }
 
 /// Builds [`EnrollmentAndStepUp`].
-pub(super) fn enrollment_and_step_up(
-    base: &Base,
-    ground: &Groundwork,
-    password_sign_in: &PasswordSignIn,
-) -> EnrollmentAndStepUp {
+pub(super) fn enrollment_and_step_up(base: &Base, ground: &Groundwork) -> EnrollmentAndStepUp {
     let Base { config, clock, .. } = base.clone();
     let IdentityRepositories {
         users,
@@ -388,7 +379,6 @@ pub(super) fn enrollment_and_step_up(
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
-    let PasswordSignIn { login, .. } = password_sign_in.clone();
     // A person signing in correctly from an unregistered device verifies with a passkey and registers it (task #916).
     let device_enrollment = Arc::new(DeviceEnrollmentService::new(
         device_gate.clone(),
