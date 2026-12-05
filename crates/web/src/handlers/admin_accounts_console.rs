@@ -22,7 +22,7 @@ use crate::handler_context::HandlerRef;
 use crate::handlers::admin_clients_console::permission_error_key;
 use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::handlers::admin_members_console::{error_key_for, notice_key_for};
 use crate::handlers::found;

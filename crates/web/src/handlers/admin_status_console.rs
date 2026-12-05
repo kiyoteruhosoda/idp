@@ -12,7 +12,7 @@ use crate::correlation::CorrelationId;
 use crate::handler_context::HandlerRef;
 use crate::handlers::admin_console::AdminPage;
 use crate::handlers::admin_console::{
-    forbidden_response, redirect_to_login, resolve_admin, AdminContext, AdminResolution,
+    forbidden_response, redirect_to_login, resolve_admin, AdminResolution,
 };
 use crate::i18n::Messages;
 use crate::state::WebState;
@@ -485,6 +485,7 @@ fn internal_error(page: AdminPage<'_>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handlers::admin_console::AdminContext;
     use crate::i18n::Locale;
 
     fn tenant() -> WebTenant {
