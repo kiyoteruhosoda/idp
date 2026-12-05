@@ -63,7 +63,6 @@ password-error-reused = 以前に使ったパスワードは再利用できま�
 admin-console-title = 管理コンソール
 admin-login-title = 管理者サインイン
 admin-login-error-forbidden = このアカウントには管理者権限がありません。
-admin-login-error-mfa-required = このアカウントは組織のポリシーにより多要素認証が必須です。アカウントポータルからログインして第二要素を完了してから、管理コンソールへお戻りください。
 admin-signed-in-as = サインイン中
 admin-logout = サインアウト
 admin-nav-home = コンソールホームへ戻る

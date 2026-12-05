@@ -31,8 +31,9 @@ use assay_contracts::auth::{
     InternalAccountSetupPasskeyCompleteRequest, InternalAccountSetupPasskeyCompleteResponse,
     InternalAdminAuthenticateRequest, InternalAdminAuthenticateResponse,
     InternalAdminChangePasswordRequest, InternalAdminChangePasswordResponse,
-    InternalAdminPasskeyLoginCompleteRequest, InternalAdminPasskeyLoginCompleteResponse,
-    InternalAuthenticateRequest, InternalAuthenticateResponse, InternalAuthorizeContinueRequest,
+    InternalAdminMfaRequest, InternalAdminMfaResponse, InternalAdminPasskeyLoginCompleteRequest,
+    InternalAdminPasskeyLoginCompleteResponse, InternalAuthenticateRequest,
+    InternalAuthenticateResponse, InternalAuthorizeContinueRequest,
     InternalAuthorizeLoginContextRequest, InternalAuthorizeLoginContextResponse,
     InternalAuthorizeResumeRequest, InternalAuthorizeResumeResponse, InternalChangePasswordRequest,
     InternalChangePasswordResponse, InternalConsentApproveRequest, InternalConsentApproveResponse,
@@ -74,6 +75,7 @@ mod keys_and_applications;
 mod passkey;
 mod policies;
 mod sign_in;
+pub use sign_in::SecondStepRequest;
 mod tenants;
 mod users;
 /// Header name for propagating correlation_id (requestId) (must match the api's correlation middleware).

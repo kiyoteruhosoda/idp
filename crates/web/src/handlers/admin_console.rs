@@ -6,6 +6,8 @@
 //! - Auth state and identity come from the api's `GET /{tenant_id}/admin/whoami` (forwarding the admin's SSO cookie.
 //!   `RequirePerms<IdpAdmin>`).
 //! - Logout is the api's `POST /internal/logout` (revokes the SSO session).
+//! - The second step (TOTP etc., for a user who has TOTP set up; task #1184) is the api's
+//!   `POST /internal/authenticate/admin/mfa`, presenting the ticket the password step returned.
 //! - Forced password change (`must_change_password`. ADR-0009 §5) has no SSO yet, so it re-verifies including
 //!   the current password via `POST /internal/authenticate/admin/change-password`.
 //!
@@ -41,6 +43,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
 use uuid::Uuid;
+
+mod mfa;
+
+use mfa::to_second_step;
+pub use mfa::{mfa_page, mfa_submit};
 
 /// Admin console home (`GET /{tenant_id}/admin`). Forwards SSO to the api to check authorization.
 ///
@@ -302,13 +309,10 @@ pub async fn login(
             &csrf,
             "login-error-mfa-enrollment-required",
         ),
-        InternalAdminAuthenticateResponse::MfaRequired => reshow_login(
-            &messages,
-            &tenant.prefix(),
-            StatusCode::FORBIDDEN,
-            &csrf,
-            "admin-login-error-mfa-required",
-        ),
+        // TOTP is set up: go to the second step (task #1184). The admin_csrf cookie is reused by its form.
+        InternalAdminAuthenticateResponse::MfaRequired { mfa_ticket } => {
+            to_second_step(&state, &tenant, &mfa_ticket)
+        }
         InternalAdminAuthenticateResponse::Internal => api_internal_error("admin_authenticate"),
     }
 }
@@ -477,14 +481,10 @@ pub async fn password_change(
             &form.username,
             "login-error-mfa-enrollment-required",
         ),
-        InternalAdminChangePasswordResponse::MfaRequired => reshow_password_change(
-            &messages,
-            &tenant.prefix(),
-            StatusCode::FORBIDDEN,
-            &csrf,
-            &form.username,
-            "admin-login-error-mfa-required",
-        ),
+        // Changed, and TOTP is set up: finish the sign-in on the second step (task #1184).
+        InternalAdminChangePasswordResponse::MfaRequired { mfa_ticket } => {
+            to_second_step(&state, &tenant, &mfa_ticket)
+        }
         InternalAdminChangePasswordResponse::Internal => {
             api_internal_error("admin_change_password")
         }

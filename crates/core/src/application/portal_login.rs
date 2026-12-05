@@ -28,17 +28,13 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
-use crate::application::authenticator_management::{
-    consume_single_use_code, is_blocked_in_registry,
-};
 use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
-use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
 use crate::application::password_policy::PasswordPolicyService;
-use crate::application::totp_registration::verify_totp_code;
+use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
@@ -46,17 +42,12 @@ use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
-use crate::domain::repositories::{
-    SsoSessionRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
-};
+use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
-use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::values::AuthenticationMethod;
-use assay_contracts::mac::hmac_sha256;
-use hmac::Mac;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -65,9 +56,6 @@ mod mfa;
 mod passkey;
 mod password;
 mod second_factor;
-
-/// Lifetime of the MFA ticket (seconds). Time allowed until TOTP input.
-const MFA_TICKET_TTL_SECS: i64 = 300;
 
 pub struct PortalLoginCommand {
     /// Login identifier (user name = `preferred_username`. ADR-0009 §8).
@@ -222,13 +210,12 @@ pub enum PortalMfaOutcome {
 }
 
 pub struct PortalLoginService {
-    /// The authenticator registry (AP9). Used to consume recovery codes and email OTPs.
-    authenticators: Arc<dyn UserAuthenticatorRepository>,
     users: Arc<dyn UserRepository>,
     /// WebAuthn ceremony (for passkey login). Shares the same one as OIDC authorization flow login.
     passkey_assertion: Arc<PasskeyAssertionService>,
     sso_sessions: Arc<dyn SsoSessionRepository>,
-    totp_secrets: Arc<dyn TotpSecretRepository>,
+    /// The second step: its ticket and the second factor (shared with the admin console).
+    second_factor: Arc<SecondFactorCheck>,
     /// Authentication policy evaluation (looking up inputs and evaluating. `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Hashes the new password on a forced change.
@@ -238,9 +225,6 @@ pub struct PortalLoginService {
     credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
-    key_encryption_key: [u8; 32],
-    /// Signing key for `mfa_ticket`. Reuses the CSRF secret (purposes are namespaced by prefix).
-    ticket_secret: [u8; 32],
     /// Settings tenants can override (ADR-0058). Looked up every time. The default behavior when no policy
     /// matches (AP2, §4) is also taken from here.
     settings: Arc<dyn EffectiveTenantSettings>,
@@ -261,35 +245,29 @@ enum PortalSso {
 impl PortalLoginService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
-        authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
         passkey_assertion: Arc<PasskeyAssertionService>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
-        totp_secrets: Arc<dyn TotpSecretRepository>,
+        second_factor: Arc<SecondFactorCheck>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         hasher: Arc<dyn PasswordHasher>,
         password_policy: Arc<PasswordPolicyService>,
         credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
-        key_encryption_key: [u8; 32],
-        ticket_secret: [u8; 32],
         settings: Arc<dyn EffectiveTenantSettings>,
     ) -> Self {
         Self {
-            authenticators,
             users,
             passkey_assertion,
             sso_sessions,
-            totp_secrets,
+            second_factor,
             policy_gate,
             hasher,
             password_policy,
             credentials,
             audit,
             clock,
-            key_encryption_key,
-            ticket_secret,
             settings,
             device_gate: None,
         }
@@ -410,9 +388,9 @@ impl PortalLoginService {
         }
 
         // 9. If TOTP (MFA) is set up, don't issue SSO; send to the TOTP input step.
-        let has_totp = match user_has_confirmed_totp(self.totp_secrets.as_ref(), user.id).await {
+        let has_totp = match self.has_totp(user.id).await {
             Ok(v) => v,
-            Err(e) => return PortalLoginOutcome::Internal(e.to_string()),
+            Err(e) => return PortalLoginOutcome::Internal(e),
         };
         if has_totp {
             let ticket = self.issue_ticket(tenant_id, user.id, now);
@@ -596,43 +574,6 @@ impl PortalLoginService {
             )
             .await;
     }
-}
-
-/// Builds a signed `mfa_ticket`. Format: `{tenant}.{user}.{exp}.{hmac_hex}`.
-/// The HMAC is computed over `portal-mfa:{tenant}:{user}:{exp}`, preventing cross-tenant use, tampering and reuse.
-fn sign_ticket(secret: &[u8; 32], tenant: Uuid, user: Uuid, exp: i64) -> String {
-    let sig = ticket_signature(secret, &tenant.to_string(), &user.to_string(), exp);
-    format!("{tenant}.{user}.{exp}.{sig}")
-}
-
-/// Verifies the `mfa_ticket` and returns `user_id` if valid (tenant match, signature match, not expired).
-fn verify_ticket(secret: &[u8; 32], tenant: Uuid, ticket: &str, now_ts: i64) -> Option<Uuid> {
-    let mut parts = ticket.splitn(4, '.');
-    let tenant_str = parts.next()?;
-    let user_str = parts.next()?;
-    let exp_str = parts.next()?;
-    let sig = parts.next()?;
-
-    // Tenant match (prevents ticket reuse).
-    if tenant_str != tenant.to_string() {
-        return None;
-    }
-    let exp: i64 = exp_str.parse().ok()?;
-    if now_ts > exp {
-        return None;
-    }
-    // Verify the signature with HMAC constant-time verification (`verify_slice`).
-    let sig_bytes = hex::decode(sig).ok()?;
-    let mut mac = hmac_sha256(secret);
-    mac.update(format!("portal-mfa:{tenant_str}:{user_str}:{exp}").as_bytes());
-    mac.verify_slice(&sig_bytes).ok()?;
-    Uuid::parse_str(user_str).ok()
-}
-
-fn ticket_signature(secret: &[u8; 32], tenant: &str, user: &str, exp: i64) -> String {
-    let mut mac = hmac_sha256(secret);
-    mac.update(format!("portal-mfa:{tenant}:{user}:{exp}").as_bytes());
-    hex::encode(mac.finalize().into_bytes())
 }
 
 impl From<Refusal> for PortalLoginOutcome {

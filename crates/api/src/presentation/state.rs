@@ -88,6 +88,7 @@ use crate::application::resource_management::ResourceManagementService;
 use crate::application::revocation::RevocationService;
 use crate::application::saml_service_provider_management::SamlServiceProviderManagementService;
 use crate::application::saml_sso::SamlSsoService;
+use crate::application::second_factor_check::SecondFactorCheck;
 use crate::application::security_status::{SecurityStatusDeps, SecurityStatusService};
 use crate::application::service_restart::ServiceRestartService;
 use crate::application::session_key_binding::SessionKeyBindingService;

@@ -111,12 +111,14 @@ pub struct PortalLogin<'a> {
     pub external_providers: &'a [assay_contracts::auth::ExternalIdpButton],
 }
 
-/// Portal TOTP input screen (`GET /{tenant_id}/login/mfa`). Shown while holding the `mfa_ticket` Cookie.
+/// Second-step input screen of a direct sign-in: the portal's (`GET /{tenant_id}/login/mfa`) and the admin
+/// console's (`GET /{tenant_id}/admin/login/mfa`, task #1184). Shown while holding the ticket cookie.
 #[derive(Template)]
 #[template(path = "portal_mfa.html")]
 pub struct PortalMfa<'a> {
     pub messages: &'a Messages,
-    pub tenant_prefix: &'a str,
+    /// Where the form posts (the screen's own path).
+    pub action: &'a str,
     pub csrf: &'a str,
     pub error_key: Option<&'a str>,
 }

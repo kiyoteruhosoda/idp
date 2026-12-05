@@ -123,6 +123,7 @@
 "/internal/authenticate",post(internal_auth::authenticate)
 "/internal/authenticate/admin",post(internal_auth::authenticate_admin)
 "/internal/authenticate/admin/change-password",post(internal_auth::admin_change_password)
+"/internal/authenticate/admin/mfa",post(internal_auth::authenticate_admin_mfa)
 "/internal/authenticate/portal",post(internal_auth::authenticate_portal)
 "/internal/authenticate/portal/change-password",post(internal_auth::authenticate_portal_change_password)
 "/internal/authenticate/portal/mfa",post(internal_auth::authenticate_portal_mfa)

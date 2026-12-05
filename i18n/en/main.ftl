@@ -63,7 +63,6 @@ password-error-reused = You cannot reuse a password you have used before. Choose
 admin-console-title = Admin console
 admin-login-title = Admin sign in
 admin-login-error-forbidden = This account does not have administrator access.
-admin-login-error-mfa-required = Your organization requires multi-factor authentication for this account. Sign in from the account portal to complete the second step, then return to the admin console.
 admin-signed-in-as = Signed in as
 admin-logout = Sign out
 admin-nav-home = Back to console home

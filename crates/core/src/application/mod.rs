@@ -67,6 +67,7 @@ pub mod resource_management;
 pub mod revocation;
 pub mod saml_service_provider_management;
 pub mod saml_sso;
+pub mod second_factor_check;
 pub mod security_status;
 pub mod service_restart;
 pub mod session_key_binding;

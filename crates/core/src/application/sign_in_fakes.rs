@@ -9,6 +9,7 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::AuthenticationPolicyGate;
 use crate::application::passkey_assertion::PasskeyAssertionService;
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::second_factor_check::SecondFactorCheck;
 use crate::application::tenant_settings::testing::{tenant_settings, CapturingSink};
 use crate::application::tenant_settings::TenantSettingsService;
 use crate::domain::authentication_policy::{
@@ -57,6 +58,8 @@ pub const USERNAME: &str = "user";
 pub const RECOVERY_CODE: &str = "recovery-code-1";
 /// Key that encrypts the TOTP secret (the services' `key_encryption_key`).
 pub const KEY_ENCRYPTION_KEY: [u8; 32] = [3u8; 32];
+/// Signing key of the second-step ticket in these tests.
+pub const TICKET_SECRET: [u8; 32] = [7u8; 32];
 /// The built-in `LOGIN_MAX_FAILED_ATTEMPTS`: the failure that reaches this count locks the account.
 pub const MAX_FAILED_ATTEMPTS: i32 = 10;
 
@@ -495,6 +498,17 @@ pub struct SignInWorld {
 }
 
 impl SignInWorld {
+    /// The shared second step (`SecondFactorCheck`) wired to these fakes (ticket key [`TICKET_SECRET`]).
+    pub fn second_factor(&self) -> Arc<SecondFactorCheck> {
+        Arc::new(SecondFactorCheck::new(
+            self.authenticators.clone(),
+            self.totp_secrets.clone(),
+            self.clock.clone(),
+            KEY_ENCRYPTION_KEY,
+            TICKET_SECRET,
+        ))
+    }
+
     pub fn setup() -> Self {
         let tenant_id: TenantId = Uuid::now_v7().into();
         let user_id = Uuid::now_v7();

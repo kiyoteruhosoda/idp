@@ -111,9 +111,9 @@ impl PortalLoginService {
         // If TOTP (MFA) is set up, SSO is not issued here: after saving, the user goes to the TOTP input step (same
         // MFA gate as `login()`), which checks the final methods. Even if an admin resets the password of an
         // existing TOTP user, possessing the generated password alone can't bypass the second factor.
-        let has_totp = match user_has_confirmed_totp(self.totp_secrets.as_ref(), user.id).await {
+        let has_totp = match self.has_totp(user.id).await {
             Ok(v) => v,
-            Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
+            Err(e) => return PortalChangePasswordOutcome::Internal(e),
         };
         if !has_totp {
             if let PolicyDecision::RequireMfa { policy_code } = &policy_decision {

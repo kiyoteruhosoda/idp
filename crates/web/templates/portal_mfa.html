@@ -8,7 +8,7 @@
   <div class="card-body p-4">
     {% if let Some(key) = error_key %}<div class="alert alert-danger" role="alert">{{ messages.get(key) }}</div>{% endif %}
     <div class="alert alert-info" role="status">{{ messages.get("mfa-verify-intro") }}</div>
-    <form method="post" action="{{ tenant_prefix }}/login/mfa">
+    <form method="post" action="{{ action }}">
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
       <div class="mb-3">
         <label class="form-label" for="totp_code">{{ messages.get("mfa-verify-code-label") }}{% include "required_mark.html" %}</label>

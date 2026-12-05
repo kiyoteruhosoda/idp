@@ -12,24 +12,18 @@ mod passkey;
 mod password;
 mod second_step;
 
-/// Signing key of the MFA ticket in these tests.
-const SECRET: [u8; 32] = [7u8; 32];
-
 fn service(w: &SignInWorld) -> PortalLoginService {
     PortalLoginService::new(
-        w.authenticators.clone(),
         w.users.clone(),
         w.passkey_assertion.clone(),
         w.sso_sessions.clone(),
-        w.totp_secrets.clone(),
+        w.second_factor(),
         w.policy_gate.clone(),
         w.hasher.clone(),
         w.password_policy.clone(),
         credential_check(w),
         w.audit.clone(),
         w.clock.clone(),
-        KEY_ENCRYPTION_KEY,
-        SECRET,
         w.settings.clone(),
     )
 }

@@ -39,6 +39,11 @@ pub(super) fn sign_in() -> Router<AppState> {
             "/internal/authenticate/admin/change-password",
             post(internal_auth::admin_change_password),
         )
+        // The admin console's second step (task #1184).
+        .route(
+            "/internal/authenticate/admin/mfa",
+            post(internal_auth::authenticate_admin_mfa),
+        )
         // Direct login to the end-user portal (client-independent; honours TOTP).
         .route(
             "/internal/authenticate/portal",

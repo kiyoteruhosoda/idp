@@ -301,6 +301,15 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
+    // The second step of the direct sign-ins (ticket and second factor), shared by the admin console and the
+    // portal (task #1184). The ticket signing key reuses the CSRF secret.
+    let second_factor = Arc::new(SecondFactorCheck::new(
+        authenticator_repository.clone(),
+        totp_secrets.clone(),
+        clock.clone(),
+        *config.key_encryption_key(),
+        *config.csrf_secret(),
+    ));
     // Admin console login (ADR-0006 §6). The first half (and with it the IP rate limiter) is shared with normal login.
     let admin_login = Arc::new(
         AdminLoginService::new(
@@ -308,7 +317,7 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
             passkey_assertion.clone(),
             sso_sessions.clone(),
             user_permissions.clone(),
-            totp_secrets.clone(),
+            second_factor.clone(),
             policy_gate.clone(),
             hasher.clone(),
             password_policy.clone(),
@@ -320,22 +329,19 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         .with_device_gate(device_gate.clone()),
     );
     // Direct login to the end-user portal. Same mechanism as admin_login (client-independent direct SSO issuance)
-    // but it does not require admin permission and honours TOTP (MFA). The `mfa_ticket` signing key reuses the CSRF secret.
+    // but it does not require admin permission.
     let portal_login = Arc::new(
         PortalLoginService::new(
-            authenticator_repository.clone(),
             users.clone(),
             passkey_assertion.clone(),
             sso_sessions.clone(),
-            totp_secrets.clone(),
+            second_factor,
             policy_gate.clone(),
             hasher.clone(),
             password_policy.clone(),
             credential_check.clone(),
             audit.clone(),
             clock.clone(),
-            *config.key_encryption_key(),
-            *config.csrf_secret(),
             tenant_settings.clone(),
         )
         .with_device_gate(device_gate.clone()),

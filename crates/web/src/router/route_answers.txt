@@ -388,6 +388,11 @@ anonymous POST /{tenant_id}/admin/login 415
 anonymous PUT /{tenant_id}/admin/login 405
 anonymous PATCH /{tenant_id}/admin/login 405
 anonymous DELETE /{tenant_id}/admin/login 405
+anonymous GET /{tenant_id}/admin/login/mfa 302
+anonymous POST /{tenant_id}/admin/login/mfa 415
+anonymous PUT /{tenant_id}/admin/login/mfa 405
+anonymous PATCH /{tenant_id}/admin/login/mfa 405
+anonymous DELETE /{tenant_id}/admin/login/mfa 405
 anonymous GET /{tenant_id}/admin/logout 405
 anonymous POST /{tenant_id}/admin/logout 302
 anonymous PUT /{tenant_id}/admin/logout 405
