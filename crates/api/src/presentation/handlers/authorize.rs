@@ -111,6 +111,7 @@ pub async fn authorize_resume(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .authorize
         .resume(
             tenant,
@@ -142,6 +143,7 @@ pub async fn authorize_continue(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .authorize
         .continue_with_sso(
             tenant,
@@ -209,6 +211,7 @@ pub async fn authorize_login_context(
             .await?;
     Ok(Json(
         match state
+            .sign_in
             .authorize
             .login_context(tenant, &req.auth_session_id)
             .await

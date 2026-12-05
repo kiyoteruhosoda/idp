@@ -91,6 +91,7 @@ pub async fn start_enrollment(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .start_enrollment(tenant.context(), &ctx)
         .await
@@ -148,6 +149,7 @@ pub async fn submit_key(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .submit_key(
             tenant.context(),
@@ -212,6 +214,7 @@ pub async fn activate(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .activate(tenant.context(), &id, &body.code, &body.signature, &ctx)
         .await
@@ -319,6 +322,7 @@ pub async fn approve(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .approve(tenant.context(), &id, &body.key_id, &body.signature, &ctx)
         .await
@@ -361,6 +365,7 @@ pub async fn deny(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .deny(tenant.context(), &id, &body.key_id, &body.signature, &ctx)
         .await
@@ -432,6 +437,7 @@ pub async fn revoke(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .revoke_by_app(
             tenant.context(),

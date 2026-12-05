@@ -40,6 +40,7 @@ pub async fn register(
     };
 
     let registered = state
+        .sign_in
         .register
         .register(tenant.context(), command, ctx.ip_address.as_deref())
         .await
@@ -48,6 +49,7 @@ pub async fn register(
     // Send the verification email (best-effort; registration still succeeds without SMTP or on send failure, SEC6b).
     // Self-registered accounts are created with `email_verified = false` and cannot sign in until the link is followed.
     let email_verification_required = state
+        .sign_in
         .email_verification
         .send_verification(
             tenant.context().tenant_id(),
@@ -88,6 +90,7 @@ pub async fn verify_email(
     Json(body): Json<VerifyEmailRequest>,
 ) -> Result<StatusCode, ApiError> {
     match state
+        .sign_in
         .email_verification
         .verify(tenant.context(), &body.token, &ctx)
         .await

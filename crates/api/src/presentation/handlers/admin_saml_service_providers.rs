@@ -126,6 +126,7 @@ pub async fn register(
     Json(body): Json<SamlServiceProviderRegisterRequest>,
 ) -> Result<(StatusCode, Json<SamlServiceProviderResponse>), ApiError> {
     let provider = state
+        .apps_admin
         .saml_service_providers
         .register(RegisterSamlServiceProviderCommand {
             tenant_id: tenant.id(),
@@ -170,6 +171,7 @@ pub async fn update(
 ) -> Result<Json<SamlServiceProviderResponse>, ApiError> {
     let id = parse_id(&id, locale)?;
     let provider = state
+        .apps_admin
         .saml_service_providers
         .update(UpdateSamlServiceProviderCommand {
             tenant_id: tenant.id(),
@@ -210,6 +212,7 @@ pub async fn delete(
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&id, locale)?;
     state
+        .apps_admin
         .saml_service_providers
         .delete(tenant.id(), id)
         .await
@@ -237,6 +240,7 @@ pub async fn list(
     locale: ApiLocale,
 ) -> Result<Json<Vec<SamlServiceProviderResponse>>, ApiError> {
     let providers = state
+        .apps_admin
         .saml_service_providers
         .list(tenant.id())
         .await

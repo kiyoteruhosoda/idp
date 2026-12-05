@@ -54,6 +54,7 @@ pub async fn confirm_totp(
     Json(req): Json<InternalTotpConfirmRequest>,
 ) -> Json<InternalTotpConfirmResponse> {
     match state
+        .account
         .totp_registration
         .confirm(&req.sso_session_id, &req.code)
         .await
@@ -114,6 +115,7 @@ pub async fn verify_totp(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .mfa_login
         .verify(
             tenant,

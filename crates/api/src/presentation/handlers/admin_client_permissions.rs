@@ -47,6 +47,7 @@ pub async fn list_client_permissions(
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<Json<ClientPermissionsResponse>, ApiError> {
     let codes = state
+        .apps_admin
         .client_permissions_admin
         .list(tenant.context(), &client_id)
         .await
@@ -86,6 +87,7 @@ pub async fn grant_client_permission(
     Json(body): Json<GrantClientPermissionRequest>,
 ) -> Result<Json<ClientPermissionsResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_assign(
             &admin.permission_codes,
@@ -94,6 +96,7 @@ pub async fn grant_client_permission(
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let codes = state
+        .apps_admin
         .client_permissions_admin
         .grant(
             tenant.context(),
@@ -141,6 +144,7 @@ pub async fn revoke_client_permission(
     Path((_tenant_id, client_id, permission_code)): Path<(String, String, String)>,
 ) -> Result<Json<ClientPermissionsResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_assign(
             &admin.permission_codes,
@@ -149,6 +153,7 @@ pub async fn revoke_client_permission(
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let codes = state
+        .apps_admin
         .client_permissions_admin
         .revoke(
             tenant.context(),

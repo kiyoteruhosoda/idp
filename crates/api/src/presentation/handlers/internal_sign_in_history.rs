@@ -26,6 +26,7 @@ pub async fn account_sign_in_history(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .sign_in_history
         .history(
             &req.sso_session_id,

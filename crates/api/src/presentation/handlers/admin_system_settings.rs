@@ -45,16 +45,19 @@ pub async fn get_system_settings(
     State(state): State<AppState>,
 ) -> Result<Json<SystemSettingsResponse>, ApiError> {
     let smtp = state
+        .platform
         .system_settings
         .get_smtp()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let sms = state
+        .platform
         .system_settings
         .get_sms()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let overrides = state
+        .platform
         .system_settings
         .runtime_overrides()
         .await
@@ -96,6 +99,7 @@ pub async fn update_runtime_setting(
     Json(body): Json<UpdateRuntimeSettingRequest>,
 ) -> Result<Json<SystemSettingsResponse>, ApiError> {
     state
+        .platform
         .system_settings
         .update_runtime_setting(tenant.context(), &body.key, body.value, &admin.actor, &ctx)
         .await
@@ -125,16 +129,19 @@ pub async fn update_runtime_setting(
     // cache is dropped here, decisions keep using stale values for the lifetime of the tenant-resolution cache.
     state.platform.tenant_settings.invalidate_global();
     let smtp = state
+        .platform
         .system_settings
         .get_smtp()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let sms = state
+        .platform
         .system_settings
         .get_sms()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let overrides = state
+        .platform
         .system_settings
         .runtime_overrides()
         .await
@@ -170,6 +177,7 @@ pub async fn update_system_settings(
     Json(body): Json<UpdateSystemSettingsRequest>,
 ) -> Result<Json<SystemSettingsResponse>, ApiError> {
     let updated = state
+        .platform
         .system_settings
         .update_smtp(
             tenant.context(),
@@ -189,6 +197,7 @@ pub async fn update_system_settings(
     // SMS gateway (AP13). Handled in the same single save as SMTP (the settings screen is one page,
     // and saving separately would create a state where only one side was updated).
     let sms = state
+        .platform
         .system_settings
         .update_sms(
             tenant.context(),
@@ -204,6 +213,7 @@ pub async fn update_system_settings(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let overrides = state
+        .platform
         .system_settings
         .runtime_overrides()
         .await
@@ -240,6 +250,7 @@ pub async fn get_smtp_settings(
 ) -> Result<Json<SmtpSettingsResponse>, ApiError> {
     require_root_tenant(&tenant, locale)?;
     let smtp = state
+        .platform
         .system_settings
         .get_smtp()
         .await
@@ -276,6 +287,7 @@ pub async fn update_smtp_settings(
 ) -> Result<Json<SmtpSettingsResponse>, ApiError> {
     require_root_tenant(&tenant, locale)?;
     let updated = state
+        .platform
         .system_settings
         .update_smtp(
             tenant.context(),
@@ -313,6 +325,7 @@ async fn tenant_adoption(
     state: &AppState,
 ) -> Result<HashMap<&'static str, TenantSettingAdoption>, ApiError> {
     state
+        .platform
         .tenant_settings
         .adoption_across_tenants()
         .await

@@ -70,6 +70,7 @@ pub async fn apply_cors(State(state): State<AppState>, request: Request, next: N
     let allow_origin = match scope {
         CorsScope::PublicMetadata => Some("*".to_string()),
         CorsScope::TenantScoped(tenant_id) => state
+            .tokens
             .cors_policy
             .allows(tenant_id, &origin)
             .await

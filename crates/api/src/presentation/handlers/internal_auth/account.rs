@@ -9,6 +9,7 @@ pub async fn account_update_language(
     Json(req): Json<InternalAccountUpdateLanguageRequest>,
 ) -> Json<InternalAccountUpdateLanguageResponse> {
     let outcome = state
+        .account
         .account_language
         .update(UpdateLanguageCommand {
             sso_session_id: req.sso_session_id,
@@ -37,6 +38,7 @@ pub async fn account_update_theme(
     Json(req): Json<InternalAccountUpdateThemeRequest>,
 ) -> Json<InternalAccountUpdateThemeResponse> {
     let outcome = state
+        .account
         .account_theme
         .update(UpdateThemeCommand {
             sso_session_id: req.sso_session_id,
@@ -90,6 +92,7 @@ pub async fn account_update_name(
     Json(req): Json<InternalAccountUpdateNameRequest>,
 ) -> Json<InternalAccountUpdateNameResponse> {
     let outcome = state
+        .account
         .account_profile
         .update_name(UpdateNameCommand {
             sso_session_id: req.sso_session_id,
@@ -148,6 +151,7 @@ pub async fn account_security(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .account_security
         .overview(tenant, &req.sso_session_id)
         .await;
@@ -203,6 +207,7 @@ pub async fn account_revoke_session(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .account_security
         .revoke_session(tenant, &req.sso_session_id, &req.session_id, &ctx)
         .await;
@@ -237,6 +242,7 @@ pub async fn account_revoke_consent(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .account_security
         .revoke_consent(tenant, &req.sso_session_id, &req.client_id, &ctx)
         .await;
@@ -270,6 +276,7 @@ pub async fn account_reissue_tokens(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .account_security
         .reissue_tokens(tenant, &req.sso_session_id, &ctx)
         .await;

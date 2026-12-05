@@ -181,6 +181,7 @@ pub async fn setup_with(test_name: &str, customize: impl FnOnce(&mut AppState)) 
     KEY_BOOTSTRAP
         .get_or_init(|| async {
             state
+                .tokens
                 .keys
                 .ensure_active_key()
                 .await

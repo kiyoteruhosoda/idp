@@ -112,6 +112,7 @@ pub async fn passkey_complete(
     };
     Ok(Json(
         match state
+            .account
             .account_setup
             .complete_passkey(
                 tenant,

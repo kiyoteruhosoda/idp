@@ -33,6 +33,7 @@ pub async fn describe(
             .await?;
     Ok(Json(
         match state
+            .devices
             .device_enrollment
             .describe(tenant.tenant_id(), &req.ticket)
             .await
@@ -61,6 +62,7 @@ pub async fn begin(
             .await?;
     Ok(Json(
         match state
+            .devices
             .device_enrollment
             .begin(tenant.tenant_id(), &req.ticket)
             .await
@@ -103,6 +105,7 @@ pub async fn complete(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .devices
         .device_enrollment
         .complete(
             tenant.tenant_id(),

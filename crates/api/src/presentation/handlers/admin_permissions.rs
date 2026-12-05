@@ -56,6 +56,7 @@ pub async fn list_available_permissions(
     Query(query): Query<AvailablePermissionsQuery>,
 ) -> Result<Json<AvailablePermissionsResponse>, ApiError> {
     let mut codes = state
+        .people_admin
         .permissions_admin
         .available_codes()
         .await
@@ -107,6 +108,7 @@ pub async fn list_permissions(
 ) -> Result<Json<UserPermissionsResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     let codes = state
+        .people_admin
         .permissions_admin
         .list(tenant.context(), target)
         .await
@@ -147,6 +149,7 @@ pub async fn grant_permission(
 ) -> Result<Json<UserPermissionsResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_assign(
             &admin.permission_codes,
@@ -155,6 +158,7 @@ pub async fn grant_permission(
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let codes = state
+        .people_admin
         .permissions_admin
         .grant(
             tenant.context(),
@@ -202,6 +206,7 @@ pub async fn revoke_permission(
 ) -> Result<Json<UserPermissionsResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_assign(
             &admin.permission_codes,
@@ -210,6 +215,7 @@ pub async fn revoke_permission(
         )
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let codes = state
+        .people_admin
         .permissions_admin
         .revoke(
             tenant.context(),

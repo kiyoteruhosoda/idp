@@ -36,6 +36,7 @@ pub async fn observe(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .devices
         .device_registry
         .observe_sign_in(
             ObserveSignIn {
@@ -54,6 +55,7 @@ pub async fn observe(
         _ => None,
     };
     if let Err(e) = state
+        .account
         .sign_in_history
         .record_sign_in(
             &req.sso_session_id,
@@ -85,6 +87,7 @@ pub async fn account_devices(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .devices
         .device_registry
         .overview(&req.sso_session_id, req.device_token.as_deref())
         .await;
@@ -132,6 +135,7 @@ pub async fn account_register_device(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .devices
         .device_registry
         .register(
             tenant,
@@ -182,6 +186,7 @@ pub async fn account_revoke_device(
         return Ok(Json(InternalAccountRevokeDeviceResponse::NotFound));
     };
     let outcome = state
+        .devices
         .device_registry
         .revoke(tenant, &req.sso_session_id, device_id, &ctx)
         .await;

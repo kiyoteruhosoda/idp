@@ -67,6 +67,7 @@ pub async fn introspect(
     let token = body.token.as_deref().unwrap_or_default().to_string();
 
     match state
+        .tokens
         .introspection
         .introspect(
             tenant.context(),

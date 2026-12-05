@@ -13,6 +13,7 @@ pub async fn external_providers(
             .await?;
     Ok(Json(
         match state
+            .apps_admin
             .external_providers
             .list_enabled_for_tenant(tenant.tenant_id())
             .await
@@ -44,6 +45,7 @@ pub async fn external_start(
             .await?;
     Ok(Json(
         match state
+            .sign_in
             .external_login
             .start(tenant, &req.provider_code, req.auth_session_id)
             .await
@@ -80,6 +82,7 @@ pub async fn external_callback(
             .await?;
     Ok(Json(
         match state
+            .sign_in
             .external_login
             .callback(
                 tenant,
@@ -172,6 +175,7 @@ pub async fn external_saml_acs(
             .await?;
     Ok(Json(
         match state
+            .sign_in
             .external_login
             .saml_acs(
                 tenant,

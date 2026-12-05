@@ -76,6 +76,7 @@ pub async fn account_register_ssh_key(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .devices
         .ssh_keys
         .register(
             tenant,
@@ -140,6 +141,7 @@ pub async fn account_revoke_ssh_key(
         return Ok(Json(InternalAccountRevokeSshKeyResponse::NotFound));
     };
     let outcome = state
+        .devices
         .ssh_keys
         .revoke(tenant, &req.sso_session_id, key_id, &ctx)
         .await;

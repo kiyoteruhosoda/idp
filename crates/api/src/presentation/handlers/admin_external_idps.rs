@@ -194,6 +194,7 @@ pub async fn list_external_idps(
     Extension(tenant): Extension<ResolvedTenant>,
 ) -> Result<Json<Vec<ExternalIdpResponse>>, ApiError> {
     let providers = state
+        .apps_admin
         .external_idps
         .list(tenant.context())
         .await
@@ -229,6 +230,7 @@ pub async fn register_external_idp(
     Json(body): Json<ExternalIdpRegisterRequest>,
 ) -> Result<(StatusCode, Json<ExternalIdpResponse>), ApiError> {
     let provider = state
+        .apps_admin
         .external_idps
         .register(
             tenant.context(),
@@ -307,6 +309,7 @@ pub async fn update_external_idp(
         None => None,
     };
     let provider = state
+        .apps_admin
         .external_idps
         .update(
             tenant.context(),
@@ -440,6 +443,7 @@ pub async fn import_external_idp_discovery(
     // Failure reasons are validation messages for admins, so not translated (CLAUDE.md "翻訳の対象外"; same as the SAML
     // import). Connection-level details (why it was unreachable) are left only in the ops log by the fetch implementation.
     let imported = state
+        .apps_admin
         .external_idp_discovery
         .import(&body.issuer)
         .await
@@ -479,6 +483,7 @@ pub async fn delete_external_idp(
 ) -> Result<StatusCode, ApiError> {
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound("not found".to_string()))?;
     state
+        .apps_admin
         .external_idps
         .delete(tenant.context(), id, &admin.actor, &ctx)
         .await

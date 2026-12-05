@@ -121,6 +121,7 @@ async fn begin(
         state.config.trust_forwarded_headers(),
     );
     let outcome = state
+        .sign_in
         .saml_sso
         .begin(
             tenant.context(),
@@ -170,6 +171,7 @@ pub async fn saml_resume(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .saml_sso
         .resume(
             tenant,

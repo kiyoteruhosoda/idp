@@ -47,6 +47,7 @@ pub async fn restart_service(
     );
     tracing::warn!("restart requested from the admin console");
     state
+        .platform
         .service_restart
         .request(tenant.context(), &admin.actor, "api", &ctx)
         .await

@@ -69,6 +69,7 @@ pub async fn create_client(
     };
 
     let registered = state
+        .apps_admin
         .clients_admin
         .register(tenant.context(), cmd, &admin.actor, &ctx)
         .await
@@ -126,6 +127,7 @@ pub async fn list_clients(
 ) -> Result<Json<ClientListResponse>, ApiError> {
     let grant_type = parse_grant_type_filter(params.grant_type.as_deref(), locale)?;
     let result = state
+        .apps_admin
         .clients_admin
         .list_page(tenant.context(), grant_type, params.limit, params.offset)
         .await
@@ -161,6 +163,7 @@ pub async fn get_client(
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<Json<ClientResponse>, ApiError> {
     let client = state
+        .apps_admin
         .clients_admin
         .get(tenant.context(), &client_id)
         .await
@@ -197,6 +200,7 @@ pub async fn update_client(
     Json(body): Json<ClientUpdateRequest>,
 ) -> Result<Json<ClientResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_client(
             tenant.context(),
@@ -228,6 +232,7 @@ pub async fn update_client(
     };
 
     let client = state
+        .apps_admin
         .clients_admin
         .update(tenant.context(), &client_id, cmd, &admin.actor, &ctx)
         .await
@@ -262,6 +267,7 @@ pub async fn rotate_client_secret(
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<Json<ClientSecretResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_client(
             tenant.context(),
@@ -272,6 +278,7 @@ pub async fn rotate_client_secret(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let (client, secret) = state
+        .apps_admin
         .clients_admin
         .rotate_secret(tenant.context(), &client_id, &admin.actor, &ctx)
         .await
@@ -312,6 +319,7 @@ pub async fn delete_client(
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_client(
             tenant.context(),
@@ -322,6 +330,7 @@ pub async fn delete_client(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     state
+        .apps_admin
         .clients_admin
         .delete(tenant.context(), &client_id, &admin.actor, &ctx)
         .await
@@ -348,6 +357,7 @@ pub async fn list_client_status(
     Extension(tenant): Extension<ResolvedTenant>,
 ) -> Result<Json<Vec<ClientStatusResponse>>, ApiError> {
     let views = state
+        .apps_admin
         .clients_status
         .list(tenant.context())
         .await

@@ -17,6 +17,7 @@ pub async fn authenticate_admin(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .admin_login
         .login(
             tenant,
@@ -86,6 +87,7 @@ pub async fn authenticate_portal(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .portal_login
         .login(
             tenant,
@@ -157,6 +159,7 @@ pub async fn authenticate_portal_mfa(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .portal_login
         .verify_mfa(
             tenant,
@@ -207,6 +210,7 @@ pub async fn authenticate_portal_change_password(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .portal_login
         .change_password(
             tenant,
@@ -278,6 +282,7 @@ pub async fn admin_change_password(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .admin_login
         .change_password(
             tenant,

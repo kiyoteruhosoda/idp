@@ -158,6 +158,7 @@ where
         };
         let token = bearer_token(parts);
         match state
+            .tokens
             .management_tokens
             .authorize(resolved.context(), token.as_deref(), P::CODE)
             .await
@@ -211,6 +212,7 @@ impl FromRequestParts<AppState> for ManagementPrincipal {
         };
         let token = bearer_token(parts);
         match state
+            .tokens
             .management_tokens
             .authenticate(resolved.context(), token.as_deref())
             .await
@@ -256,6 +258,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             crate::presentation::cookies::SSO_SESSION_COOKIE,
         );
         match state
+            .people_admin
             .admin_access
             .authenticated_user(sso_session_id.as_deref())
             .await

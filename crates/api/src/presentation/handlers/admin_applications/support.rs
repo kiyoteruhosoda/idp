@@ -60,6 +60,7 @@ pub(super) async fn assignment_enforcement(
     tenant: &ResolvedTenant,
 ) -> Result<String, ApiError> {
     state
+        .platform
         .tenant_settings
         .assignment_enforcement(tenant.context().tenant_id())
         .await
@@ -181,5 +182,81 @@ pub(super) fn map_error(e: ApplicationManagementError, locale: ApiLocale) -> Api
             ApiError::NotFound(msgs.get("api-application-not-found"))
         }
         ApplicationManagementError::Internal(m) => ApiError::Internal(m),
+    }
+}
+
+/// Reads the request into a kind and a target. ⚠ **Only the field matching the kind is read** -- values in other fields
+/// are silently not used (a request with `kind=oidc` sending only `resource_uri` is not reinterpreted as something else).
+pub(super) fn parse_binding_request(
+    body: &CreateApplicationBindingRequest,
+    locale: ApiLocale,
+) -> Result<NewBinding, ApiError> {
+    fn present(value: &Option<String>) -> Option<String> {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    }
+    let required = || {
+        ApiError::BadRequest(
+            ApiMessages::new(locale).get("api-application-binding-target-required"),
+        )
+    };
+    match body.kind.trim() {
+        "oidc" => Ok(NewBinding::Oidc {
+            client_id: present(&body.client_id).ok_or_else(required)?,
+        }),
+        "service_account" => Ok(NewBinding::ServiceAccount {
+            client_id: present(&body.client_id).ok_or_else(required)?,
+        }),
+        "saml" => {
+            let raw = present(&body.service_provider_id).ok_or_else(required)?;
+            let service_provider_id = Uuid::parse_str(&raw).map_err(|_| {
+                ApiError::NotFound(ApiMessages::new(locale).get("api-application-not-found"))
+            })?;
+            Ok(NewBinding::Saml {
+                service_provider_id,
+            })
+        }
+        "resource" => Ok(NewBinding::Resource {
+            resource_uri: present(&body.resource_uri).ok_or_else(required)?,
+        }),
+        _ => Err(ApiError::BadRequest(
+            ApiMessages::new(locale).get("api-application-binding-kind-invalid"),
+        )),
+    }
+}
+
+/// Reads the request into a kind and a target. ⚠ Only the field matching the kind is read (not reinterpreted as another field's value).
+pub(super) fn parse_assignment_request(
+    body: &CreateApplicationAssignmentRequest,
+    locale: ApiLocale,
+) -> Result<NewAssignment, ApiError> {
+    let present = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let required = || {
+        ApiError::BadRequest(
+            ApiMessages::new(locale).get("api-application-assignment-target-required"),
+        )
+    };
+    match body.kind.trim() {
+        "user" => {
+            let raw = present(&body.user_id).ok_or_else(required)?;
+            Ok(NewAssignment::User {
+                user_id: parse_user_id(&raw, locale)?,
+            })
+        }
+        "service_account" => Ok(NewAssignment::ServiceAccount {
+            client_id: present(&body.client_id).ok_or_else(required)?,
+        }),
+        _ => Err(ApiError::BadRequest(
+            ApiMessages::new(locale).get("api-application-assignment-kind-invalid"),
+        )),
     }
 }

@@ -43,6 +43,7 @@ pub async fn get_tenant_smtp(
     Extension(tenant): Extension<ResolvedTenant>,
 ) -> Result<Json<TenantSmtpSettingsResponse>, ApiError> {
     let view = state
+        .platform
         .system_settings
         .get_tenant_smtp(tenant.context().tenant_id())
         .await
@@ -79,6 +80,7 @@ pub async fn update_tenant_smtp(
     Json(body): Json<UpdateSmtpSettingsRequest>,
 ) -> Result<Json<TenantSmtpSettingsResponse>, ApiError> {
     let view = state
+        .platform
         .system_settings
         .update_tenant_smtp(
             tenant.context(),
@@ -128,6 +130,7 @@ pub async fn clear_tenant_smtp(
         state.config.trust_forwarded_headers(),
     );
     let view = state
+        .platform
         .system_settings
         .clear_tenant_smtp(tenant.context(), &admin.actor, &ctx)
         .await

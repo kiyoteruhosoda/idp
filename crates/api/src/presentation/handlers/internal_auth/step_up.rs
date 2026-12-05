@@ -60,6 +60,7 @@ pub async fn step_up_verify(
         return Ok(Json(InternalStepUpVerifyResponse::UnknownOperation));
     };
     let outcome = state
+        .sign_in
         .step_up
         .verify(
             tenant,
@@ -101,6 +102,7 @@ pub async fn step_up_passkey_begin(
     // Don't hand challenges to someone not signed in (verification is an operation that "elevates an existing session";
     // without anything to elevate, don't start).
     if state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -142,6 +144,7 @@ pub async fn step_up_passkey_verify(
         return Ok(Json(InternalStepUpPasskeyVerifyResponse::InvalidCredential));
     };
     let outcome = state
+        .sign_in
         .step_up
         .verify_with_passkey(
             tenant,

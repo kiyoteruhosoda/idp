@@ -46,6 +46,7 @@ pub async fn list_resources(
     locale: ApiLocale,
 ) -> Result<Json<ResourceListResponse>, ApiError> {
     let resources = state
+        .apps_admin
         .resources_admin
         .list(tenant.context())
         .await
@@ -80,6 +81,7 @@ pub async fn register_resource(
     Json(body): Json<RegisterResourceRequest>,
 ) -> Result<(StatusCode, Json<ResourceResponse>), ApiError> {
     let resource = state
+        .apps_admin
         .resources_admin
         .register(
             tenant.context(),
@@ -129,6 +131,7 @@ pub async fn update_resource_status(
         ApiError::BadRequest(ApiMessages::new(locale).get("api-resource-status-invalid"))
     })?;
     let resource = state
+        .apps_admin
         .resources_admin
         .set_status(tenant.context(), id, status, &admin.actor, &ctx)
         .await
@@ -163,6 +166,7 @@ pub async fn delete_resource(
 ) -> Result<StatusCode, ApiError> {
     let id = parse_resource_id(&resource_id, locale)?;
     state
+        .apps_admin
         .resources_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)
         .await

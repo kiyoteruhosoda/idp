@@ -37,6 +37,7 @@ pub async fn register_begin(
     Json(req): Json<InternalPasskeyRegisterBeginRequest>,
 ) -> Json<InternalPasskeyRegisterBeginResponse> {
     match state
+        .account
         .passkey_registration
         .begin(&req.sso_session_id, &req.user_name)
         .await
@@ -65,6 +66,7 @@ pub async fn register_complete(
         Err(_) => return Json(InternalPasskeyRegisterCompleteResponse::ChallengeNotFound),
     };
     match state
+        .account
         .passkey_registration
         .complete(&req.sso_session_id, challenge_id, &req.name, req.credential)
         .await
@@ -103,6 +105,7 @@ pub async fn passkey_delete(
         Err(_) => return Json(InternalPasskeyDeleteResponse::NotFound),
     };
     match state
+        .account
         .passkey_registration
         .delete(&req.sso_session_id, credential_id)
         .await
@@ -159,6 +162,7 @@ pub async fn login_begin(
     Json(req): Json<InternalPasskeyLoginBeginRequest>,
 ) -> Json<InternalPasskeyLoginBeginResponse> {
     match state
+        .sign_in
         .passkey_authentication
         .begin(req.auth_session_id.as_deref())
         .await
@@ -197,6 +201,7 @@ pub async fn login_complete(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .passkey_authentication
         .complete(tenant, challenge_id, req.credential, &ctx)
         .await;
@@ -276,6 +281,7 @@ pub async fn admin_login_complete(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .admin_login
         .login_with_passkey(
             tenant,
@@ -343,6 +349,7 @@ pub async fn portal_login_complete(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .portal_login
         .login_with_passkey(
             tenant,

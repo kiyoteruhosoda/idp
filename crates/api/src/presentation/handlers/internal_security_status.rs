@@ -33,6 +33,7 @@ pub async fn account_security_status(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .account
         .security_status
         .status(tenant, &req.sso_session_id)
         .await;

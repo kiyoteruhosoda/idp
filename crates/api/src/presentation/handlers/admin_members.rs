@@ -61,6 +61,7 @@ pub async fn get_member(
     Path((_tenant_id, user_id)): Path<(String, Uuid)>,
 ) -> Result<Json<MemberResponse>, ApiError> {
     let found = state
+        .people_admin
         .member_directory
         .find(tenant.context(), user_id)
         .await
@@ -103,6 +104,7 @@ pub async fn list_members(
         offset: params.offset,
     };
     let result = state
+        .people_admin
         .member_directory
         .search(tenant.context(), search)
         .await
@@ -151,6 +153,7 @@ pub async fn revoke_member(
     let target = Uuid::parse_str(&user_id)
         .map_err(|_| ApiError::BadRequest(ApiMessages::new(locale).get("api-invalid-request")))?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_membership(
             tenant.context(),
@@ -161,6 +164,7 @@ pub async fn revoke_member(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     state
+        .people_admin
         .invitations
         .revoke_membership(tenant.context(), target, &admin.actor, &ctx)
         .await
@@ -205,6 +209,7 @@ pub async fn update_member_status(
     let target = Uuid::parse_str(&user_id)
         .map_err(|_| ApiError::BadRequest(ApiMessages::new(locale).get("api-invalid-request")))?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_membership(
             tenant.context(),
@@ -223,12 +228,14 @@ pub async fn update_member_status(
     let result = match status {
         MembershipStatus::Suspended => {
             state
+                .people_admin
                 .invitations
                 .suspend_membership(tenant.context(), target, &admin.actor, &ctx)
                 .await
         }
         _ => {
             state
+                .people_admin
                 .invitations
                 .resume_membership(tenant.context(), target, &admin.actor, &ctx)
                 .await
@@ -272,6 +279,7 @@ pub async fn update_member_note(
     let target = Uuid::parse_str(&user_id)
         .map_err(|_| ApiError::BadRequest(ApiMessages::new(locale).get("api-invalid-request")))?;
     state
+        .people_admin
         .account_notes
         .write(
             tenant.context(),

@@ -42,6 +42,7 @@ pub async fn rp_logout(
             .await?;
 
     let result = match state
+        .sign_in
         .logout
         .logout(
             tenant,

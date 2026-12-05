@@ -57,6 +57,7 @@ pub async fn list_application_logs(
     };
 
     let entries = state
+        .platform
         .application_logs
         .search(query)
         .await

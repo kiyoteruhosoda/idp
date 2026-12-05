@@ -44,6 +44,7 @@ pub async fn start(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .sign_in
         .app_approval
         .start_request(
             tenant,
@@ -91,6 +92,7 @@ pub async fn complete(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .sign_in
         .app_approval
         .complete_request(
             tenant,
@@ -160,6 +162,7 @@ pub async fn account_enrollment(
         };
     Json(
         match state
+            .sign_in
             .app_approval
             .enrollment_for_confirmation(tenant, &req.sso_session_id, &req.enrollment_id)
             .await
@@ -198,6 +201,7 @@ pub async fn account_confirm(
         };
     Json(
         match state
+            .sign_in
             .app_approval
             .confirm_enrollment(tenant, &req.sso_session_id, &req.enrollment_id)
             .await
@@ -234,6 +238,7 @@ pub async fn account_keys(
     let enabled = state.sign_in.app_approval.is_enabled();
     Json(
         match state
+            .sign_in
             .app_approval
             .keys_for_account(&req.sso_session_id)
             .await
@@ -286,6 +291,7 @@ pub async fn account_revoke_key(
     };
     Json(
         match state
+            .sign_in
             .app_approval
             .revoke_from_account(tenant, &req.sso_session_id, key, &ctx)
             .await

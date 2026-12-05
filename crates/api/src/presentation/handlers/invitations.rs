@@ -40,6 +40,7 @@ pub async fn accept_invitation(
     Json(body): Json<AcceptInvitationRequest>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .people_admin
         .invitations
         .accept_invitation(tenant.context(), user_id, &body.token, &ctx)
         .await

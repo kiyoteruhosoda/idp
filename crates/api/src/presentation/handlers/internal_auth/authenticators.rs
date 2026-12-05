@@ -11,6 +11,7 @@ pub async fn account_authenticators(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let Some(user_id) = state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -26,6 +27,7 @@ pub async fn account_authenticators(
         }
     };
     let recovery_codes_remaining = match state
+        .account
         .authenticators
         .usable_recovery_code_count(user_id)
         .await
@@ -51,12 +53,14 @@ pub async fn account_authenticators(
             .collect(),
         recovery_codes_remaining,
         phone_registered: state
+            .account
             .authenticators
             .has_confirmed_phone(user_id)
             .await
             .unwrap_or(false),
         // Without a configured gateway, don't offer registration (don't show a screen that can register but cannot send).
         sms_available: state
+            .platform
             .system_settings
             .sms_gateway()
             .await
@@ -87,6 +91,7 @@ pub async fn account_sms_otp(
     let user_id = match (req.auth_session_id.as_deref(), req.mfa_ticket.as_deref()) {
         (Some(auth_session_id), _) if !auth_session_id.is_empty() => {
             state
+                .sign_in
                 .mfa_login
                 .pending_mfa_user(tenant, auth_session_id)
                 .await
@@ -102,6 +107,7 @@ pub async fn account_sms_otp(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .send_sms_otp(tenant.tenant_id(), user_id, &ctx)
             .await
@@ -140,6 +146,7 @@ pub async fn account_phone_register(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let Some(user_id) = state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -149,6 +156,7 @@ pub async fn account_phone_register(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .start_phone_registration(tenant.tenant_id(), user_id, &req.phone_number, &ctx)
             .await
@@ -184,6 +192,7 @@ pub async fn account_phone_confirm(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let Some(user_id) = state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -193,6 +202,7 @@ pub async fn account_phone_confirm(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .confirm_phone_registration(tenant.tenant_id(), user_id, &req.code, &ctx)
             .await
@@ -228,6 +238,7 @@ pub async fn account_authenticator_status(
         return Ok(Json(InternalAuthenticatorStatusResponse::NotFound));
     };
     let Some(user_id) = state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -237,6 +248,7 @@ pub async fn account_authenticator_status(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .set_status(tenant.tenant_id(), user_id, authenticator_id, status, &ctx)
             .await
@@ -273,6 +285,7 @@ pub async fn account_recovery_codes(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let Some(user_id) = state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -282,6 +295,7 @@ pub async fn account_recovery_codes(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .issue_recovery_codes(tenant.tenant_id(), user_id, &ctx)
             .await
@@ -319,6 +333,7 @@ pub async fn account_email_otp(
     let user_id = match (req.auth_session_id.as_deref(), req.mfa_ticket.as_deref()) {
         (Some(auth_session_id), _) if !auth_session_id.is_empty() => {
             state
+                .sign_in
                 .mfa_login
                 .pending_mfa_user(tenant, auth_session_id)
                 .await
@@ -334,6 +349,7 @@ pub async fn account_email_otp(
 
     Ok(Json(
         match state
+            .account
             .authenticators
             .send_email_otp(tenant.tenant_id(), user_id, &ctx)
             .await

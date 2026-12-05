@@ -69,6 +69,7 @@ pub async fn create_user(
     Json(body): Json<CreateUserRequest>,
 ) -> Result<(StatusCode, Json<UserCreatedResponse>), ApiError> {
     let created = state
+        .people_admin
         .users_admin
         .create_user(
             tenant.context(),
@@ -122,6 +123,7 @@ pub async fn search_user(
         ));
     }
     match state
+        .people_admin
         .permissions_admin
         .find_user_by_identifier(tenant.context(), &term)
         .await
@@ -158,6 +160,7 @@ pub async fn get_user(
     let target = Uuid::parse_str(&user_id)
         .map_err(|_| ApiError::NotFound(ApiMessages::new(locale).get("api-user-not-found")))?;
     let user = state
+        .people_admin
         .permissions_admin
         .get_user(tenant.context(), target)
         .await
@@ -196,6 +199,7 @@ pub async fn update_user_status(
 ) -> Result<Json<UserSummaryResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -209,11 +213,13 @@ pub async fn update_user_status(
         ApiError::BadRequest(ApiMessages::new(locale).get("api-user-status-invalid"))
     })?;
     state
+        .people_admin
         .users_lifecycle
         .set_status(tenant.context(), target, status, &admin.actor, &ctx)
         .await
         .map_err(|e| map_user_lifecycle_error(e, locale))?;
     let user = state
+        .people_admin
         .permissions_admin
         .get_user(tenant.context(), target)
         .await
@@ -257,6 +263,7 @@ pub async fn update_user_profile(
 ) -> Result<Json<UserSummaryResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -267,6 +274,7 @@ pub async fn update_user_profile(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let updated = state
+        .people_admin
         .users_lifecycle
         .update_profile(
             tenant.context(),
@@ -312,6 +320,7 @@ pub async fn delete_user(
 ) -> Result<StatusCode, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -322,6 +331,7 @@ pub async fn delete_user(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     state
+        .people_admin
         .users_lifecycle
         .delete_user(tenant.context(), target, &admin.actor, &ctx)
         .await
@@ -358,6 +368,7 @@ pub async fn reset_user_password(
 ) -> Result<Json<UserPasswordResetResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -368,6 +379,7 @@ pub async fn reset_user_password(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let reset = state
+        .people_admin
         .users_lifecycle
         .reset_password(tenant.context(), target, &admin.actor, &ctx)
         .await
@@ -409,6 +421,7 @@ pub async fn reset_user_mfa(
 ) -> Result<Json<UserMfaResetResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -419,6 +432,7 @@ pub async fn reset_user_mfa(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let reset = state
+        .people_admin
         .users_lifecycle
         .reset_mfa(tenant.context(), target, &admin.actor, &ctx)
         .await
@@ -462,6 +476,7 @@ pub async fn reissue_user_tokens(
 ) -> Result<Json<UserTokenReissueResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -472,6 +487,7 @@ pub async fn reissue_user_tokens(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let reissue = state
+        .people_admin
         .users_lifecycle
         .reissue_tokens(tenant.context(), target, &admin.actor, &ctx)
         .await
@@ -511,6 +527,7 @@ pub async fn count_user_active_tokens(
 ) -> Result<Json<UserActiveTokensResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     let count = state
+        .people_admin
         .users_lifecycle
         .count_active_tokens(tenant.context(), target)
         .await
@@ -551,6 +568,7 @@ pub async fn unlock_user(
 ) -> Result<Json<UserUnlockResponse>, ApiError> {
     let target = parse_user_id(&user_id, locale)?;
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -561,6 +579,7 @@ pub async fn unlock_user(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let was_locked = state
+        .people_admin
         .users_lifecycle
         .unlock_account(tenant.context(), target, &admin.actor, &ctx)
         .await

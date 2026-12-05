@@ -32,6 +32,7 @@ pub async fn issue_management_token(
     let tenant =
         require_internal_tenant(&state.platform.tenant_resolution, Some(&body.tenant_id)).await?;
     match state
+        .tokens
         .management_tokens
         .issue_for_session(tenant, Some(body.sso_session_id.as_str()))
         .await

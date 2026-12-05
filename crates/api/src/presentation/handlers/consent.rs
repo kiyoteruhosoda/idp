@@ -64,6 +64,7 @@ pub async fn consent_approve(
         require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
             .await?;
     let outcome = state
+        .sign_in
         .consent
         .approve(tenant, &req.auth_session_id, &ctx)
         .await;
