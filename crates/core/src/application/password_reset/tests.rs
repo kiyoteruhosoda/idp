@@ -16,6 +16,9 @@ use uuid::Uuid;
 
 const TEST_KEY: [u8; 32] = *b"unit-test-key-0123456789abcdef!!";
 
+/// The three revocations, in the order they happened (shared by the fakes of one harness).
+type Steps = Arc<Mutex<Vec<&'static str>>>;
+
 fn now() -> OffsetDateTime {
     datetime!(2026-07-12 12:00:00 UTC)
 }
@@ -205,7 +208,10 @@ impl PasswordResetTokenRepository for FakeResetTokens {
 
 #[derive(Default)]
 struct FakeSsoSessions {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
+    /// When `true`, signing out fails with a DB error.
+    fail_revoke: Mutex<bool>,
 }
 #[async_trait]
 impl SsoSessionRepository for FakeSsoSessions {
@@ -222,6 +228,10 @@ impl SsoSessionRepository for FakeSsoSessions {
         unreachable!()
     }
     async fn delete_all_for_user(&self, user_id: Uuid) -> DomainResult<()> {
+        self.steps.lock().unwrap().push("sso_sessions");
+        if *self.fail_revoke.lock().unwrap() {
+            return Err(DomainError::Repository("connection lost".into()));
+        }
         self.revoked_users.lock().unwrap().push(user_id);
         Ok(())
     }
@@ -229,6 +239,7 @@ impl SsoSessionRepository for FakeSsoSessions {
 
 #[derive(Default)]
 struct FakeRefreshTokens {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
 }
 #[async_trait]
@@ -270,6 +281,7 @@ impl RefreshTokenRepository for FakeRefreshTokens {
         unreachable!()
     }
     async fn revoke_all_for_user(&self, user_id: Uuid, _t: OffsetDateTime) -> DomainResult<u64> {
+        self.steps.lock().unwrap().push("refresh_tokens");
         self.revoked_users.lock().unwrap().push(user_id);
         Ok(1)
     }
@@ -289,6 +301,7 @@ impl RefreshTokenRepository for FakeRefreshTokens {
 
 #[derive(Default)]
 struct FakeCodes {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
 }
 #[async_trait]
@@ -316,6 +329,7 @@ impl AuthorizationCodeRepository for FakeCodes {
         user_id: Uuid,
         _now: OffsetDateTime,
     ) -> DomainResult<()> {
+        self.steps.lock().unwrap().push("authorization_codes");
         self.revoked_users.lock().unwrap().push(user_id);
         Ok(())
     }
@@ -417,6 +431,7 @@ struct Harness {
     mailer: Arc<FakeMailer>,
     sink: Arc<CapturingSink>,
     settings: crate::application::tenant_settings::testing::TenantSettingsFixture,
+    steps: Steps,
 }
 
 /// Test bed with only SMTP configured (console output disabled).
@@ -431,9 +446,19 @@ fn harness_with(
 ) -> Harness {
     let users = Arc::new(FakeUsers::default());
     let tokens = Arc::new(FakeResetTokens::default());
-    let sso = Arc::new(FakeSsoSessions::default());
-    let refresh = Arc::new(FakeRefreshTokens::default());
-    let codes = Arc::new(FakeCodes::default());
+    let steps: Steps = Arc::default();
+    let sso = Arc::new(FakeSsoSessions {
+        steps: steps.clone(),
+        ..FakeSsoSessions::default()
+    });
+    let refresh = Arc::new(FakeRefreshTokens {
+        steps: steps.clone(),
+        ..FakeRefreshTokens::default()
+    });
+    let codes = Arc::new(FakeCodes {
+        steps: steps.clone(),
+        ..FakeCodes::default()
+    });
     let mailer = Arc::new(FakeMailer::default());
     let sink = Arc::new(CapturingSink::default());
     // Global values. Tenant rows are put directly into `settings` by each test.
@@ -492,6 +517,7 @@ fn harness_with(
         mailer,
         sink,
         settings,
+        steps,
     }
 }
 
@@ -955,4 +981,77 @@ async fn a_reset_link_cannot_end_the_pending_state() {
         ResetPasswordOutcome::InvalidOrExpired
     ));
     assert!(h.users.rows.lock().unwrap()[0].pending_setup);
+}
+
+// ---- Signing out everywhere (task #1186) ----
+
+/// Puts a user in place and returns its reset token.
+async fn requested_reset(h: &Harness, tenant: TenantId, user: Uuid) -> String {
+    h.users
+        .rows
+        .lock()
+        .unwrap()
+        .push(test_user(user, tenant, "u@example.com"));
+    h.svc
+        .request_reset(TenantContext::new(tenant), "u@example.com", &ctx())
+        .await;
+    token_from_mail(&h.mailer.sent.lock().unwrap()[0].1)
+}
+
+#[tokio::test]
+async fn a_reset_signs_out_sessions_then_refresh_tokens_then_codes() {
+    let tenant: TenantId = Uuid::now_v7().into();
+    let user = Uuid::new_v4();
+    let h = harness(true, 100);
+    let token = requested_reset(&h, tenant, user).await;
+
+    h.svc
+        .reset_password(
+            TenantContext::new(tenant),
+            &token,
+            "new-password-123",
+            &ctx(),
+        )
+        .await;
+
+    assert_eq!(
+        *h.steps.lock().unwrap(),
+        vec!["sso_sessions", "refresh_tokens", "authorization_codes"]
+    );
+}
+
+/// A failed revocation does not fail the reset: the password is already replaced, so the old one no
+/// longer signs anyone in, and the link is used up.
+#[tokio::test]
+async fn a_reset_completes_even_when_sessions_cannot_be_revoked() {
+    let tenant: TenantId = Uuid::now_v7().into();
+    let user = Uuid::new_v4();
+    let h = harness(true, 100);
+    let token = requested_reset(&h, tenant, user).await;
+    *h.sso.fail_revoke.lock().unwrap() = true;
+
+    assert!(matches!(
+        h.svc
+            .reset_password(
+                TenantContext::new(tenant),
+                &token,
+                "new-password-123",
+                &ctx()
+            )
+            .await,
+        ResetPasswordOutcome::Ok
+    ));
+    assert_eq!(
+        h.users.rows.lock().unwrap()[0].password_hash,
+        "hash:new-password-123"
+    );
+    // The other two are still attempted.
+    assert_eq!(*h.refresh.revoked_users.lock().unwrap(), vec![user]);
+    assert_eq!(*h.codes.revoked_users.lock().unwrap(), vec![user]);
+    let events = h.sink.events.lock().unwrap();
+    let completed = events
+        .iter()
+        .find(|e| e.event_type == AuditEventType::PasswordResetCompleted)
+        .expect("completion is audited");
+    assert_eq!(completed.result, AuditResult::Success);
 }

@@ -19,6 +19,9 @@ fn now() -> OffsetDateTime {
     datetime!(2026-07-11 12:00:00 UTC)
 }
 
+/// The revocations and the announcement, in the order they happened (shared by the fakes of one fixture).
+type Steps = Arc<Mutex<Vec<&'static str>>>;
+
 struct FixedClock(OffsetDateTime);
 impl Clock for FixedClock {
     fn now(&self) -> OffsetDateTime {
@@ -215,6 +218,7 @@ impl UserAuthenticatorRepository for FakeAuthenticators {
 
 #[derive(Default)]
 struct FakeSsoSessions {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
     /// When `true`, revocation fails with a DB error (for verifying fail-closed).
     fail_revoke: Mutex<bool>,
@@ -234,6 +238,7 @@ impl SsoSessionRepository for FakeSsoSessions {
         unreachable!()
     }
     async fn delete_all_for_user(&self, user_id: Uuid) -> DomainResult<()> {
+        self.steps.lock().unwrap().push("sso_sessions");
         if *self.fail_revoke.lock().unwrap() {
             return Err(DomainError::Repository("connection lost".into()));
         }
@@ -244,6 +249,7 @@ impl SsoSessionRepository for FakeSsoSessions {
 
 #[derive(Default)]
 struct FakeRefreshTokens {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
     /// Whom `count_active_for_user` counted (to check whether it went to count).
     counted_users: Mutex<Vec<Uuid>>,
@@ -293,6 +299,7 @@ impl RefreshTokenRepository for FakeRefreshTokens {
         unreachable!()
     }
     async fn revoke_all_for_user(&self, user_id: Uuid, _now: OffsetDateTime) -> DomainResult<u64> {
+        self.steps.lock().unwrap().push("refresh_tokens");
         self.revoked_users.lock().unwrap().push(user_id);
         Ok(1)
     }
@@ -317,6 +324,7 @@ impl RefreshTokenRepository for FakeRefreshTokens {
 
 #[derive(Default)]
 struct FakeCodes {
+    steps: Steps,
     revoked_users: Mutex<Vec<Uuid>>,
 }
 #[async_trait]
@@ -344,6 +352,7 @@ impl AuthorizationCodeRepository for FakeCodes {
         user_id: Uuid,
         _now: OffsetDateTime,
     ) -> DomainResult<()> {
+        self.steps.lock().unwrap().push("authorization_codes");
         self.revoked_users.lock().unwrap().push(user_id);
         Ok(())
     }
@@ -469,6 +478,7 @@ struct Fixture {
     passkeys: Arc<FakeWebAuthnCredentials>,
     sink: Arc<CapturingSink>,
     announcer: Arc<RecordingAnnouncer>,
+    steps: Steps,
     svc: UserLifecycleService,
 }
 
@@ -476,26 +486,41 @@ struct Fixture {
 /// `StopAnnouncementService`; here the fact that it was called is recorded.
 #[derive(Default)]
 struct RecordingAnnouncer {
+    steps: Steps,
     announced: std::sync::Mutex<Vec<(TenantId, Uuid)>>,
 }
 
 #[async_trait::async_trait]
 impl crate::application::stop_announcement::SessionStopAnnouncer for RecordingAnnouncer {
     async fn announce_all_sessions_ended(&self, tenant_id: TenantId, subject: Uuid) {
+        self.steps.lock().unwrap().push("announce");
         self.announced.lock().unwrap().push((tenant_id, subject));
     }
 }
 
 fn fixture() -> Fixture {
     let users = Arc::new(FakeUsers::default());
-    let sso = Arc::new(FakeSsoSessions::default());
-    let refresh = Arc::new(FakeRefreshTokens::default());
-    let codes = Arc::new(FakeCodes::default());
+    let steps: Steps = Arc::default();
+    let sso = Arc::new(FakeSsoSessions {
+        steps: steps.clone(),
+        ..FakeSsoSessions::default()
+    });
+    let refresh = Arc::new(FakeRefreshTokens {
+        steps: steps.clone(),
+        ..FakeRefreshTokens::default()
+    });
+    let codes = Arc::new(FakeCodes {
+        steps: steps.clone(),
+        ..FakeCodes::default()
+    });
     let totp = Arc::new(FakeTotpSecrets::default());
     let passkeys = Arc::new(FakeWebAuthnCredentials::default());
     let sink = Arc::new(CapturingSink::default());
     let audit = Arc::new(AuditService::new(sink.clone(), Arc::new(FixedClock(now()))));
-    let announcer = Arc::new(RecordingAnnouncer::default());
+    let announcer = Arc::new(RecordingAnnouncer {
+        steps: steps.clone(),
+        ..RecordingAnnouncer::default()
+    });
     let setup_tokens =
         Arc::new(crate::application::account_setup::testing::FakeSetupTokens::default());
     let svc = UserLifecycleService::new(
@@ -527,6 +552,7 @@ fn fixture() -> Fixture {
     );
     Fixture {
         announcer,
+        steps,
         users,
         sso,
         refresh,
@@ -1355,3 +1381,5 @@ async fn counting_active_tokens_for_another_tenants_user_is_not_found() {
     ));
     assert!(f.refresh.counted_users.lock().unwrap().is_empty());
 }
+
+mod sign_out;
