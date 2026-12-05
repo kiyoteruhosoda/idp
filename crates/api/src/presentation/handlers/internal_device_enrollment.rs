@@ -29,9 +29,11 @@ pub async fn describe(
     Json(req): Json<InternalDeviceEnrollmentDescribeRequest>,
 ) -> Result<Json<InternalDeviceEnrollmentDescribeResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
+            .devices
             .device_enrollment
             .describe(tenant.tenant_id(), &req.ticket)
             .await
@@ -56,9 +58,11 @@ pub async fn begin(
     Json(req): Json<InternalDeviceEnrollmentBeginRequest>,
 ) -> Result<Json<InternalDeviceEnrollmentBeginResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
         match state
+            .devices
             .device_enrollment
             .begin(tenant.tenant_id(), &req.ticket)
             .await
@@ -88,7 +92,8 @@ pub async fn complete(
     Json(req): Json<InternalDeviceEnrollmentCompleteRequest>,
 ) -> Result<Json<InternalDeviceEnrollmentCompleteResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Ok(challenge_id) = Uuid::parse_str(&req.challenge_id) else {
         return Ok(Json(
             InternalDeviceEnrollmentCompleteResponse::PasskeyRejected,
@@ -100,6 +105,7 @@ pub async fn complete(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .devices
         .device_enrollment
         .complete(
             tenant.tenant_id(),

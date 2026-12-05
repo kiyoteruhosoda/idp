@@ -24,9 +24,15 @@ pub async fn consent_info(
     Query(req): Query<InternalConsentInfoRequest>,
 ) -> Result<Json<InternalConsentInfoResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(
-        match state.consent.info(tenant, &req.auth_session_id).await {
+        match state
+            .sign_in
+            .consent
+            .info(tenant, &req.auth_session_id)
+            .await
+        {
             Ok(Some(info)) => Json(InternalConsentInfoResponse::Ok {
                 auth_session_id: info.auth_session_id,
                 client_name: info.client_name,
@@ -55,8 +61,10 @@ pub async fn consent_approve(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .sign_in
         .consent
         .approve(tenant, &req.auth_session_id, &ctx)
         .await;
@@ -95,8 +103,13 @@ pub async fn consent_deny(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
-    let outcome = state.consent.deny(tenant, &req.auth_session_id, &ctx).await;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
+    let outcome = state
+        .sign_in
+        .consent
+        .deny(tenant, &req.auth_session_id, &ctx)
+        .await;
     Ok((
         StatusCode::OK,
         Json(match outcome {

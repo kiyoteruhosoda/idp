@@ -32,9 +32,15 @@ pub async fn describe(
     Json(req): Json<InternalAccountSetupDescribeRequest>,
 ) -> Result<Json<InternalAccountSetupDescribeResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
-        match state.account_setup.describe(tenant, &req.token).await {
+        match state
+            .account
+            .account_setup
+            .describe(tenant, &req.token)
+            .await
+        {
             Ok(view) => InternalAccountSetupDescribeResponse::Ok {
                 allows_passkey: view.allows_passkey_registration(),
                 expires_at: view.expires_at.to_rfc3339(),
@@ -57,9 +63,15 @@ pub async fn passkey_begin(
     Json(req): Json<InternalAccountSetupPasskeyBeginRequest>,
 ) -> Result<Json<InternalAccountSetupPasskeyBeginResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     Ok(Json(
-        match state.account_setup.begin_passkey(tenant, &req.token).await {
+        match state
+            .account
+            .account_setup
+            .begin_passkey(tenant, &req.token)
+            .await
+        {
             Ok((challenge_id, options)) => InternalAccountSetupPasskeyBeginResponse::Ok {
                 challenge_id: challenge_id.to_string(),
                 options,
@@ -85,7 +97,8 @@ pub async fn passkey_complete(
     Json(req): Json<InternalAccountSetupPasskeyCompleteRequest>,
 ) -> Result<Json<InternalAccountSetupPasskeyCompleteResponse>, Response> {
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Ok(challenge_id) = Uuid::parse_str(&req.challenge_id) else {
         // A malformed value is treated like an expired challenge (gives no hint).
         return Ok(Json(
@@ -99,6 +112,7 @@ pub async fn passkey_complete(
     };
     Ok(Json(
         match state
+            .account
             .account_setup
             .complete_passkey(
                 tenant,

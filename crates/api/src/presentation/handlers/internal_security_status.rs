@@ -30,8 +30,10 @@ pub async fn account_security_status(
 ) -> Result<Json<InternalAccountSecurityStatusResponse>, Response> {
     // Tenant is required (fail-closed like the other `/internal/account/*`).
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .account
         .security_status
         .status(tenant, &req.sso_session_id)
         .await;

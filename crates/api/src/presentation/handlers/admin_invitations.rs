@@ -44,6 +44,7 @@ pub async fn create_invitation(
     Json(body): Json<CreateInvitationRequest>,
 ) -> Result<(StatusCode, Json<InvitationCreatedResponse>), ApiError> {
     let created = state
+        .people_admin
         .invitations
         .create_invitation(tenant.context(), &body.invitee, &admin.actor, &ctx)
         .await

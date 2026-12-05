@@ -90,6 +90,7 @@ pub async fn set_tenant_setting(
         && body.value.trim() == "true"
     {
         let unready = state
+            .devices
             .device_gate
             .members_without_trusted_device(tenant.context().tenant_id())
             .await
@@ -104,6 +105,7 @@ pub async fn set_tenant_setting(
         }
     }
     state
+        .platform
         .tenant_settings
         .set(
             tenant.context(),
@@ -144,6 +146,7 @@ pub async fn clear_tenant_setting(
     Path((_tenant_id, key)): Path<(String, String)>,
 ) -> Result<Json<TenantSettingsListResponse>, ApiError> {
     state
+        .platform
         .tenant_settings
         .clear(tenant.context(), &key, &admin.actor, &ctx)
         .await
@@ -156,6 +159,7 @@ async fn list_response(
     tenant: &ResolvedTenant,
 ) -> Result<TenantSettingsListResponse, ApiError> {
     let views = state
+        .platform
         .tenant_settings
         .list(tenant.context().tenant_id())
         .await

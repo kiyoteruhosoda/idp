@@ -58,6 +58,7 @@ pub async fn list_tenants(
     Query(params): Query<PageQueryParams>,
 ) -> Result<Json<TenantListResponse>, ApiError> {
     let result = state
+        .people_admin
         .tenants_admin
         .list_children_page(tenant.context(), params.limit, params.offset)
         .await
@@ -99,6 +100,7 @@ pub async fn create_tenant(
     Json(body): Json<CreateTenantRequest>,
 ) -> Result<(StatusCode, Json<TenantResponse>), ApiError> {
     let created = state
+        .people_admin
         .tenants_admin
         .create_tenant(
             tenant.context(),
@@ -134,6 +136,7 @@ pub async fn get_tenant(
 ) -> Result<Json<TenantResponse>, ApiError> {
     let child = parse_tenant_id(&child_id, locale)?;
     let found = state
+        .people_admin
         .tenants_admin
         .get_child(tenant.context(), child)
         .await
@@ -179,6 +182,7 @@ pub async fn update_tenant(
             ApiError::BadRequest(ApiMessages::new(locale).get("api-tenant-status-invalid"))
         })?;
     let updated = state
+        .people_admin
         .tenants_admin
         .update_tenant(
             tenant.context(),
@@ -194,7 +198,7 @@ pub async fn update_tenant(
         .map_err(|e| map_error(e, locale))?;
     // The resolution cache holds the pre-update name and status. Unless dropped, subsequent requests keep showing the old name
     // in the header and deciding with the old status for the TTL (TENANT_CACHE_TTL_SECS).
-    state.tenant_resolution.invalidate(updated.id);
+    state.platform.tenant_resolution.invalidate(updated.id);
     Ok(Json(tenant_response(&updated)))
 }
 
@@ -226,12 +230,13 @@ pub async fn delete_tenant(
 ) -> Result<StatusCode, ApiError> {
     let child = parse_tenant_id(&child_id, locale)?;
     state
+        .people_admin
         .tenants_admin
         .delete_tenant(tenant.context(), child, &admin.actor, &ctx)
         .await
         .map_err(|e| map_error(e, locale))?;
     // Drop the deleted tenant (= must never resolve again) from the resolution cache.
-    state.tenant_resolution.invalidate(child);
+    state.platform.tenant_resolution.invalidate(child);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -271,11 +276,13 @@ pub async fn reset_tenant_admin_password(
     let child = parse_tenant_id(&child_id, locale)?;
     // Verify it is a direct child tenant (don't allow targeting tenants of other lineages).
     let child_tenant = state
+        .people_admin
         .tenants_admin
         .get_child(tenant.context(), child)
         .await
         .map_err(|e| map_error(e, locale))?;
     let reset = state
+        .people_admin
         .users_lifecycle
         .reset_password_by_email(
             TenantContext::new(child_tenant.id),
@@ -311,6 +318,7 @@ pub async fn get_current_tenant(
     locale: ApiLocale,
 ) -> Result<Json<TenantResponse>, ApiError> {
     let current = state
+        .people_admin
         .tenants_admin
         .get_current(tenant.context())
         .await
@@ -344,6 +352,7 @@ pub async fn update_current_tenant(
     Json(body): Json<UpdateTenantSettingsRequest>,
 ) -> Result<Json<TenantResponse>, ApiError> {
     let updated = state
+        .people_admin
         .tenants_admin
         .update_current_settings(
             tenant.context(),
@@ -357,7 +366,7 @@ pub async fn update_current_tenant(
         .map_err(|e| map_error(e, locale))?;
     // Drop the resolution cache. The admin console header gets the display name from whoami (= the resolved tenant),
     // so without dropping it, right after a rename the screen shows "new name in the body, old name in the header".
-    state.tenant_resolution.invalidate(updated.id);
+    state.platform.tenant_resolution.invalidate(updated.id);
     Ok(Json(tenant_response(&updated)))
 }
 
@@ -388,6 +397,7 @@ pub async fn list_tenant_domains(
 ) -> Result<Json<Vec<TenantDomainResponse>>, ApiError> {
     let target = parse_tenant_id(&target_id, locale)?;
     let domains = state
+        .people_admin
         .tenants_admin
         .list_domains(tenant.context(), target)
         .await
@@ -425,6 +435,7 @@ pub async fn add_tenant_domain(
 ) -> Result<(StatusCode, Json<TenantDomainResponse>), ApiError> {
     let target = parse_tenant_id(&target_id, locale)?;
     let added = state
+        .people_admin
         .tenants_admin
         .add_domain(tenant.context(), target, &body.domain, &admin.actor, &ctx)
         .await
@@ -458,6 +469,7 @@ pub async fn remove_tenant_domain(
 ) -> Result<StatusCode, ApiError> {
     let target = parse_tenant_id(&target_id, locale)?;
     state
+        .people_admin
         .tenants_admin
         .remove_domain(tenant.context(), target, domain_id, &admin.actor, &ctx)
         .await

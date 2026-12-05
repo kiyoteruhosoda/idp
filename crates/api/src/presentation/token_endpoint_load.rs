@@ -110,7 +110,7 @@ pub async fn limit_token_endpoint_load(
 ) -> Response {
     let ip = client_ip(&headers, state.config.trust_forwarded_headers());
     // The permit is held until the response is returned (do not drop `_permit` early).
-    let _permit = match state.token_endpoint_load.admit(ip.as_deref()) {
+    let _permit = match state.tokens.token_endpoint_load.admit(ip.as_deref()) {
         Admission::Admitted(permit) => permit,
         Admission::RateLimited => {
             tracing::warn!(

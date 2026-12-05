@@ -17,7 +17,7 @@
 //! The actual `/{tenant_id}/...` routing is introduced in MT9. There this middleware is attached to the
 //! tenant routes as `route_layer(from_fn_with_state(state, resolve_tenant))`.
 //! Until MT9, as a transitional mode applying `AppState::default_tenant` (root resolved at startup) to every request,
-//! this middleware is not mounted on the router (`state.tenant_resolution` is wiring for MT9).
+//! this middleware is not mounted on the router (`state.platform.tenant_resolution` is wiring for MT9).
 
 use crate::application::tenant_resolution::TenantResolutionService;
 use crate::domain::tenant::{Tenant, TenantId};
@@ -77,7 +77,7 @@ pub async fn resolve_tenant(
             "tenant segment missing",
         );
     };
-    let resolved = match resolve(&state.tenant_resolution, raw_tenant_id).await {
+    let resolved = match resolve(&state.platform.tenant_resolution, raw_tenant_id).await {
         Ok(resolved) => resolved,
         Err(rejection) => return rejection,
     };

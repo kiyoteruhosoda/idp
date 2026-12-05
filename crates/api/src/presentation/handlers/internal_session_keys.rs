@@ -49,6 +49,7 @@ pub async fn register(
     };
     Json(response(
         state
+            .devices
             .session_key_binding
             .register(&req.sso_session_id, &req.proof, &ctx)
             .await,
@@ -68,6 +69,7 @@ pub async fn refresh(
     };
     Json(response(
         state
+            .devices
             .session_key_binding
             .refresh(
                 &req.sso_session_id,
@@ -86,6 +88,7 @@ pub async fn binding(
 ) -> Json<InternalSessionKeyBindingResponse> {
     Json(
         match state
+            .devices
             .session_key_binding
             .binding_of(&req.sso_session_id)
             .await

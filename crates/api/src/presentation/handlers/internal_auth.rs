@@ -139,8 +139,10 @@ pub async fn authenticate(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .sign_in
         .login
         .login(
             tenant,
@@ -226,6 +228,7 @@ pub async fn account_change_password(
         user_agent: req.user_agent,
     };
     let outcome = state
+        .account
         .account_password
         .change(
             AccountPasswordCommand {
@@ -267,8 +270,10 @@ pub async fn change_password(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .sign_in
         .change_password
         .change(
             tenant,
@@ -363,8 +368,10 @@ pub async fn logout(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     state
+        .sign_in
         .admin_login
         .logout(tenant, &req.sso_session_id, &ctx)
         .await;
@@ -384,8 +391,10 @@ pub async fn password_reset_request(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .account
         .password_reset
         .request_reset(tenant, &req.email, &ctx)
         .await;
@@ -408,8 +417,10 @@ pub async fn password_reset_complete(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .account
         .password_reset
         .reset_password(tenant, &req.token, &req.new_password, &ctx)
         .await;

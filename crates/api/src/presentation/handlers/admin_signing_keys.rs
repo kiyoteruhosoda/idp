@@ -42,6 +42,7 @@ pub async fn list_keys(
 ) -> Result<Json<Vec<SigningKeyResponse>>, ApiError> {
     require_root_tenant(&tenant, locale)?;
     let keys = state
+        .tokens
         .keys
         .list_keys()
         .await
@@ -90,6 +91,7 @@ pub async fn generate_key(
         time::Duration::hours(state.config.key_rotation_publish_lead_hours() as i64)
     };
     let key = state
+        .tokens
         .keys
         .generate_key(algorithm, publish_lead)
         .await
@@ -129,6 +131,7 @@ pub async fn retire_key(
 ) -> Result<StatusCode, ApiError> {
     require_root_tenant(&tenant, locale)?;
     state
+        .tokens
         .keys
         .retire_key(&kid)
         .await
@@ -160,6 +163,7 @@ pub async fn delete_key(
 ) -> Result<StatusCode, ApiError> {
     require_root_tenant(&tenant, locale)?;
     state
+        .tokens
         .keys
         .delete_key(&kid)
         .await

@@ -48,6 +48,7 @@ pub async fn list_authentication_policies(
     locale: ApiLocale,
 ) -> Result<Json<AuthenticationPoliciesResponse>, ApiError> {
     let policies = state
+        .people_admin
         .authentication_policies_admin
         .list(tenant.context())
         .await
@@ -55,6 +56,7 @@ pub async fn list_authentication_policies(
     // The default behaviour is the tenant's value (ADR-0058 §4). It is read from the same place as each auth path's decision,
     // so what the screen shows never diverges from the actual decision.
     let default_effect = state
+        .platform
         .tenant_settings
         .policy_default_effect(tenant.context().tenant_id())
         .await
@@ -93,6 +95,7 @@ pub async fn create_authentication_policy(
 ) -> Result<Json<AuthenticationPolicyResponse>, ApiError> {
     let draft = parse_draft(body, locale)?;
     let policy = state
+        .people_admin
         .authentication_policies_admin
         .create(tenant.context(), draft, &admin.actor, &ctx)
         .await
@@ -132,6 +135,7 @@ pub async fn update_authentication_policy(
     let id = parse_uuid(&policy_id, locale)?;
     let draft = parse_draft(body, locale)?;
     let policy = state
+        .people_admin
         .authentication_policies_admin
         .update(tenant.context(), id, draft, &admin.actor, &ctx)
         .await
@@ -166,6 +170,7 @@ pub async fn delete_authentication_policy(
 ) -> Result<axum::http::StatusCode, ApiError> {
     let id = parse_uuid(&policy_id, locale)?;
     state
+        .people_admin
         .authentication_policies_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)
         .await

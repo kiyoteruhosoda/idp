@@ -8,10 +8,11 @@ pub async fn external_providers(
     State(state): State<AppState>,
     Json(req): Json<InternalExternalProvidersRequest>,
 ) -> Result<Json<InternalExternalProvidersResponse>, Response> {
-    let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+    let tenants = &state.platform.tenant_resolution;
+    let tenant = require_internal_tenant(tenants, req.tenant_id.as_deref()).await?;
     Ok(Json(
         match state
+            .apps_admin
             .external_providers
             .list_enabled_for_tenant(tenant.tenant_id())
             .await
@@ -38,11 +39,11 @@ pub async fn external_start(
     State(state): State<AppState>,
     Json(req): Json<InternalExternalStartRequest>,
 ) -> Result<Json<InternalExternalStartResponse>, Response> {
-    let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+    let tenants = &state.platform.tenant_resolution;
+    let tenant = require_internal_tenant(tenants, req.tenant_id.as_deref()).await?;
+    let external_login = &state.sign_in.external_login;
     Ok(Json(
-        match state
-            .external_login
+        match external_login
             .start(tenant, &req.provider_code, req.auth_session_id)
             .await
         {
@@ -73,11 +74,11 @@ pub async fn external_callback(
         ip_address: req.ip_address,
         user_agent: req.user_agent,
     };
-    let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+    let tenants = &state.platform.tenant_resolution;
+    let tenant = require_internal_tenant(tenants, req.tenant_id.as_deref()).await?;
+    let external_login = &state.sign_in.external_login;
     Ok(Json(
-        match state
-            .external_login
+        match external_login
             .callback(
                 tenant,
                 CallbackCommand {
@@ -164,11 +165,11 @@ pub async fn external_saml_acs(
         ip_address: req.ip_address,
         user_agent: req.user_agent,
     };
-    let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+    let tenants = &state.platform.tenant_resolution;
+    let tenant = require_internal_tenant(tenants, req.tenant_id.as_deref()).await?;
+    let external_login = &state.sign_in.external_login;
     Ok(Json(
-        match state
-            .external_login
+        match external_login
             .saml_acs(
                 tenant,
                 SamlAcsCommand {

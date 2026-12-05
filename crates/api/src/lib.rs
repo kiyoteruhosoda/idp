@@ -87,7 +87,7 @@ pub async fn run() -> anyhow::Result<()> {
     let state = presentation::state::AppState::build(pool.clone(), Arc::new(config.clone()), clock);
 
     // Signing key bootstrap: if there is no ACTIVE key, generate and persist one.
-    ensure_active_signing_key(&state.keys)
+    ensure_active_signing_key(&state.tokens.keys)
         .await
         .context("failed to ensure an active signing key")?;
 
@@ -96,21 +96,24 @@ pub async fn run() -> anyhow::Result<()> {
     infrastructure::db::spawn_pool_metrics(pool.clone());
 
     // Write error/warning logs to the DB (CLAUDE.md "ログ"). Ingestion layer -> channel -> here.
-    spawn_application_log_writer(state.application_logs.clone(), log_receiver);
+    spawn_application_log_writer(state.platform.application_logs.clone(), log_receiver);
     spawn_application_log_purge(
-        state.application_logs.clone(),
+        state.platform.application_logs.clone(),
         config.app_log_retention_days(),
     );
 
     // Audit log retention (G8). Default 0 (never delete); runs only when a number of days is set explicitly.
-    spawn_audit_log_purge(state.audit.clone(), config.audit_log_retention_days());
+    spawn_audit_log_purge(
+        state.platform.audit.clone(),
+        config.audit_log_retention_days(),
+    );
 
     // Delete device registrations unused for 180 days (task #872). Each deletion is audited and active orgs are notified,
     // so this is a separate loop from the table cleanup (`expired_records`). Once a day is enough.
     // ⚠ The first run is 5 minutes after startup. With "wait 24 hours before the first run", as long as we redeploy
     //   at least once a day (restarting each time), it would never run.
     {
-        let devices = state.device_registry.clone();
+        let devices = state.devices.device_registry.clone();
         tokio::spawn(async move {
             let mut wait = std::time::Duration::from_secs(5 * 60);
             loop {
@@ -130,7 +133,7 @@ pub async fn run() -> anyhow::Result<()> {
     // A loop per table would cause missed cleanups every time one is added, so the targets are
     // defined once in `infrastructure::repositories::expired_records`.
     if let Some(interval) = config.expired_record_purge_interval() {
-        let purge = state.expired_records.clone();
+        let purge = state.platform.expired_records.clone();
         tracing::info!(
             tables = ?purge.table_names(),
             interval_secs = interval.as_secs(),
@@ -153,7 +156,7 @@ pub async fn run() -> anyhow::Result<()> {
     // and finish; the actual HTTP sending and retries happen here. Unsent items remain as rows even if the process dies,
     // so this loop picks them up again after a restart.
     {
-        let deliveries = state.backchannel_logout.clone();
+        let deliveries = state.tokens.backchannel_logout.clone();
         let interval = config.backchannel_logout_poll_interval();
         let retention_days = config.backchannel_logout_retention_days();
         tokio::spawn(async move {
@@ -185,7 +188,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Automatic signing key rotation (K2): periodic check in a background task.
     // No mutual exclusion. **Assumes the api runs as a single instance** (README "スケール前提", G9).
     {
-        let keys = state.keys.clone();
+        let keys = state.tokens.keys.clone();
         let lead_days = config.key_rotation_lead_days();
         let publish_lead_hours = config.key_rotation_publish_lead_hours();
         tokio::spawn(async move {

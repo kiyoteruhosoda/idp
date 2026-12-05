@@ -43,7 +43,12 @@ pub async fn userinfo(
 
     // The requested tenant comes from the path (`resolve_tenant`). The token's `iss`/`aud` are strictly matched against
     // the tenant's composed issuer, rejecting reuse of tokens issued by other tenants (ADR-0009 §6).
-    match state.userinfo.userinfo(tenant.context(), presented).await {
+    match state
+        .tokens
+        .userinfo
+        .userinfo(tenant.context(), presented)
+        .await
+    {
         Ok(claims) => Json(UserInfoResponse {
             sub: claims.sub,
             email: claims.email,

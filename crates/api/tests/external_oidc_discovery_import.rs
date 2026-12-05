@@ -74,7 +74,8 @@ async fn setup(test_name: &str) -> Option<(TestEnv, Arc<FakeDiscovery>)> {
     let fake = Arc::new(FakeDiscovery::default());
     let client = fake.clone();
     let env = support::setup_with(test_name, move |state| {
-        state.external_idp_discovery = Arc::new(ExternalIdpDiscoveryService::new(client));
+        state.apps_admin.external_idp_discovery =
+            Arc::new(ExternalIdpDiscoveryService::new(client));
     })
     .await?;
     Some((env, fake))

@@ -11,12 +11,18 @@ pub async fn step_up_check(
 ) -> Result<Json<InternalStepUpCheckResponse>, Response> {
     // Tenant is required (fail-closed like the other `/internal/*`; used for the audit's tenant record).
     let _tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(operation) = SensitiveOperation::parse(&req.operation) else {
         return Ok(Json(InternalStepUpCheckResponse::UnknownOperation));
     };
     Ok(Json(
-        match state.step_up.check(&req.sso_session_id, operation).await {
+        match state
+            .sign_in
+            .step_up
+            .check(&req.sso_session_id, operation)
+            .await
+        {
             StepUpCheckOutcome::Satisfied => InternalStepUpCheckResponse::Satisfied,
             StepUpCheckOutcome::ChallengeRequired {
                 second_factor_required,
@@ -48,11 +54,13 @@ pub async fn step_up_verify(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(operation) = SensitiveOperation::parse(&req.operation) else {
         return Ok(Json(InternalStepUpVerifyResponse::UnknownOperation));
     };
     let outcome = state
+        .sign_in
         .step_up
         .verify(
             tenant,
@@ -89,10 +97,12 @@ pub async fn step_up_passkey_begin(
     Json(req): Json<InternalStepUpPasskeyBeginRequest>,
 ) -> Result<Json<InternalStepUpPasskeyBeginResponse>, Response> {
     let _tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     // Don't hand challenges to someone not signed in (verification is an operation that "elevates an existing session";
     // without anything to elevate, don't start).
     if state
+        .people_admin
         .admin_access
         .authenticated_user(Some(&req.sso_session_id))
         .await
@@ -100,7 +110,7 @@ pub async fn step_up_passkey_begin(
     {
         return Ok(Json(InternalStepUpPasskeyBeginResponse::SessionExpired));
     }
-    Ok(Json(match state.step_up.begin_passkey().await {
+    Ok(Json(match state.sign_in.step_up.begin_passkey().await {
         Ok((challenge_id, options)) => InternalStepUpPasskeyBeginResponse::Ok {
             challenge_id: challenge_id.to_string(),
             options,
@@ -124,7 +134,8 @@ pub async fn step_up_passkey_verify(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let Some(operation) = SensitiveOperation::parse(&req.operation) else {
         return Ok(Json(InternalStepUpPasskeyVerifyResponse::UnknownOperation));
     };
@@ -133,6 +144,7 @@ pub async fn step_up_passkey_verify(
         return Ok(Json(InternalStepUpPasskeyVerifyResponse::InvalidCredential));
     };
     let outcome = state
+        .sign_in
         .step_up
         .verify_with_passkey(
             tenant,

@@ -25,7 +25,12 @@ pub async fn setup_totp(
     State(state): State<AppState>,
     Json(req): Json<InternalTotpSetupRequest>,
 ) -> Json<InternalTotpSetupResponse> {
-    match state.totp_registration.setup(&req.sso_session_id).await {
+    match state
+        .account
+        .totp_registration
+        .setup(&req.sso_session_id)
+        .await
+    {
         Ok(data) => Json(InternalTotpSetupResponse::Ok {
             totp_uri: data.totp_uri,
             secret_base32: data.secret_base32,
@@ -49,6 +54,7 @@ pub async fn confirm_totp(
     Json(req): Json<InternalTotpConfirmRequest>,
 ) -> Json<InternalTotpConfirmResponse> {
     match state
+        .account
         .totp_registration
         .confirm(&req.sso_session_id, &req.code)
         .await
@@ -74,7 +80,12 @@ pub async fn delete_totp(
     State(state): State<AppState>,
     Json(req): Json<InternalTotpDeleteRequest>,
 ) -> Json<InternalTotpDeleteResponse> {
-    match state.totp_registration.delete(&req.sso_session_id).await {
+    match state
+        .account
+        .totp_registration
+        .delete(&req.sso_session_id)
+        .await
+    {
         Ok(()) => Json(InternalTotpDeleteResponse::Ok),
         Err(TotpRegistrationError::SessionExpired) => {
             Json(InternalTotpDeleteResponse::SessionExpired)
@@ -101,8 +112,10 @@ pub async fn verify_totp(
         user_agent: req.user_agent,
     };
     let tenant =
-        require_internal_tenant(&state.tenant_resolution, req.tenant_id.as_deref()).await?;
+        require_internal_tenant(&state.platform.tenant_resolution, req.tenant_id.as_deref())
+            .await?;
     let outcome = state
+        .sign_in
         .mfa_login
         .verify(
             tenant,

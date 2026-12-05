@@ -48,7 +48,7 @@ pub async fn openid_configuration(
     responses((status = 200, description = "JWK Set"))
 )]
 pub async fn jwks(State(state): State<AppState>) -> Response {
-    match state.keys.jwks().await {
+    match state.tokens.keys.jwks().await {
         Ok(jwks) => Json(jwks).into_response(),
         Err(e) => {
             tracing::error!(error = %e, "failed to build JWKS");
@@ -108,11 +108,11 @@ pub async fn saml_idp_metadata(
 /// **The signing key goes first.** `jwks()` is in publication order (newest first), so as is
 /// **a successor key not yet signing** would come first. Some SP implementations read only the first `KeyDescriptor`.
 async fn published_idp_signing_keys(state: &AppState) -> anyhow::Result<Vec<IdpSigningKey>> {
-    let jwks = state.keys.jwks().await?;
+    let jwks = state.tokens.keys.jwks().await?;
     let published = jwks.keys.len();
     // If the signing key cannot be fetched we just don't reorder and keep publishing (losing the verifier's keys
     // would be worse). Only the `kid` is needed, so the private key is not decrypted.
-    let signing_kid = state.keys.signing_kid().await.ok().flatten();
+    let signing_kid = state.tokens.keys.signing_kid().await.ok().flatten();
     let keys = signing_key_first(jwks.keys, signing_kid.as_deref());
     let converted: Vec<IdpSigningKey> = keys.iter().filter_map(jwk_to_idp_signing_key).collect();
     // Also **return no metadata** when not a single key could be converted. Unparseable keys are dropped one by one, but

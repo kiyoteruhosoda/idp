@@ -110,6 +110,7 @@ pub async fn list_login_identifiers(
     Path((_tenant_id, user_id)): Path<(String, Uuid)>,
 ) -> Result<Json<Vec<LoginIdentifierResponse>>, ApiError> {
     let identifiers = state
+        .people_admin
         .login_identifiers_admin
         .list(tenant.context(), user_id)
         .await
@@ -148,6 +149,7 @@ pub async fn add_login_identifier(
     Json(body): Json<LoginIdentifierCreateRequest>,
 ) -> Result<(StatusCode, Json<LoginIdentifierResponse>), ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -162,6 +164,7 @@ pub async fn add_login_identifier(
             ApiError::BadRequest(ApiMessages::new(locale).get("api-login-identifier-type-invalid"))
         })?;
     let added = state
+        .people_admin
         .login_identifiers_admin
         .add(
             tenant.context(),
@@ -206,6 +209,7 @@ pub async fn update_login_identifier(
     Json(body): Json<LoginIdentifierUpdateRequest>,
 ) -> Result<Json<LoginIdentifierResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -216,6 +220,7 @@ pub async fn update_login_identifier(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let updated = state
+        .people_admin
         .login_identifiers_admin
         .set_active(
             tenant.context(),
@@ -261,6 +266,7 @@ pub async fn promote_primary_email(
     Path((_tenant_id, user_id, identifier_id)): Path<(String, Uuid, Uuid)>,
 ) -> Result<Json<LoginIdentifierResponse>, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -271,6 +277,7 @@ pub async fn promote_primary_email(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     let promoted = state
+        .people_admin
         .login_identifiers_admin
         .promote_email(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)
         .await
@@ -303,6 +310,7 @@ pub async fn delete_login_identifier(
     Path((_tenant_id, user_id, identifier_id)): Path<(String, Uuid, Uuid)>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .people_admin
         .admin_account_guard
         .ensure_may_manage_account(
             tenant.context(),
@@ -313,6 +321,7 @@ pub async fn delete_login_identifier(
         .await
         .map_err(|e| map_admin_account_guard_error(e, locale))?;
     state
+        .people_admin
         .login_identifiers_admin
         .remove(tenant.context(), user_id, identifier_id, &admin.actor, &ctx)
         .await

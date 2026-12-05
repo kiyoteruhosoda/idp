@@ -66,6 +66,7 @@ pub async fn list_accounts(
         None => None,
     };
     let result = state
+        .people_admin
         .account_directory
         .search(
             tenant.context(),
@@ -144,6 +145,7 @@ pub async fn get_service_account(
     Path((_tenant_id, client_id)): Path<(String, String)>,
 ) -> Result<Json<ServiceAccountResponse>, ApiError> {
     let found = state
+        .people_admin
         .account_directory
         .find_service_account(tenant.context(), &client_id)
         .await
@@ -194,6 +196,7 @@ pub async fn update_service_account_note(
     Json(body): Json<UpdateAccountNoteRequest>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .people_admin
         .account_notes
         .write(
             tenant.context(),

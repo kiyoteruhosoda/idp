@@ -57,6 +57,7 @@ pub async fn list_application_logs(
     };
 
     let entries = state
+        .platform
         .application_logs
         .search(query)
         .await
@@ -78,7 +79,12 @@ pub async fn ingest_application_logs(
 ) -> Json<ApplicationLogIngestResponse> {
     let records = &body.records[..body.records.len().min(MAX_INGEST_RECORDS)];
     // Failures are not logged here (a log about a failed log write would trigger another write).
-    let accepted = state.application_logs.ingest(records).await.unwrap_or(0);
+    let accepted = state
+        .platform
+        .application_logs
+        .ingest(records)
+        .await
+        .unwrap_or(0);
     Json(ApplicationLogIngestResponse { accepted })
 }
 

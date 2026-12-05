@@ -37,6 +37,7 @@ pub async fn list_ssh_keys(
     locale: ApiLocale,
 ) -> Result<Json<SshKeyListResponse>, ApiError> {
     let keys = state
+        .devices
         .ssh_keys
         .distributable(tenant.context(), &caller.actor)
         .await

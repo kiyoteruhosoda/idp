@@ -50,6 +50,7 @@ pub async fn list_audit_logs(
     };
 
     let entries = state
+        .platform
         .audit_query
         .search(tenant.context(), query)
         .await

@@ -70,7 +70,12 @@ pub async fn token(
             .map(str::to_string),
     };
 
-    match state.token.exchange(tenant.context(), command, &ctx).await {
+    match state
+        .tokens
+        .token
+        .exchange(tenant.context(), command, &ctx)
+        .await
+    {
         Ok(tokens) => (
             // Token responses must not be cached (design spec §4.4).
             [

@@ -65,6 +65,7 @@ pub async fn list_applications(
     locale: ApiLocale,
 ) -> Result<Json<ApplicationListResponse>, ApiError> {
     let applications = state
+        .apps_admin
         .applications_admin
         .list(tenant.context())
         .await
@@ -157,6 +158,7 @@ async fn account_applications(
     not_found_key: &str,
 ) -> Result<Json<AccountApplicationListResponse>, ApiError> {
     let rows = state
+        .apps_admin
         .applications_admin
         .account_applications(tenant.context(), account)
         .await
@@ -206,6 +208,7 @@ pub async fn get_application(
 ) -> Result<Json<ApplicationDetailResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let detail = state
+        .apps_admin
         .applications_admin
         .detail(tenant.context(), id)
         .await
@@ -245,6 +248,7 @@ pub async fn create_application(
         None => AssignmentMode::Individual,
     };
     let application = state
+        .apps_admin
         .applications_admin
         .create(
             tenant.context(),
@@ -260,6 +264,7 @@ pub async fn create_application(
         .map_err(|e| map_error(e, locale))?;
     // Return the detail right after creation (so the caller can confirm the assigned person is on the roster).
     let detail = state
+        .apps_admin
         .applications_admin
         .detail(tenant.context(), application.id)
         .await
@@ -299,6 +304,7 @@ pub async fn update_application(
     let status = parse_status(&body.status, locale)?;
     let assignment_mode = parse_assignment_mode(&body.assignment_mode, locale)?;
     state
+        .apps_admin
         .applications_admin
         .update(
             tenant.context(),
@@ -312,6 +318,7 @@ pub async fn update_application(
         .await
         .map_err(|e| map_error(e, locale))?;
     let detail = state
+        .apps_admin
         .applications_admin
         .detail(tenant.context(), id)
         .await
@@ -348,6 +355,7 @@ pub async fn delete_application(
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
     state
+        .apps_admin
         .applications_admin
         .delete(tenant.context(), id, &admin.actor, &ctx)
         .await
@@ -398,11 +406,13 @@ pub async fn add_binding(
         None => None,
     };
     state
+        .apps_admin
         .applications_admin
         .bind(tenant.context(), id, request, move_from, &admin.actor, &ctx)
         .await
         .map_err(|e| map_error(e, locale))?;
     let detail = state
+        .apps_admin
         .applications_admin
         .detail(tenant.context(), id)
         .await
@@ -437,6 +447,7 @@ pub async fn binding_candidates(
 ) -> Result<Json<ApplicationBindingCandidateListResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let candidates = state
+        .apps_admin
         .applications_admin
         .binding_candidates(tenant.context(), id)
         .await
@@ -454,49 +465,6 @@ pub async fn binding_candidates(
             })
             .collect(),
     }))
-}
-
-/// Reads the request into a kind and a target. ⚠ **Only the field matching the kind is read** -- values in other fields
-/// are silently not used (a request with `kind=oidc` sending only `resource_uri` is not reinterpreted as something else).
-fn parse_binding_request(
-    body: &CreateApplicationBindingRequest,
-    locale: ApiLocale,
-) -> Result<NewBinding, ApiError> {
-    fn present(value: &Option<String>) -> Option<String> {
-        value
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    }
-    let required = || {
-        ApiError::BadRequest(
-            ApiMessages::new(locale).get("api-application-binding-target-required"),
-        )
-    };
-    match body.kind.trim() {
-        "oidc" => Ok(NewBinding::Oidc {
-            client_id: present(&body.client_id).ok_or_else(required)?,
-        }),
-        "service_account" => Ok(NewBinding::ServiceAccount {
-            client_id: present(&body.client_id).ok_or_else(required)?,
-        }),
-        "saml" => {
-            let raw = present(&body.service_provider_id).ok_or_else(required)?;
-            let service_provider_id = Uuid::parse_str(&raw).map_err(|_| {
-                ApiError::NotFound(ApiMessages::new(locale).get("api-application-not-found"))
-            })?;
-            Ok(NewBinding::Saml {
-                service_provider_id,
-            })
-        }
-        "resource" => Ok(NewBinding::Resource {
-            resource_uri: present(&body.resource_uri).ok_or_else(required)?,
-        }),
-        _ => Err(ApiError::BadRequest(
-            ApiMessages::new(locale).get("api-application-binding-kind-invalid"),
-        )),
-    }
 }
 
 /// Removes a binding
@@ -531,6 +499,7 @@ pub async fn remove_binding(
     let id = parse_id(&application_id, locale)?;
     let binding = parse_id(&binding_id, locale)?;
     state
+        .apps_admin
         .applications_admin
         .unbind(tenant.context(), id, binding, &admin.actor, &ctx)
         .await
@@ -570,50 +539,19 @@ pub async fn assign_user(
     let id = parse_id(&application_id, locale)?;
     let request = parse_assignment_request(&body, locale)?;
     state
+        .apps_admin
         .applications_admin
         .assign(tenant.context(), id, request, &admin.actor, &ctx)
         .await
         .map_err(|e| map_error(e, locale))?;
     let detail = state
+        .apps_admin
         .applications_admin
         .detail(tenant.context(), id)
         .await
         .map_err(|e| map_error(e, locale))?;
     let enforcement = assignment_enforcement(&state, &tenant).await?;
     Ok(Json(to_detail(&detail, enforcement)))
-}
-
-/// Reads the request into a kind and a target. ⚠ Only the field matching the kind is read (not reinterpreted as another field's value).
-fn parse_assignment_request(
-    body: &CreateApplicationAssignmentRequest,
-    locale: ApiLocale,
-) -> Result<NewAssignment, ApiError> {
-    let present = |value: &Option<String>| {
-        value
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
-    let required = || {
-        ApiError::BadRequest(
-            ApiMessages::new(locale).get("api-application-assignment-target-required"),
-        )
-    };
-    match body.kind.trim() {
-        "user" => {
-            let raw = present(&body.user_id).ok_or_else(required)?;
-            Ok(NewAssignment::User {
-                user_id: parse_user_id(&raw, locale)?,
-            })
-        }
-        "service_account" => Ok(NewAssignment::ServiceAccount {
-            client_id: present(&body.client_id).ok_or_else(required)?,
-        }),
-        _ => Err(ApiError::BadRequest(
-            ApiMessages::new(locale).get("api-application-assignment-kind-invalid"),
-        )),
-    }
 }
 
 /// Removes a person's assignment
@@ -648,6 +586,7 @@ pub async fn unassign_user(
     let id = parse_id(&application_id, locale)?;
     let user = parse_user_id(&user_id, locale)?;
     state
+        .apps_admin
         .applications_admin
         .unassign_user(tenant.context(), id, user, &admin.actor, &ctx)
         .await
@@ -686,6 +625,7 @@ pub async fn unassign_service_account(
 ) -> Result<StatusCode, ApiError> {
     let id = parse_id(&application_id, locale)?;
     state
+        .apps_admin
         .applications_admin
         .unassign_service_account(tenant.context(), id, &client_id, &admin.actor, &ctx)
         .await
@@ -720,6 +660,7 @@ pub async fn current_users(
 ) -> Result<Json<ApplicationCurrentUsersResponse>, ApiError> {
     let id = parse_id(&application_id, locale)?;
     let users = state
+        .apps_admin
         .applications_admin
         .current_users(tenant.context(), id)
         .await
@@ -763,6 +704,7 @@ pub async fn own_application_users(
         None => RosterQuery::Page,
     };
     let result = state
+        .apps_admin
         .application_users
         .for_caller(
             tenant.context(),

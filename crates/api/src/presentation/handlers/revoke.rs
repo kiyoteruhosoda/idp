@@ -80,6 +80,7 @@ pub async fn revoke(
     };
 
     match state
+        .tokens
         .revocation
         .revoke(
             tenant.context(),

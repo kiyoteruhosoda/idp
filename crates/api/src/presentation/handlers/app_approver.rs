@@ -91,6 +91,7 @@ pub async fn start_enrollment(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .start_enrollment(tenant.context(), &ctx)
         .await
@@ -148,6 +149,7 @@ pub async fn submit_key(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .submit_key(
             tenant.context(),
@@ -212,6 +214,7 @@ pub async fn activate(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .activate(tenant.context(), &id, &body.code, &body.signature, &ctx)
         .await
@@ -259,7 +262,12 @@ pub async fn view_request(
     Extension(tenant): Extension<ResolvedTenant>,
     Path((_tenant_id, id)): Path<(String, String)>,
 ) -> Response {
-    match state.app_approval.view_request(tenant.context(), &id).await {
+    match state
+        .sign_in
+        .app_approval
+        .view_request(tenant.context(), &id)
+        .await
+    {
         Ok(view) => Json(ApprovalRequestResponse {
             request_id: view.request_id,
             challenge: view.challenge,
@@ -314,6 +322,7 @@ pub async fn approve(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .approve(tenant.context(), &id, &body.key_id, &body.signature, &ctx)
         .await
@@ -356,6 +365,7 @@ pub async fn deny(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .deny(tenant.context(), &id, &body.key_id, &body.signature, &ctx)
         .await
@@ -387,7 +397,7 @@ pub async fn key_state(
     State(state): State<AppState>,
     Path((_tenant_id, key_id)): Path<(String, String)>,
 ) -> Response {
-    match state.app_approval.key_is_active(&key_id).await {
+    match state.sign_in.app_approval.key_is_active(&key_id).await {
         Ok(true) => Json(KeyStateResponse { state: "active" }).into_response(),
         Ok(false) => error_response(AppApproverError::NotFound),
         Err(e) => error_response(e),
@@ -427,6 +437,7 @@ pub async fn revoke(
 ) -> Response {
     let ctx = context(&state, &correlation, &headers);
     match state
+        .sign_in
         .app_approval
         .revoke_by_app(
             tenant.context(),
