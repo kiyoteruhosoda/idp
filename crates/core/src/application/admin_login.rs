@@ -644,6 +644,9 @@ impl From<PasskeyAssertionError> for AdminLoginOutcome {
 }
 
 #[cfg(test)]
+mod tests;
+
+#[cfg(test)]
 mod debug_redaction_tests {
     use super::*;
 

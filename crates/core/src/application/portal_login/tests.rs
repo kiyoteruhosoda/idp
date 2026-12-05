@@ -1,5 +1,7 @@
 use super::*;
 
+mod sign_in;
+
 const SECRET: [u8; 32] = [7u8; 32];
 
 #[test]
