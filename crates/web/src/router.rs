@@ -3,6 +3,10 @@
 //! Except for non-tenant paths (`/healthz`, `/readyz`), every screen URL is uniformly placed under
 //! `/{tenant_id}/...` (no special branch even for root; same scheme as the api's router.rs).
 
+mod assets;
+mod console;
+mod sign_in;
+
 use crate::client_ip::resolve_client_ip;
 use crate::correlation;
 use crate::display_preferences::resolve_display_preferences;
@@ -31,626 +35,11 @@ use axum::routing::{get, post};
 use axum::Router;
 use tower_http::trace::TraceLayer;
 
-#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn build(state: WebState) -> Router {
     let hsts_max_age = state.config.hsts_max_age();
     let trust_forwarded = state.config.trust_forwarded_headers();
     let cookie_policy = state.config.cookie_policy().clone();
-    let tenant_scoped = Router::new()
-        .route("/login", get(login::login_page).post(login::login))
-        // End-user portal TOTP input (the second step of the `/login` direct login path).
-        .route("/login/mfa", get(portal::mfa_page).post(portal::mfa_submit))
-        // "Continue in the app" (task #892, ADR-0077).
-        // On-the-spot device registration when signing in correctly from an unregistered device (task #916).
-        .route("/device-enrollment", get(device_enrollment::page))
-        .route(
-            "/device-enrollment/begin",
-            post(device_enrollment::begin_api),
-        )
-        .route(
-            "/device-enrollment/complete",
-            post(device_enrollment::complete_api),
-        )
-        .route("/login/app/start", post(app_approval::start))
-        .route("/login/app/complete", get(app_approval::complete))
-        .route(
-            "/settings/app-approver/confirm",
-            get(app_approval::confirm_page).post(app_approval::confirm),
-        )
-        .route(
-            "/settings/security/revoke-approver-key",
-            post(app_approval::revoke_key),
-        )
-        // End-user portal forced password change (at first login. ADR-0009 §5. Reuses the same shared screen as the
-        // admin console).
-        .route(
-            "/login/password-change",
-            get(portal::password_change_page).post(portal::password_change),
-        )
-        // GET: OIDC RP-initiated Logout (end_session_endpoint. Moved from the api under ADR-0018 decision 2).
-        // POST: end-user logout (from the account screen. Revokes SSO).
-        .route("/logout", get(rp_logout::logout).post(portal::logout))
-        // Endpoint pressed from the confirmation screen of sign-out requests without `id_token_hint` (task #588).
-        .route("/logout/confirm", post(rp_logout::confirm))
-        // SAML SSO continuation (receiving the hand-off from the api's /saml/sso and returning to the flow after login).
-        .route("/saml/continue", get(saml_sso::continue_sso))
-        // Forced password change (ADR-0009 §5, MT12). Used in the pending state after password authentication, before SSO issuance.
-        .route(
-            "/password-change",
-            get(password_change::page).post(password_change::submit),
-        )
-        // Password reset (forgotten. MT18). Unauthenticated path (opened from the email link).
-        .route(
-            "/forgot-password",
-            get(password_reset::forgot_page).post(password_reset::forgot_submit),
-        )
-        .route(
-            // Landing point of the account setup link (ADR-0062). Unauthenticated path.
-            "/account-setup",
-            get(account_setup::setup_page).post(account_setup::set_password),
-        )
-        .route("/account-setup/done", get(account_setup::done_page))
-        .route(
-            "/account-setup/passkey/begin",
-            post(account_setup::passkey_begin),
-        )
-        .route(
-            "/account-setup/passkey/complete",
-            post(account_setup::passkey_complete),
-        )
-        .route(
-            "/password-reset",
-            get(password_reset::reset_page).post(password_reset::reset_submit),
-        )
-        // Email verification screen (SEC6b). Opened from the self-registration confirmation email link. Unauthenticated (no SSO).
-        .route(
-            "/verify-email",
-            get(verify_email::page).post(verify_email::submit),
-        )
-        // User self-service settings screen (MT15). Password change, language, MFA entry points. Requires SSO authentication.
-        .route("/settings", get(user_settings::page))
-        .route("/settings/password", post(user_settings::change_password))
-        .route("/settings/name", post(user_settings::change_name))
-        // The only path saving display settings (language, color scheme) to user settings (task #79. POST with CSRF).
-        .route(
-            "/settings/display",
-            post(user_settings::save_display_preferences),
-        )
-        // External IdP login (AP10). Start is a 302; the callback is where the external IdP returns.
-        .route("/external/{provider}/start", get(external_login::start))
-        .route(
-            "/external/{provider}/callback",
-            get(external_login::callback),
-        )
-        // SAML ACS. The external IdP makes the browser POST, so GET is not accepted.
-        .route(
-            "/external/{provider}/saml/acs",
-            post(external_login::saml_acs),
-        )
-        // "Send a code by email" from the MFA input screen (AP9).
-        .route("/mfa/totp/email-code", post(mfa_totp::send_email_code))
-        // SMS OTP send request (AP13). Same role as email OTP.
-        .route("/mfa/totp/sms-code", post(mfa_totp::send_sms_code))
-        // Authenticator management (list, suspend, revoke, issue recovery codes. AP9).
-        .route("/settings/authenticators", get(authenticators::page))
-        .route(
-            "/settings/authenticators/phone",
-            post(authenticators::start_phone_registration),
-        )
-        .route(
-            "/settings/authenticators/phone/confirm",
-            post(authenticators::confirm_phone_registration),
-        )
-        .route(
-            "/settings/authenticators/status",
-            post(authenticators::set_status),
-        )
-        .route(
-            "/settings/recovery-codes",
-            post(authenticators::issue_recovery_codes),
-        )
-        // Step-up re-verification screen (right before sensitive operations. AP5). Password (+TOTP) POST and
-        // the two-step passkey JSON exchange (T38; goes through the browser's WebAuthn API, so it cannot be a form).
-        .route("/settings/verify", get(step_up::page))
-        .route("/settings/verify", post(step_up::verify))
-        .route(
-            "/settings/verify/passkey/begin",
-            post(step_up::passkey_begin),
-        )
-        .route(
-            "/settings/verify/passkey/complete",
-            post(step_up::passkey_complete),
-        )
-        // Self-service security screen (session list/revocation, unlinking apps. G10).
-        .route("/settings/security", get(user_security::page))
-        // Registering/revoking devices (task #872).
-        .route(
-            "/settings/security/register-device",
-            post(user_security::register_device),
-        )
-        .route(
-            "/settings/security/revoke-device",
-            post(user_security::revoke_device),
-        )
-        // Registering/revoking SSH public keys (task #885).
-        .route(
-            "/settings/security/register-ssh-key",
-            post(user_security::register_ssh_key),
-        )
-        .route(
-            "/settings/security/revoke-ssh-key",
-            post(user_security::revoke_ssh_key),
-        )
-        .route(
-            "/settings/security/revoke-session",
-            post(user_security::revoke_session),
-        )
-        .route(
-            "/settings/security/revoke-consent",
-            post(user_security::revoke_consent),
-        )
-        .route(
-            "/settings/security/reissue-tokens",
-            post(user_security::reissue_tokens),
-        )
-        // Invitation acceptance screen (ADR-0009 §3, MT17). Opened from the invitation email link. Requires SSO authentication.
-        .route(
-            "/invitations/accept",
-            get(invitation_accept::page).post(invitation_accept::submit),
-        )
-        // Consent screen (F3: Consent).
-        .route(
-            "/consent",
-            get(consent::consent_page).post(consent::consent),
-        )
-        // MFA: login flow TOTP input (after password authentication).
-        .route(
-            "/mfa/totp",
-            get(mfa_totp::verify_page).post(mfa_totp::verify),
-        )
-        // MFA: user self-enrollment (TOTP setup/deletion). Requires SSO authentication.
-        .route(
-            "/account/mfa/totp/setup",
-            get(mfa_totp::setup_page).post(mfa_totp::setup_confirm),
-        )
-        .route("/account/mfa/totp/delete", post(mfa_totp::setup_delete))
-        // Passkey (WebAuthn) self-registration. Requires SSO authentication.
-        .route("/account/passkey", get(passkey::list_page))
-        .route("/account/passkey/register", get(passkey::register_page))
-        .route("/account/passkey/delete", post(passkey::delete))
-        // Passkey registration JSON API (called from browser JS).
-        .route("/passkey/register/begin", post(passkey::register_begin_api))
-        .route(
-            "/passkey/register/complete",
-            post(passkey::register_complete_api),
-        )
-        // Passkey authentication JSON API (called from the JS of the 3 login screens). Two begin endpoints split by
-        // "whether the authorization flow cookie is read", and 3 complete endpoints, one per screen, since issued cookies and destinations differ.
-        .route("/passkey/login/begin", post(passkey::login_begin_api))
-        .route("/passkey/login/complete", post(passkey::login_complete_api))
-        .route(
-            "/passkey/login/direct/begin",
-            post(passkey::direct_login_begin_api),
-        )
-        .route(
-            "/passkey/login/admin/complete",
-            post(passkey::admin_login_complete_api),
-        )
-        .route(
-            "/passkey/login/portal/complete",
-            post(passkey::portal_login_complete_api),
-        )
-        // Admin console (ADR-0006 §6, ADR-0007 §4, ADR-0009 §10). Login needs no client.
-        .route(
-            "/admin/login",
-            get(admin_console::login_page).post(admin_console::login),
-        )
-        .route(
-            "/admin/password-change",
-            get(admin_console::password_change_page).post(admin_console::password_change),
-        )
-        .route("/admin/logout", post(admin_console::logout))
-        .route("/admin", get(admin_console::home))
-        // Manifest for adding to the home screen (per tenant). ⚠ Placed outside authentication
-        // (browsers fetch it without cookies. `handlers::web_app_manifest`).
-        .route(
-            "/admin/manifest.webmanifest",
-            get(web_app_manifest::manifest),
-        )
-        // Tenant switching (move to a member tenant's admin console. ADR-0009 §8).
-        .route("/admin/switch-tenant", get(admin_console::switch_tenant))
-        // Settings screen (MT14). Tenant settings (idp.tenant.admin) + root-only system settings section (SMTP).
-        .route("/admin/settings", get(admin_settings::page))
-        // Authentication policies (AP1). List, create, edit, delete. HTML forms cannot send PUT/DELETE, so
-        // updates and deletes go through dedicated POST paths converted to the api's PUT/DELETE.
-        .route(
-            "/admin/authentication-policies",
-            get(admin_authentication_policies_console::list)
-                .post(admin_authentication_policies_console::create),
-        )
-        .route(
-            "/admin/authentication-policies/{policy_id}/update",
-            post(admin_authentication_policies_console::update),
-        )
-        .route(
-            "/admin/authentication-policies/{policy_id}/delete",
-            post(admin_authentication_policies_console::delete),
-        )
-        // External IdP settings (AP16; the API is AP10). HTML forms cannot send PATCH/DELETE, so
-        // updates and deletes go through dedicated POST paths converted to the api's PATCH/DELETE.
-        .route(
-            "/admin/external-idps",
-            get(admin_external_idps_console::list).post(admin_external_idps_console::create),
-        )
-        // Registration starts by choosing the protocol. Putting OIDC and SAML fields on one form mixes
-        // fields to fill with fields not needed, which is unreadable.
-        .route(
-            "/admin/external-idps/new",
-            get(admin_external_idps_console::choose_protocol),
-        )
-        // A separate path per protocol. The routes express "these two can be registered", so misspelled
-        // URLs become 404 (instead of silently falling back to the default protocol).
-        .route(
-            "/admin/external-idps/new/oidc",
-            get(admin_external_idps_console::new_oidc_form),
-        )
-        .route(
-            "/admin/external-idps/new/saml",
-            get(admin_external_idps_console::new_saml_form),
-        )
-        .route(
-            "/admin/external-idps/{id}/edit",
-            get(admin_external_idps_console::edit_form),
-        )
-        // Importing external IdP metadata (AP12). A static path that does not collide with `{id}/update`.
-        .route(
-            "/admin/external-idps/import",
-            post(admin_external_idps_console::import_metadata),
-        )
-        // Importing an OIDC discovery document (task #77). Likewise a static path.
-        .route(
-            "/admin/external-idps/import-discovery",
-            post(admin_external_idps_console::import_discovery),
-        )
-        .route(
-            "/admin/external-idps/{id}/update",
-            post(admin_external_idps_console::update),
-        )
-        .route(
-            "/admin/external-idps/{id}/delete",
-            post(admin_external_idps_console::delete),
-        )
-        // Login identifiers (AP16; the API is AP8). Likewise updates and deletes go through dedicated POST paths.
-        .route(
-            "/admin/users/{user_id}/login-identifiers",
-            get(admin_login_identifiers_console::list).post(admin_login_identifiers_console::add),
-        )
-        .route(
-            "/admin/users/{user_id}/login-identifiers/{identifier_id}/active",
-            post(admin_login_identifiers_console::set_active),
-        )
-        .route(
-            "/admin/users/{user_id}/login-identifiers/{identifier_id}/delete",
-            post(admin_login_identifiers_console::delete),
-        )
-        .route(
-            "/admin/users/{user_id}/login-identifiers/{identifier_id}/primary-email",
-            post(admin_login_identifiers_console::promote_primary_email),
-        )
-        .route(
-            "/admin/settings/tenant",
-            post(admin_settings::update_tenant),
-        )
-        // Tenant setting values (ADR-0058).
-        .route(
-            "/admin/settings/tenant/keys",
-            post(admin_settings::update_tenant_setting),
-        )
-        .route(
-            "/admin/settings/tenant/keys/clear",
-            post(admin_settings::clear_tenant_setting),
-        )
-        // The tenant's own mail route (ADR-0058 §8).
-        .route(
-            "/admin/settings/smtp",
-            post(admin_settings::update_tenant_smtp),
-        )
-        .route(
-            "/admin/settings/smtp/clear",
-            post(admin_settings::clear_tenant_smtp),
-        )
-        .route(
-            "/admin/system-settings",
-            post(admin_settings::update_system),
-        )
-        // DB overrides of runtime settings (root only. A restart is needed to apply).
-        .route(
-            "/admin/system-settings/runtime",
-            post(admin_settings::update_runtime),
-        )
-        // api → web restart to apply saved runtime settings (root only. ADR-0017).
-        .route("/admin/restart", post(admin_restart_console::restart))
-        .route(
-            "/admin/tenants",
-            get(admin_tenants_console::list).post(admin_tenants_console::create),
-        )
-        // Child tenant editing (display name, status. MT23), deletion, admin password reissue (root only).
-        .route(
-            "/admin/tenants/{child_id}/update",
-            post(admin_tenants_console::update),
-        )
-        .route(
-            "/admin/tenants/{child_id}/delete",
-            post(admin_tenants_console::delete),
-        )
-        .route(
-            "/admin/tenants/{child_id}/reset-admin-password",
-            post(admin_tenants_console::reset_admin_password),
-        )
-        // Client (RP) management screens. The static segment (new) takes priority over the dynamic {client_id}.
-        .route("/admin/clients", get(admin_clients_console::list))
-        // Service account (machine principal) registration (ADR-0038). The list and single-item screen are on the account side
-        // (ADR-0065; `/admin/accounts` below). Edit, secret, permissions and delete share
-        // `/admin/clients/{client_id}/*`.
-        .route(
-            "/admin/service-accounts/new",
-            get(admin_clients_console::new_service_account_form)
-                .post(admin_clients_console::create),
-        )
-        .route(
-            "/admin/clients/new",
-            get(admin_clients_console::new_form).post(admin_clients_console::create),
-        )
-        .route(
-            "/admin/clients/{client_id}",
-            get(admin_clients_console::detail),
-        )
-        .route(
-            "/admin/clients/{client_id}/edit",
-            get(admin_clients_console::edit_form).post(admin_clients_console::update),
-        )
-        // Granting/revoking admin permissions (ADR-0037). The section is on the details screen; this only receives execution
-        // (returns to the details via Post/Redirect/Get).
-        .route(
-            "/admin/clients/{client_id}/permissions/grant",
-            post(admin_clients_console::grant_permission),
-        )
-        .route(
-            "/admin/clients/{client_id}/permissions/revoke",
-            post(admin_clients_console::revoke_permission),
-        )
-        .route(
-            "/admin/clients/{client_id}/rotate-secret",
-            post(admin_clients_console::rotate_secret),
-        )
-        .route(
-            "/admin/clients/{client_id}/delete",
-            // Logical deletion (ADR-0035). POST from browsers (HTML forms cannot send DELETE).
-            post(admin_clients_console::delete),
-        )
-        // SAML SP (client) list and add screens.
-        .route(
-            "/admin/saml-clients",
-            get(admin_saml_clients_console::list).post(admin_saml_clients_console::create),
-        )
-        // SP metadata import (prefills the registration form).
-        .route(
-            "/admin/saml-clients/import",
-            post(admin_saml_clients_console::import_metadata),
-        )
-        // Download IdP metadata from the web origin (do not expose a direct link to the api).
-        .route(
-            "/admin/saml-clients/idp-metadata",
-            get(admin_saml_clients_console::download_idp_metadata),
-        )
-        // SP update/delete (dedicated paths since HTML forms only POST).
-        .route(
-            "/admin/saml-clients/{id}/update",
-            post(admin_saml_clients_console::update),
-        )
-        .route(
-            "/admin/saml-clients/{id}/delete",
-            post(admin_saml_clients_console::delete),
-        )
-        // User creation and permission grant/revoke screens (listing and search start from the members screen, /admin/members).
-        .route(
-            "/admin/users/new",
-            get(admin_users_console::new_form).post(admin_users_console::create),
-        )
-        .route(
-            "/admin/users/{user_id}/permissions",
-            get(admin_users_console::view),
-        )
-        // Profile (email, login identifier, display name) editing (MT25).
-        .route(
-            "/admin/users/{user_id}/profile",
-            post(admin_users_console::update_profile),
-        )
-        .route(
-            "/admin/users/{user_id}/permissions/grant",
-            post(admin_users_console::grant),
-        )
-        .route(
-            "/admin/users/{user_id}/permissions/revoke",
-            post(admin_users_console::revoke),
-        )
-        // Member (HOME/GUEST) list and guest removal (ADR-0009 §3), and for users whose home (HOME) is this tenant,
-        // disable, enable, password reissue and deletion (ADR-0009 §5).
-        // Accounts (people and service accounts. ADR-0065). The two legacy lists redirect to this list filtered by kind.
-        .route("/admin/accounts", get(admin_accounts_console::list))
-        .route("/admin/members", get(admin_accounts_console::members_list))
-        .route(
-            "/admin/service-accounts",
-            get(admin_accounts_console::service_accounts_list),
-        )
-        // Single service account screen (same skeleton as the person `/admin/members/{user_id}`), and its
-        // admin note and adding/removing available apps.
-        .route(
-            "/admin/service-accounts/{client_id}",
-            get(admin_accounts_console::service_account_detail),
-        )
-        .route(
-            "/admin/service-accounts/{client_id}/note",
-            post(admin_accounts_console::update_service_account_note),
-        )
-        .route(
-            "/admin/service-accounts/{client_id}/applications/{application_id}/assign",
-            post(admin_accounts_console::assign_service_account_application),
-        )
-        .route(
-            "/admin/service-accounts/{client_id}/applications/{application_id}/unassign",
-            post(admin_accounts_console::unassign_service_account_application),
-        )
-        // Single member screen (operations are gathered here; the list is the place to find).
-        .route(
-            "/admin/members/{user_id}",
-            get(admin_members_console::detail),
-        )
-        .route(
-            "/admin/members/{user_id}/revoke",
-            post(admin_members_console::revoke),
-        )
-        .route(
-            "/admin/members/{user_id}/status",
-            post(admin_members_console::set_status),
-        )
-        .route(
-            "/admin/members/{user_id}/reset-password",
-            post(admin_members_console::reset_password),
-        )
-        .route(
-            "/admin/members/{user_id}/reset-mfa",
-            post(admin_members_console::reset_mfa),
-        )
-        .route(
-            "/admin/members/{user_id}/unlock",
-            post(admin_members_console::unlock),
-        )
-        // Reissuing issued tokens (the admin specifies the target. ADR-0047).
-        .route(
-            "/admin/members/{user_id}/reissue-tokens",
-            post(admin_members_console::reissue_tokens),
-        )
-        // Suspending/resuming guest memberships (MT24). Unlike removal (deletion), it can be undone.
-        .route(
-            "/admin/members/{user_id}/suspend",
-            post(admin_members_console::suspend),
-        )
-        .route(
-            "/admin/members/{user_id}/resume",
-            post(admin_members_console::resume),
-        )
-        .route(
-            "/admin/members/{user_id}/delete",
-            post(admin_members_console::delete),
-        )
-        // Admin note (ADR-0063) and the person's app assignments (calls the same API as the app details).
-        .route(
-            "/admin/members/{user_id}/note",
-            post(admin_members_console::update_note),
-        )
-        .route(
-            "/admin/members/{user_id}/applications/{application_id}/assign",
-            post(admin_members_console::assign_application),
-        )
-        .route(
-            "/admin/members/{user_id}/applications/{application_id}/unassign",
-            post(admin_members_console::unassign_application),
-        )
-        // Creating guest invitations (ADR-0009 §3).
-        .route(
-            "/admin/invitations",
-            get(admin_invitations_console::new_form).post(admin_invitations_console::create),
-        )
-        // Status screens (audit log, client status). Read-only.
-        .route("/admin/audit-logs", get(admin_status_console::audit_logs))
-        // Error/warning logs (`log` table). The api requires idp.system.admin.
-        .route("/admin/logs", get(admin_status_console::application_logs))
-        .route("/admin/status", get(admin_status_console::client_status))
-        // The running build and applied schema (ADR-0034). Not exposed on an unauthenticated surface.
-        .route("/admin/version", get(admin_status_console::version))
-        // Only the running build's label (endpoint for open screens to notice a new version).
-        .route(
-            "/admin/version/current",
-            get(admin_status_console::current_build),
-        )
-        // Apps (ADR-0054). Authentication methods (OIDC / SAML) and user assignments hang off this level.
-        // ⚠ **This is the recovery path for lockouts** (step 4 of decision 4). List → item → assignment, and done.
-        .route("/admin/applications", get(admin_applications_console::list))
-        .route(
-            "/admin/applications/create",
-            post(admin_applications_console::create),
-        )
-        .route(
-            "/admin/applications/{application_id}",
-            get(admin_applications_console::detail),
-        )
-        .route(
-            "/admin/applications/{application_id}/update",
-            post(admin_applications_console::update),
-        )
-        .route(
-            "/admin/applications/{application_id}/bind",
-            post(admin_applications_console::bind),
-        )
-        .route(
-            "/admin/applications/{application_id}/unbind",
-            post(admin_applications_console::unbind),
-        )
-        .route(
-            "/admin/applications/{application_id}/delete",
-            post(admin_applications_console::delete),
-        )
-        .route(
-            "/admin/applications/{application_id}/assign",
-            post(admin_applications_console::assign),
-        )
-        .route(
-            "/admin/applications/{application_id}/unassign",
-            post(admin_applications_console::unassign),
-        )
-        // Protected resources (names that go into `aud`. ADR-0042). Lending is in the client details.
-        .route("/admin/resources", get(admin_resources_console::list))
-        .route(
-            "/admin/resources/register",
-            post(admin_resources_console::register),
-        )
-        .route(
-            "/admin/resources/status",
-            post(admin_resources_console::set_status),
-        )
-        .route(
-            "/admin/resources/delete",
-            post(admin_resources_console::delete),
-        )
-        // Signing key management screen (K1).
-        .route("/admin/signing-keys", get(admin_signing_keys_console::list))
-        .route(
-            "/admin/signing-keys/generate",
-            post(admin_signing_keys_console::generate),
-        )
-        .route(
-            "/admin/signing-keys/retire",
-            post(admin_signing_keys_console::retire),
-        )
-        .route(
-            "/admin/signing-keys/delete",
-            post(admin_signing_keys_console::delete),
-        )
-        // Deciding the display language (MT20) happens inside tenant resolution. The priority of `?lang=` / user setting / cookie /
-        // `ui_locales` / browser language is unified here, and each handler just calls
-        // `handlers::locale`.
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            resolve_display_preferences,
-        ))
-        // Re-fetching the context an authorization request brings (`login_hint` / `ui_locales`. G12). The language decision
-        // reads `ui_locales`, so it sits outside (= runs before) `resolve_display_preferences`.
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            load_rp_login_context,
-        ))
-        .route_layer(axum::middleware::from_fn(capture_tenant));
+    let tenant_scoped = tenant_routes(&state);
 
     Router::new()
         .route("/", get(root_entrypoint))
@@ -666,87 +55,8 @@ pub fn build(state: WebState) -> Router {
                     crate::internal_auth::require_service_token,
                 )),
         )
-        .route("/assets/app.css", get(stylesheet::app_css))
-        .route("/assets/assay.svg", get(stylesheet::assay_svg))
-        .route(
-            "/assets/icons/assay-192.png",
-            get(stylesheet::assay_192_png),
-        )
-        .route(
-            "/assets/icons/assay-512.png",
-            get(stylesheet::assay_512_png),
-        )
-        .route(
-            "/assets/icons/assay-maskable-512.png",
-            get(stylesheet::assay_maskable_512_png),
-        )
-        .route("/assets/console.js", get(console_script::console_js))
-        .route(
-            "/assets/button-pending.js",
-            get(submit_feedback_script::button_pending_js),
-        )
-        .route("/assets/theme.js", get(submit_feedback_script::theme_js))
-        .route(
-            "/assets/submit-feedback.js",
-            get(submit_feedback_script::submit_feedback_js),
-        )
-        // Screen-specific scripts (former inline scripts. SEC12).
-        .route(
-            "/assets/passkey-login.js",
-            get(page_scripts::passkey_login_js),
-        )
-        .route(
-            "/assets/app-approval-login.js",
-            get(page_scripts::app_approval_login_js),
-        )
-        .route(
-            "/assets/passkey-register.js",
-            get(page_scripts::passkey_register_js),
-        )
-        .route(
-            "/assets/account-setup.js",
-            get(page_scripts::account_setup_js),
-        )
-        .route("/assets/share-link.js", get(page_scripts::share_link_js))
-        .route(
-            "/assets/password-visibility.js",
-            get(page_scripts::password_visibility_js),
-        )
-        .route("/assets/rp-logout.js", get(page_scripts::rp_logout_js))
-        .route("/assets/auto-submit.js", get(page_scripts::auto_submit_js))
-        .route("/assets/client-form.js", get(page_scripts::client_form_js))
-        .route("/assets/local-time.js", get(page_scripts::local_time_js))
-        .route("/assets/list-filter.js", get(page_scripts::list_filter_js))
-        .route("/assets/live-search.js", get(page_scripts::live_search_js))
-        .route(
-            "/assets/vendor/bootstrap.min.css",
-            get(vendor_assets::bootstrap_css),
-        )
-        .route(
-            "/assets/vendor/bootstrap.bundle.min.js",
-            get(vendor_assets::bootstrap_js),
-        )
-        .route(
-            "/assets/vendor/fontawesome/css/all.min.css",
-            get(vendor_assets::fontawesome_css),
-        )
-        .route(
-            "/assets/vendor/fontawesome/webfonts/fa-solid-900.woff2",
-            get(vendor_assets::fa_solid_woff2),
-        )
-        .route(
-            "/assets/vendor/fontawesome/webfonts/fa-regular-400.woff2",
-            get(vendor_assets::fa_regular_woff2),
-        )
-        .route(
-            "/assets/vendor/fontawesome/webfonts/fa-brands-400.woff2",
-            get(vendor_assets::fa_brands_woff2),
-        )
-        .route(
-            "/assets/vendor/fontawesome/webfonts/fa-v4compatibility.woff2",
-            get(vendor_assets::fa_v4compatibility_woff2),
-        )
-        .route("/assets/react/app.js", get(react_assets::app_js))
+        .merge(assets::styles_and_icons())
+        .merge(assets::scripts())
         // Binding SSO sessions to the device key (Chrome's DBSC. task #887, ADR-0074). Not tenant-scoped
         // (there is one SSO session cookie per origin).
         .route("/dbsc/register", post(crate::session_key::register))
@@ -798,6 +108,39 @@ pub fn build(state: WebState) -> Router {
         .with_state(state)
 }
 
+/// The routes under `/{tenant_id}`, with what stands in front of all of them.
+fn tenant_routes(state: &WebState) -> Router<WebState> {
+    Router::new()
+        .merge(sign_in::sign_in_and_out())
+        .merge(sign_in::passwords_and_setup())
+        .merge(sign_in::settings_and_authenticators())
+        .merge(sign_in::security_and_invitations())
+        .merge(sign_in::consent_mfa_and_passkeys())
+        .merge(console::entry())
+        .merge(console::policies_and_external_idps())
+        .merge(console::users_and_settings())
+        .merge(console::tenants_and_clients())
+        .merge(console::saml_clients_and_users())
+        .merge(console::accounts())
+        .merge(console::members_and_invitations())
+        .merge(console::logs_and_applications())
+        .merge(console::resources_and_keys())
+        // Deciding the display language (MT20) happens inside tenant resolution. The priority of `?lang=` / user setting / cookie /
+        // `ui_locales` / browser language is unified here, and each handler just calls
+        // `handlers::locale`.
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            resolve_display_preferences,
+        ))
+        // Re-fetching the context an authorization request brings (`login_hint` / `ui_locales`. G12). The language decision
+        // reads `ui_locales`, so it sits outside (= runs before) `resolve_display_preferences`.
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            load_rp_login_context,
+        ))
+        .route_layer(axum::middleware::from_fn(capture_tenant))
+}
+
 /// Landing for the root (no tenant specified).
 ///
 /// It used to redirect to `/{root_tenant_id}/admin/login`, which exposed the root tenant's UUID and the admin login
@@ -823,16 +166,32 @@ async fn root_entrypoint(headers: HeaderMap) -> impl IntoResponse {
 /// whenever routes are added.
 #[cfg(test)]
 pub(crate) fn declared_route_paths() -> std::collections::HashSet<String> {
-    let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/router.rs"))
-        .expect("read router.rs");
+    // The routes are spread over this file and the files under `router/`.
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("router.rs")];
+    for entry in std::fs::read_dir(src.join("router")).expect("read router dir") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().and_then(|e| e.to_str()) == Some("rs")
+            && path.file_name().and_then(|n| n.to_str()) != Some("tests.rs")
+        {
+            files.push(path);
+        }
+    }
     // Below this function (test-only code) there are path strings that are not routes, so cut them off.
     // Comment lines are also dropped (so example `route`s written as explanations are not counted as real routes).
-    let source: String = source
-        .split("#[cfg(test)]")
-        .next()
-        .unwrap_or_default()
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
+    let source: String = files
+        .iter()
+        .map(|path| std::fs::read_to_string(path).expect("read router source"))
+        .flat_map(|source| {
+            source
+                .split("#[cfg(test)]")
+                .next()
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let mut paths = std::collections::HashSet::new();
