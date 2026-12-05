@@ -158,6 +158,7 @@ pub struct UpdateApplicationForm {
 }
 
 /// Changes an app's settings (`POST /{tenant_id}/admin/applications/{id}/update`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -220,6 +221,7 @@ pub struct BindForm {
 ///
 /// If the chosen target is another app's binding, it is not sent right away; a "move from X" confirmation is shown. Only when
 /// resent from the confirmation (with `move_from`) is the api asked to move it — the api does detach + bind in one go.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn bind(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -324,6 +326,7 @@ pub struct DeleteApplicationForm {
 ///
 /// Like the api's deletion, removes bindings and principals and deletes (the targets' registrations remain). The screen shows
 /// what will be removed first, with a confirmation before sending. After deletion return to the list (the deleted app's screen is 404).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -378,6 +381,7 @@ pub struct BindingIdForm {
 }
 
 /// Removes a binding (`POST /{tenant_id}/admin/applications/{id}/unbind`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unbind(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -440,6 +444,7 @@ fn user_kind() -> String {
 /// Adds a principal (`POST /{tenant_id}/admin/applications/{id}/assign`. ADR-0059).
 ///
 /// One entry point; "person / service account" is chosen after pressing it. The kind is validated by the api.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -496,6 +501,7 @@ pub struct UnassignForm {
 }
 
 /// Removes a principal (`POST /{tenant_id}/admin/applications/{id}/unassign`). Sent to the api matching the row's kind.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -555,6 +561,7 @@ pub async fn unassign(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn finish(
     state: &WebState,
     correlation: &CorrelationId,
@@ -593,6 +600,7 @@ async fn finish(
 }
 
 /// Re-fetches the details and renders (with an error if needed).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn render_detail(
     state: &WebState,
     correlation: &CorrelationId,
@@ -616,7 +624,7 @@ async fn render_detail(
 }
 
 /// Re-fetches the details and renders. If there is a `pending_move`, attaches the "move from X" confirmation (ADR-0067).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn render_detail_with(
     state: &WebState,
     correlation: &CorrelationId,
@@ -714,6 +722,7 @@ fn delete_summary(messages: &Messages, detail: &ApplicationDetailView) -> String
 }
 
 /// Re-fetches the list and re-renders with an error (not PRG, so the reason can be shown).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn reload_list_with_error(
     state: &WebState,
     correlation: &CorrelationId,

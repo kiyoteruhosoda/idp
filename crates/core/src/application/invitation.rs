@@ -95,7 +95,7 @@ pub struct InvitationService {
 }
 
 impl InvitationService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         memberships: Arc<dyn TenantMembershipRepository>,
@@ -984,7 +984,7 @@ mod tests {
     }
 
     /// Version holding several users (used by tests that create email address ambiguity).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn service_with_users(
         users: Vec<User>,
         memberships: Arc<FakeMemberships>,

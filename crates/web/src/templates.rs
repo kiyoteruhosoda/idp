@@ -3717,6 +3717,7 @@ pub struct ClientForm<'a> {
 /// Client detail (`GET /{tenant_id}/admin/clients/{id}`).
 #[derive(Template)]
 #[template(path = "console/client_detail.html")]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct ClientDetail<'a> {
     pub messages: &'a Messages,
     pub tenant: &'a str,
@@ -4155,6 +4156,7 @@ pub struct SecuritySessionView {
 
 /// Status of one sign-in state (task #896; ADR-0078). Text is held as keys and translated by the template.
 #[derive(Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct SessionStatusView {
     pub id: String,
     pub current: bool,
@@ -4287,6 +4289,7 @@ pub struct ConnectedAppView {
 /// Self-service security screen (`GET /{tenant_id}/settings/security`; G10).
 #[derive(Template)]
 #[template(path = "user_security.html")]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct UserSecurity<'a> {
     pub messages: &'a Messages,
     /// `/{tenant_id}` prefix (used to build form targets).
@@ -4481,6 +4484,7 @@ pub struct PasskeyRegisterTemplate<'a> {
 /// SAML SP (client) list/add screen (`GET /{tenant_id}/admin/saml-clients`).
 #[derive(Template)]
 #[template(path = "console/saml_service_providers.html")]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct SamlServiceProvidersConsole<'a> {
     pub messages: &'a Messages,
     pub tenant: &'a str,
@@ -4519,6 +4523,7 @@ pub struct SamlServiceProviderFormValues {
 /// round-trip as text; the format lives in [`crate::authentication_policy_form`].
 #[derive(Template)]
 #[template(path = "console/authentication_policies.html")]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct AuthenticationPoliciesConsole<'a> {
     pub messages: &'a Messages,
     pub tenant: &'a str,

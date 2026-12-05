@@ -31,7 +31,7 @@ impl AuditService {
 
     /// Records one audit event. Pass no PII (users are identified only by internal UUID).
     /// `tenant_id` is the tenant the event belongs to (per-tenant tracing; ADR-0009 §8).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn record(
         &self,
         event_type: AuditEventType,

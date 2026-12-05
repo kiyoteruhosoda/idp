@@ -135,7 +135,7 @@ pub async fn list_login_identifiers(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -197,7 +197,7 @@ pub async fn add_login_identifier(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -257,6 +257,7 @@ pub async fn update_login_identifier(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn promote_primary_email(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,
@@ -302,6 +303,7 @@ pub async fn promote_primary_email(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_login_identifier(
     RequirePerms(admin, _): RequirePerms<UsersWrite>,
     State(state): State<AppState>,

@@ -32,6 +32,7 @@ use axum::Form;
 /// Shows the login form. The OIDC flow continues via the hand-off from the api's `/authorize`
 /// (the single-use handle `?auth_session=`; ADR-0018 decision 2) or the host-only `auth_session_id`
 /// cookie.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn login_page(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -104,6 +105,7 @@ pub async fn login_page(
 /// Resumes the `/authorize` hand-off (ADR-0018 decision 2). web reads our domain's `sso_session_id` and
 /// passes it to the api with the single-use handle. If SSO is valid, an RP URL with a code is returned and the flow
 /// completes without showing the login screen (same behavior as the SSO restoration the api used to do with cookies).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn resume_authorize_handoff(
     state: &WebState,
     correlation: &CorrelationId,
@@ -169,6 +171,7 @@ async fn resume_authorize_handoff(
 /// Without an SSO cookie at hand, the api is not called. When it cannot continue (not signed in, including api failures)
 /// it returns `None` and the caller draws the form — the screen is not broken here (even when hitting an old api without
 /// this endpoint during the few seconds of rollover, it just falls back to the usual form).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn continue_with_sso(
     state: &WebState,
     correlation: &CorrelationId,
@@ -297,7 +300,7 @@ fn restored_response(
 
 /// Renders the login form HTML from the template. Embedded values (translated wording, CSRF token) are
 /// auto-escaped by the template.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_form(
     messages: &Messages,
     tenant_prefix: &str,
@@ -321,6 +324,7 @@ fn render_form(
 }
 
 /// Performs login. Calls the api's internal authentication and, on success, issues the SSO cookie and 302s to `redirect_to`.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn login(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -562,7 +566,7 @@ fn display_name(value: Option<&str>) -> Option<&str> {
 /// **Attach the same CSP as the first render.** Leaving the default here would make only resubmission from a form
 /// re-shown after a typo unable to return to the RP — users who succeed the first time pass, and only those who
 /// mistyped stop silently, a hard-to-find breakage.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_form(
     messages: &Messages,
     tenant_prefix: &str,

@@ -36,6 +36,7 @@ impl HttpSmsGateway {
     }
 
     /// Builds it with names that may be sent to even if they resolve to internal addresses (task #740).
+    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn with_trust(trust: OutboundTrust) -> Self {
         Self {
             // Check the addresses resolved right before connecting (don't send if internal; `outbound_http`).

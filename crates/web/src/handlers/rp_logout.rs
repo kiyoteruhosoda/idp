@@ -34,6 +34,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 
 /// RP-initiated logout endpoint.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -57,6 +58,7 @@ pub async fn logout(
 }
 
 /// Sign-out from the confirmation screen (`POST /{tenant_id}/logout/confirm`. task #588).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn confirm(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -87,6 +89,7 @@ pub async fn confirm(
 }
 
 /// The sign-out confirmation screen. RP parameters are carried in hidden fields (only requests without `id_token_hint` come here).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn confirmation_page(
     state: &WebState,
     tenant: &WebTenant,
@@ -108,6 +111,7 @@ fn confirmation_page(
 }
 
 /// Performs the sign-out (delegated to the api's `POST /internal/logout/rp`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn perform(
     state: &WebState,
     correlation: &CorrelationId,

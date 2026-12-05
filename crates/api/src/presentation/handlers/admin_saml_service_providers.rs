@@ -159,6 +159,7 @@ pub async fn register(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     RequirePerms(_admin, _): RequirePerms<SamlServiceProvidersWrite>,
     State(state): State<AppState>,

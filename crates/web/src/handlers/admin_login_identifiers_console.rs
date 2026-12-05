@@ -68,6 +68,7 @@ pub struct PromotePrimaryEmailForm {
     pub csrf_token: String,
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn list(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -135,6 +136,7 @@ pub async fn list(
     .into_response()
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn add(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -167,6 +169,7 @@ pub async fn add(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_active(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -207,6 +210,7 @@ pub async fn set_active(
 ///
 /// Only email rows that are not yet primary can be pressed (the template decides). The api has the same
 /// condition, so pressing from a stale screen does not swap anything.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn promote_primary_email(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -234,6 +238,7 @@ pub async fn promote_primary_email(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

@@ -124,7 +124,7 @@ pub struct StepUpService {
 }
 
 impl StepUpService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
         users: Arc<dyn UserRepository>,
@@ -235,6 +235,7 @@ impl StepUpService {
     }
 
     /// Re-verifies identity, and if it passes, records it in the SSO session.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn verify(
         &self,
         tenant: TenantContext,
@@ -452,6 +453,7 @@ impl StepUpService {
         StepUpVerifyOutcome::Ok
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_failure(
         &self,
         tenant: TenantContext,

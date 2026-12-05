@@ -213,6 +213,7 @@ fn sso(headers: &HeaderMap) -> String {
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_audit(
     messages: &Messages,
     tenant: &WebTenant,
@@ -276,6 +277,7 @@ fn audit_query_string(tenant: &WebTenant, form: &AuditForm, offset: i64) -> Stri
     format!("{}{AUDIT_SEGMENT}?{query}", tenant.prefix())
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_application_logs(
     messages: &Messages,
     tenant: &WebTenant,

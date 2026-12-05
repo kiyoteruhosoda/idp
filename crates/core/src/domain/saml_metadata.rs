@@ -202,6 +202,7 @@ pub fn parse_idp_metadata(xml: &str) -> Result<ImportedIdpMetadata> {
 
 /// Reads the `EntityDescriptor` in one pass, picking up only what is inside the descriptor of the
 /// given role.
+#[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
 fn parse_entity(xml: &str, role: Role) -> Result<ParsedEntity> {
     let mut reader = Reader::from_str(xml);
 

@@ -1,0 +1,5 @@
+# Thresholds of the coding rules. rules.toml is the reference; tools/rules/check.py fails if they differ.
+# excessive-nesting counts impl and mod blocks as a level, so 5 means 3 levels inside a method.
+too-many-lines-threshold = 80
+excessive-nesting-threshold = 5
+too-many-arguments-threshold = 5

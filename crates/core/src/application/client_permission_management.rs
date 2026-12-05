@@ -69,6 +69,7 @@ impl ClientPermissionManagementService {
     /// `tenant_is_root` is **whether the requested tenant is root**. Needed so codes that can only exist
     /// in root cannot be handed out from inside a tenant (`permission::is_grantable_in_tenant`).
     /// Taken as a bool because this layer does not look up the tenants table (doing so adds a boundary).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn grant(
         &self,
         tenant: TenantContext,
@@ -119,6 +120,7 @@ impl ClientPermissionManagementService {
     }
 
     /// Revokes a permission code (no error if not held). Returns the held codes after revoking.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke(
         &self,
         tenant: TenantContext,

@@ -183,6 +183,7 @@ impl ExternalIdpManagementService {
         Ok(provider)
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
         tenant: TenantContext,

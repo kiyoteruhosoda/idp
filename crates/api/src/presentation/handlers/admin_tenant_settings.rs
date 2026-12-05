@@ -74,7 +74,7 @@ pub async fn list_tenant_settings(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_tenant_setting(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
     State(state): State<AppState>,
@@ -138,6 +138,7 @@ pub async fn set_tenant_setting(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn clear_tenant_setting(
     RequirePerms(admin, _): RequirePerms<TenantSettingsWrite>,
     State(state): State<AppState>,

@@ -40,6 +40,7 @@ fn clip(value: Option<&str>, max_chars: usize) -> Option<String> {
     value.map(|v| v.chars().take(max_chars).collect())
 }
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 #[async_trait]
 impl SignInHistoryRepository for SqlxSignInHistoryRepository {
     async fn record_success(&self, s: &SignInSuccess) -> Result<bool> {

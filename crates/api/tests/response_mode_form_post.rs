@@ -10,6 +10,19 @@
 //! 2. The request is carried from `/authorize` **to the time of the response in another request** (stored in `auth_sessions`).
 //! 3. The response comes back as "destination + parameters", and **the destination carries no authorization code**.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use axum::http::StatusCode;

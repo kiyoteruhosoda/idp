@@ -122,6 +122,7 @@ pub struct ClientManagementService {
 }
 
 impl ClientManagementService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         clients: Arc<dyn ClientRepository>,
         applications: Arc<dyn ApplicationRepository>,
@@ -142,6 +143,7 @@ impl ClientManagementService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn register(
         &self,
         tenant: TenantContext,
@@ -457,6 +459,7 @@ impl ClientManagementService {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
         tenant: TenantContext,

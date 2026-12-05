@@ -118,7 +118,7 @@ pub struct UserDevice {
 
 impl UserDevice {
     /// A newly registered device. The registration time is used as the "last used" time.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn register(
         id: Uuid,
         user_id: Uuid,

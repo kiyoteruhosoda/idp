@@ -377,6 +377,7 @@ async fn sync_primary_login_identifier(
 ///
 /// Fails with `Conflict`. The check uses the same range as the unique key (tenant x normalized value, **not filtered by type**)
 /// -- filtering makes it narrower than the constraint, letting someone holding the same value under another type slip through.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 async fn sync_primary_email_identifier(
     conn: &mut sqlx::MySqlConnection,
     user_id: Uuid,

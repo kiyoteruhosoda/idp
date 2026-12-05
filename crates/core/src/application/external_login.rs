@@ -172,7 +172,7 @@ pub struct ExternalLoginService {
 }
 
 impl ExternalLoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         providers: Arc<dyn ExternalIdentityProviderRepository>,
         identities: Arc<dyn ExternalIdentityRepository>,
@@ -206,6 +206,7 @@ impl ExternalLoginService {
     }
 
     /// Builds the authorization request to the external IdP.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn start(
         &self,
         tenant: TenantContext,
@@ -312,6 +313,7 @@ impl ExternalLoginService {
     }
 
     /// Handles the callback from the external IdP.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn callback(
         &self,
         tenant: TenantContext,
@@ -519,6 +521,7 @@ impl ExternalLoginService {
     }
 
     /// Shared processing after identity is verified at the external IdP (protocol-independent).
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     async fn complete(
         &self,
         tenant: TenantContext,
@@ -702,6 +705,7 @@ impl ExternalLoginService {
     /// handling the auth_session expiring during the round trip to the external IdP: authentication at the external IdP
     /// itself succeeded, so the SSO stays issued and the user is returned to the account screen (they can't get back to
     /// the RP, but don't need to log in again).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn resume_authorization(
         &self,
         tenant: TenantContext,

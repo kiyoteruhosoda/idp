@@ -109,6 +109,7 @@ pub struct LoginIdentifierManagementService {
 }
 
 impl LoginIdentifierManagementService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         identifiers: Arc<dyn UserLoginIdentifierRepository>,
         users: Arc<dyn UserRepository>,
@@ -152,6 +153,7 @@ impl LoginIdentifierManagementService {
     }
 
     /// Adds a login identifier.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn add(
         &self,
         tenant: TenantContext,
@@ -211,6 +213,7 @@ impl LoginIdentifierManagementService {
     ///
     /// The point is being able to stop it without deleting the row; a stopped value stays unregistrable by other users
     /// (the registry's unique constraint ignores `is_active`). Prevents a stopped identifier from silently moving to someone else.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_active(
         &self,
         tenant: TenantContext,
@@ -253,6 +256,7 @@ impl LoginIdentifierManagementService {
     ///
     /// The primary login identifier (`users.preferred_username`) is not in the registry, so it is not a target
     /// (in the list it appears as a synthesized row with `id` = `null`). To change it, use profile editing (MT25).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn remove(
         &self,
         tenant: TenantContext,
@@ -292,6 +296,7 @@ impl LoginIdentifierManagementService {
     ///
     /// Not refused even if the clicked row is already the primary email. Clicking twice with the screen open is common,
     /// and the result (that row is the primary email) is the same.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn promote_email(
         &self,
         tenant: TenantContext,
@@ -440,6 +445,7 @@ impl LoginIdentifierManagementService {
     }
 
     /// Audit record. **The identifier value is not kept** (phone numbers and emails are PII. `CLAUDE.md` "Logging").
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record(
         &self,
         event_type: AuditEventType,

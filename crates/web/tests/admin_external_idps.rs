@@ -8,6 +8,19 @@
 //! The other key point is **splitting by protocol**. OIDC and SAML need completely different fields, and
 //! even if the api accepted a mixed configuration, the error would stay hidden until sign-in.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use assay_contracts::cookies::SSO_SESSION_COOKIE;

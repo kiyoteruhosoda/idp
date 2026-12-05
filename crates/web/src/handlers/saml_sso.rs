@@ -25,6 +25,7 @@ use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn continue_sso(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

@@ -734,6 +734,7 @@ pub struct TenantCreatedView {
 /// Public representation of system settings (response of `GET/PUT /admin/system-settings`; MT14).
 /// The SMTP password is not included in plaintext; only whether it is set (`smtp_password_set`).
 #[derive(Debug, Clone, Deserialize, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct RuntimeSettingView {
     #[serde(default)]
     pub key: String,

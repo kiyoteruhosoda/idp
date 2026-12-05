@@ -101,6 +101,7 @@ pub async fn sso_post(
     .await
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn begin(
     state: AppState,
     tenant: ResolvedTenant,

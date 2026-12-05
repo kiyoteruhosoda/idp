@@ -73,6 +73,7 @@ pub struct TotpRegistrationService {
 impl TotpRegistrationService {
     /// The OIDC issuer (URL) may be passed to `issuer` as is. **Conversion to the heading happens here**:
     /// leaving it to callers means one forgotten call site makes registration fail entirely (that actually happened).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<AuthenticatorManagementService>,
         totp_secrets: Arc<dyn TotpSecretRepository>,

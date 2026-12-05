@@ -141,6 +141,7 @@ impl AuthorizationRequest {
     ///
     /// 1. Whether the client is active and `redirect_uri` is registered (on failure, **do not redirect**)
     /// 2. Everything else (on failure, return to `redirect_uri` with the error attached)
+    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn accept(
         params: &AuthorizationParameters,
         client: &Client,

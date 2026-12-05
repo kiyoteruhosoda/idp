@@ -69,6 +69,7 @@ pub async fn list_resources(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn register_resource(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
     State(state): State<AppState>,
@@ -116,7 +117,7 @@ pub async fn register_resource(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_resource_status(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
     State(state): State<AppState>,
@@ -158,6 +159,7 @@ pub async fn update_resource_status(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete_resource(
     RequirePerms(admin, _): RequirePerms<ResourcesWrite>,
     State(state): State<AppState>,

@@ -133,7 +133,7 @@ pub struct UserLifecycleService {
 }
 
 impl UserLifecycleService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
@@ -206,6 +206,7 @@ impl UserLifecycleService {
 
     /// Changes a user's status (enable / disable). `LOCKED` is only for sign-in failure lockout, so
     /// admin operations cannot set it. Disabling revokes all sessions and tokens.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_status(
         &self,
         tenant: TenantContext,
@@ -375,6 +376,7 @@ impl UserLifecycleService {
     /// `preferred_username` is the sign-in identifier (ADR-0009 §8), and changing it **changes that user's sign-in
     /// name**. An empty string means clearing, but clearing would make password sign-in impossible, so
     /// it is rejected with `Validation`.
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_profile(
         &self,
         tenant: TenantContext,

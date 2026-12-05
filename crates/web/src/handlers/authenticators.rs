@@ -136,6 +136,7 @@ pub async fn page(
 }
 
 /// Changes an authenticator's status (`POST /{tenant_id}/settings/authenticators/status`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_status(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -203,6 +204,7 @@ pub async fn set_status(
 ///
 /// The plaintext is **shown only in this response**. The result is rendered directly instead of PRG because a redirect
 /// would put the codes in the URL or in a server-side temporary store (neither should remain).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn issue_recovery_codes(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -356,6 +358,7 @@ pub struct PhoneConfirmationForm {
 ///
 /// Adding an authenticator is a sensitive operation, so like status changes it requires step-up (recent re-auth).
 /// Letting it through would allow swapping the second factor's destination from an unattended screen.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn start_phone_registration(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -421,6 +424,7 @@ pub async fn start_phone_registration(
 }
 
 /// Confirms phone number registration (`POST /{tenant_id}/settings/authenticators/phone/confirm`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn confirm_phone_registration(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

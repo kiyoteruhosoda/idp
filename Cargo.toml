@@ -14,6 +14,27 @@ exclude = ["vendor"]
 [workspace.lints.clippy]
 result_large_err = "allow"
 
+# Coding rules (Wiki "Rust のコーディング規約を機械で守らせる計画"). Every crate opts in with
+# `[lints] workspace = true`; thresholds are in clippy.toml; tools/rules/check.py keeps all of it in place.
+# CI runs clippy with -D warnings, so "warn" here fails the build.
+# Shape of functions and types
+too_many_lines = "warn"
+excessive_nesting = "warn"
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+# Panics, unsafe, leftovers
+unwrap_used = "warn"
+expect_used = "warn"
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+# No unsafe anywhere in our crates (there was none when this was added; vendor/ is not a member).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 # Workspace-wide dependency versions (each crate references them with `workspace = true`).
 # ADR-0007 (API/Web service split): P1 split into core (domain/application/infrastructure) and api (presentation +
 # binary). P3 added contracts (serde DTO contracts) and web (HTML rendering + API client).

@@ -72,6 +72,7 @@ pub struct PasskeyRegistrationService {
 }
 
 impl PasskeyRegistrationService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<
             crate::application::authenticator_management::AuthenticatorManagementService,
@@ -112,6 +113,7 @@ impl PasskeyRegistrationService {
     /// Besides the SSO session, it is also called from account setup links issued by an admin (ADR-0062).
     /// ⚠ **The basis for identity is outside this method** ——the caller confirms, by either a session or a one-time token,
     /// that "this `user_id` may be claimed" before passing it.
+    #[expect(clippy::unwrap_used, reason = "legacy")]
     pub async fn begin_for_user(
         &self,
         user_id: Uuid,

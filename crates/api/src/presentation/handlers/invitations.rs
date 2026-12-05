@@ -32,6 +32,7 @@ use axum::Json;
         (status = 403, description = "被招待者本人でない"),
     )
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn accept_invitation(
     AuthenticatedUser(user_id): AuthenticatedUser,
     State(state): State<AppState>,

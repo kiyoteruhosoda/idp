@@ -51,6 +51,7 @@ pub struct ViewQuery {
 ///
 /// ⚠ **Keep the list as the place to find and this as the place to operate.** Back when 7 buttons sat in one list cell,
 /// they were stacked 7 high in the 168px operations column, and wide ones were cut off at the right edge.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn detail(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -121,6 +122,7 @@ pub async fn detail(
 /// Writes an admin note (`POST /{tenant_id}/admin/members/{user_id}/note`. ADR-0063).
 ///
 /// Written the same way as for service accounts ([`admin_accounts_console::write_note`]. ADR-0065).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_note(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -142,6 +144,7 @@ pub async fn update_note(
 
 /// Assigns this member to an app
 /// (`POST /{tenant_id}/admin/members/{user_id}/applications/{application_id}/assign`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn assign_application(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -165,6 +168,7 @@ pub async fn assign_application(
 
 /// Removes this member's assignment
 /// (`POST /{tenant_id}/admin/members/{user_id}/applications/{application_id}/unassign`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unassign_application(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -192,6 +196,7 @@ pub struct RevokeForm {
 }
 
 /// Removes a guest membership (`POST /{tenant_id}/admin/members/{user_id}/revoke`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -223,6 +228,7 @@ pub async fn revoke(
 
 /// Disables/enables a user (`POST /{tenant_id}/admin/members/{user_id}/status`).
 /// Only users whose home (HOME) is this tenant. One cannot change oneself (the api returns 403).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn set_status(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -261,6 +267,7 @@ pub async fn set_status(
 
 /// Reissues a user's password (`POST /{tenant_id}/admin/members/{user_id}/reset-password`).
 /// On success the generated password is shown only once.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_password(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -309,6 +316,7 @@ pub async fn reset_password(
 
 /// Suspends a guest membership (`POST /{tenant_id}/admin/members/{user_id}/suspend`. MT24).
 /// Unlike removal (deletion), it stops only access while keeping the membership and permissions.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn suspend(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -330,6 +338,7 @@ pub async fn suspend(
 }
 
 /// Resumes a suspended guest membership (`POST /{tenant_id}/admin/members/{user_id}/resume`. MT24).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn resume(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -350,7 +359,7 @@ pub async fn resume(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn set_member_status(
     state: &WebState,
     correlation: &CorrelationId,
@@ -390,6 +399,7 @@ async fn set_member_status(
 /// Removes a user's MFA (`POST /{tenant_id}/admin/members/{user_id}/reset-mfa`. MT21).
 /// Recovery for users who lost their device and cannot remove it themselves. Removes TOTP and passkeys together.
 /// No secrets are involved, so no result screen; return to the list with a completion notice (Post/Redirect/Get).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_mfa(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -429,6 +439,7 @@ pub async fn reset_mfa(
 /// Revokes all issued refresh tokens and makes apps re-acquire them. Only tokens are dropped — one step that avoids going as far as
 /// disabling (stops their work) or password reissue (forces the user to reset).
 /// No secrets are involved, so no result screen; return to the list with a completion notice (Post/Redirect/Get).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reissue_tokens(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -464,6 +475,7 @@ pub async fn reissue_tokens(
 /// Unlocks an account (`POST /{tenant_id}/admin/members/{user_id}/unlock`. AP6).
 /// Restores a user whose lock time grew under progressive locking, without waiting for expiry. No secrets are involved,
 /// so return to the list with a completion notice (Post/Redirect/Get).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn unlock(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -498,6 +510,7 @@ pub async fn unlock(
 
 /// Deletes a user (`POST /{tenant_id}/admin/members/{user_id}/delete`).
 /// Only users whose home (HOME) is this tenant. One cannot delete oneself.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

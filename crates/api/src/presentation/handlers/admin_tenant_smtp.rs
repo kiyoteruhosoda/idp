@@ -66,6 +66,7 @@ pub async fn get_tenant_smtp(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_tenant_smtp(
     RequirePerms(admin, _): RequirePerms<SmtpWrite>,
     State(state): State<AppState>,

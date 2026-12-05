@@ -166,6 +166,7 @@ impl From<DerError> for AttestationRejection {
 }
 
 /// Verifies a certificate chain (key certificate first; DER).
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn verify_attestation(
     chain: &[Vec<u8>],
     challenge: &[u8],

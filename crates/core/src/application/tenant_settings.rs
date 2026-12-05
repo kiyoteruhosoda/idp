@@ -118,6 +118,7 @@ pub struct TenantSettingsService {
 }
 
 impl TenantSettingsService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         tenant_settings: Arc<dyn TenantSettingsRepository>,
         system_settings: Arc<dyn SystemSettingsRepository>,
@@ -190,6 +191,7 @@ impl TenantSettingsService {
     ///   The screen asks for confirmation and then resends with `confirmed`
     /// - Empty values are not accepted. Reverting to global is [`Self::clear`] (leaving an empty row would make it unreadable from the row
     ///   whether it was "decided" or "reverted")
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set(
         &self,
         tenant: TenantContext,
@@ -242,6 +244,7 @@ impl TenantSettingsService {
         Ok(())
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record(
         &self,
         tenant_id: TenantId,

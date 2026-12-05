@@ -161,7 +161,7 @@ pub struct LoginService {
 }
 
 impl LoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         tenant_domains: Arc<dyn TenantDomainRepository>,
@@ -192,6 +192,7 @@ impl LoginService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn login(
         &self,
         tenant: TenantContext,

@@ -75,6 +75,7 @@ pub struct ConsentService {
 }
 
 impl ConsentService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         auth_sessions: Arc<dyn AuthSessionRepository>,
         client_consents: Arc<dyn ClientConsentRepository>,

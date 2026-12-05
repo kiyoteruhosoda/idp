@@ -77,7 +77,7 @@ struct UnverifiedClaims {
 }
 
 impl SessionKeyBindingService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         bindings: Arc<dyn SessionKeyBindingRepository>,
         sso_sessions: Arc<dyn SsoSessionRepository>,

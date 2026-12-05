@@ -58,6 +58,7 @@ pub async fn forgot_page(headers: HeaderMap) -> Response {
 }
 
 /// Submits a reset request (`POST /{tenant_id}/forgot-password`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn forgot_submit(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -138,6 +139,7 @@ pub async fn reset_page(
 }
 
 /// Performs the reset (`POST /{tenant_id}/password-reset`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn reset_submit(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -236,7 +238,7 @@ fn forgot_error(messages: &Messages, error_key: &str, status: StatusCode) -> Res
         .into_response()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reset_view(
     messages: &Messages,
     tenant: &WebTenant,

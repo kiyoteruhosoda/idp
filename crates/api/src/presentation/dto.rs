@@ -442,6 +442,7 @@ pub struct UpdateTenantSettingsRequest {
 /// **effective value resolved at startup** (`value`), the built-in default (`default_value`) and the DB override (`db_value`).
 /// For secret keys all of these are `None` (plaintext is never exposed).
 #[derive(Debug, Serialize, ToSchema)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct RuntimeSettingResponse {
     pub key: String,
     pub owner: String,

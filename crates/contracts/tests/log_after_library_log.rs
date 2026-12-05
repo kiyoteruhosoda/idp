@@ -8,6 +8,19 @@
 //! ⚠ **Keep only one test in this file.** The global subscriber and `LogTracer` can be installed only
 //! once per process; with other subscribers in the same process, per-callsite `Interest` mixes and it no longer reproduces.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 use assay_contracts::application_log::{
     ApplicationLogCaptureLayer, ApplicationLogPayload, CaptureFilter, CapturedLogSink, SERVICE_API,
 };

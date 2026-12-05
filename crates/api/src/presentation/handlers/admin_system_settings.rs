@@ -86,7 +86,7 @@ pub async fn get_system_settings(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_runtime_setting(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
     State(state): State<AppState>,
@@ -168,6 +168,7 @@ pub async fn update_runtime_setting(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_system_settings(
     RequirePerms(admin, _): RequirePerms<IdpSystemAdmin>,
     State(state): State<AppState>,
@@ -275,6 +276,7 @@ pub async fn get_smtp_settings(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_smtp_settings(
     RequirePerms(admin, _): RequirePerms<SmtpWrite>,
     State(state): State<AppState>,

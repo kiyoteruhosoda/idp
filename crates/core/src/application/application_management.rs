@@ -163,7 +163,7 @@ pub struct ApplicationManagementService {
 }
 
 impl ApplicationManagementService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         applications: Arc<dyn ApplicationRepository>,
         clients: Arc<dyn ClientRepository>,
@@ -390,7 +390,7 @@ impl ApplicationManagementService {
     /// ⚠ **Whether the roster is non-empty when switching to "individual" is not checked here.** Whether saving it empty
     /// (= letting nobody in) is acceptable is a human decision, so the screen asks for confirmation. Refusing here would
     /// block the legitimate procedure "first stop everyone, then add people one by one".
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update(
         &self,
         tenant: TenantContext,
@@ -480,6 +480,7 @@ impl ApplicationManagementService {
     /// (ADR-0067). ⚠ **The source app is named explicitly**: accepting only "may move" would, if the owner changed between
     /// confirmation and submission, silently take it from an app that was never confirmed. If the named
     /// app is not the current owner, it refuses with the current owner's name (409).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn bind(
         &self,
         tenant: TenantContext,
@@ -572,6 +573,7 @@ impl ApplicationManagementService {
     ///
     /// Ordered by kind (login OIDC, SAML, service account, audience), then ascending display name.
     /// Logically deleted clients are not shown ([`Self::bind`] also treats them as "absent").
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn binding_candidates(
         &self,
         tenant: TenantContext,
@@ -681,6 +683,7 @@ impl ApplicationManagementService {
     }
 
     /// Removes a binding.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unbind(
         &self,
         tenant: TenantContext,
@@ -716,6 +719,7 @@ impl ApplicationManagementService {
     /// - Service account: ⚠ **must be a client with only `client_credentials`.** Assigning a login client
     ///   does nothing (audience tokens can only be obtained via `client_credentials`), yet on screen
     ///   it would look "usable"
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn assign(
         &self,
         tenant: TenantContext,
@@ -773,6 +777,7 @@ impl ApplicationManagementService {
     }
 
     /// Removes a person's assignment (no error even if unassigned).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_user(
         &self,
         tenant: TenantContext,
@@ -803,6 +808,7 @@ impl ApplicationManagementService {
     /// Removes a service account's assignment (no error even if unassigned).
     ///
     /// ⚠ Logically deleted clients can also be removed (so assignments of deleted clients do not linger on screen).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn unassign_service_account(
         &self,
         tenant: TenantContext,
@@ -884,7 +890,7 @@ impl ApplicationManagementService {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn add_binding(
         &self,
         tenant: TenantContext,
@@ -962,7 +968,7 @@ impl ApplicationManagementService {
     /// ⚠ **Do not split remove + add into two steps.** Failing in between would leave the counterparty in no app, and
     /// for a login counterparty, outside the decision (passing straight through; a consequence of ADR-0054). Reattach in one repository statement.
     /// The audit is also one row (`application_binding.moved`), keeping both the source and the destination.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn move_binding(
         &self,
         tenant: TenantContext,
@@ -1130,6 +1136,7 @@ impl ApplicationManagementService {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record(
         &self,
         event: AuditEventType,

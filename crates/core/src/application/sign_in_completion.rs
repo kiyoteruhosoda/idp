@@ -121,6 +121,7 @@ pub struct SignInCompletion {
 }
 
 impl SignInCompletion {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
@@ -257,6 +258,7 @@ impl SignInCompletion {
     /// Continues the authorization flow: records the authentication (re-keying the id), checks consent, issues a code.
     ///
     /// The authentication time is `now`; `sid` and methods come from the established SSO session.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn continue_authorization(
         &self,
         tenant: TenantContext,

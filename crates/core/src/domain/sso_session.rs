@@ -48,7 +48,7 @@ impl SsoSession {
     /// are five login paths (OIDC, MFA, passkey, portal, admin console); if any of them computed
     /// strength wrongly, step-up and re-authentication decisions would all go wrong, so the
     /// derivation is confined to this one place.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn establish(
         session_hash: String,
         user_id: Uuid,

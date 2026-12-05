@@ -559,6 +559,7 @@ impl AuthSession {
     ///
     /// `handle` is the handle by which this authorization session was looked up (already matched by the caller). Persistence is
     /// conditional on "the handle still remains" (only one of concurrent exchanges wins).
+    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn exchange_handoff(
         &mut self,
         now: OffsetDateTime,

@@ -133,7 +133,7 @@ pub struct AuthenticatorManagementService {
 }
 
 impl AuthenticatorManagementService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
@@ -207,6 +207,7 @@ impl AuthenticatorManagementService {
     }
 
     /// Changes the state (suspend, resume, revoke). Whether the transition is allowed is decided by domain rules.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn set_status(
         &self,
         tenant_id: crate::domain::tenant::TenantId,

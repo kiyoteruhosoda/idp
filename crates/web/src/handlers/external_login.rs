@@ -105,6 +105,7 @@ pub async fn start(
 }
 
 /// Callback from the external IdP (`GET /{tenant_id}/external/{provider}/callback`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn callback(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -176,6 +177,7 @@ fn browser_binding(state: &WebState, headers: &HeaderMap) -> Option<String> {
 ///
 /// No validation whatsoever — verifying the `SAMLResponse` signature is on the api side; web only carries it
 /// (web touches neither sqlx nor keys. ADR-0007).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn saml_acs(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -243,6 +245,7 @@ fn render_outcome(
         .into_response()
 }
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 fn render_callback_result(
     state: &WebState,
     tenant: &WebTenant,

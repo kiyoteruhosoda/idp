@@ -9,6 +9,22 @@
 //! Settings are read from the same environment variables as the api (`DATABASE_URL`, `KEY_ENCRYPTION_KEY`,
 //! etc.). Prints no values, only per-column counts. Procedure: docs/OPERATIONS.md "KEY_ENCRYPTION_KEY を作り直したいとき".
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::struct_excessive_bools,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 use anyhow::{bail, Context};
 use assay_api::config::{self, Config};
 use assay_api::infrastructure::db;
@@ -17,6 +33,7 @@ use assay_api::infrastructure::secret_rewrap::{
 };
 
 #[tokio::main]
+#[expect(clippy::print_stdout, reason = "legacy")]
 async fn main() -> anyhow::Result<()> {
     let mode = match std::env::args().nth(1).as_deref() {
         Some("--check") => RewrapMode::Check,
@@ -60,6 +77,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[expect(clippy::print_stdout, reason = "legacy")]
 fn print_counts(columns: &[ColumnCount]) {
     for c in columns {
         println!(

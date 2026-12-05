@@ -225,6 +225,7 @@ pub async fn delete(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn finish(
     state: &WebState,
     correlation: &CorrelationId,
@@ -251,6 +252,7 @@ async fn finish(
 }
 
 /// Re-fetches the list and re-renders with an error (not PRG, so the reason is shown while keeping the input).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn reload_with_error(
     state: &WebState,
     correlation: &CorrelationId,
@@ -291,6 +293,7 @@ fn sso(headers: &HeaderMap) -> String {
     cookies::get(headers, cookies::SSO_SESSION_COOKIE).unwrap_or_default()
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_list(
     messages: &Messages,
     tenant: &WebTenant,

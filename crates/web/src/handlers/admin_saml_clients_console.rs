@@ -152,6 +152,7 @@ async fn read_metadata_file(
 
 /// Imports SP metadata, prefills the registration form with it and re-renders (no PRG).
 /// Source is a file upload (`metadata_file`) or pasted text (`metadata_xml`). The file takes priority.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub async fn import_metadata(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -270,6 +271,7 @@ pub async fn import_metadata(
 }
 
 /// Updates an SP (`POST /{tenant_id}/admin/saml-clients/{id}/update`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -327,6 +329,7 @@ pub async fn update(
 }
 
 /// Deletes an SP (`POST /{tenant_id}/admin/saml-clients/{id}/delete`).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

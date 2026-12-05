@@ -81,6 +81,7 @@ impl<'a> From<&'a NewUserForm> for NewUserDraft<'a> {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form_with_message(
     messages: &Messages,
     tenant: &WebTenant,
@@ -192,6 +193,7 @@ pub struct ViewQuery {
     pub saved: Option<String>,
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn view(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -281,6 +283,7 @@ pub struct ProfileForm {
 /// Updates a user's profile (`POST /{tenant_id}/admin/users/{user_id}/profile`. MT25).
 /// Delegates to the api's `PATCH /admin/users/{user_id}/profile` and returns to the details screen via Post/Redirect/Get.
 /// Validation (email format, length, uniqueness) has the api as its single source; web only maps the result to an error query.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update_profile(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -330,6 +333,7 @@ pub struct PermissionForm {
     pub csrf_token: String,
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -350,6 +354,7 @@ pub async fn grant(
     .await
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -370,6 +375,7 @@ pub async fn revoke(
     .await
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn apply_change(
     state: &WebState,
     correlation: &CorrelationId,
@@ -446,7 +452,7 @@ fn sso(headers: &HeaderMap) -> String {
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_permissions(
     messages: &Messages,
     tenant: &WebTenant,
@@ -473,7 +479,7 @@ fn render_permissions(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form(
     messages: &Messages,
     tenant: &WebTenant,

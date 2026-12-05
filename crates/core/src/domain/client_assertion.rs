@@ -152,6 +152,7 @@ fn base64url_decode(value: &str) -> Option<Vec<u8>> {
 /// Pass both the tenant issuer and the token endpoint URL in `accepted_audiences`
 /// (ADR-0030 decision 6. Client implementations differ in which one they put). Both
 /// include the tenant, so an assertion for tenant A cannot be carried to tenant B.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub fn verify_client_assertion(
     assertion_type: Option<&str>,
     assertion: &str,

@@ -49,7 +49,7 @@ pub struct AccountPasswordService {
 
 impl AccountPasswordService {
     // These are injected dependencies; bundling them would only make it harder to read (same as `LogoutService::new`).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
         users: Arc<dyn UserRepository>,
@@ -72,6 +72,7 @@ impl AccountPasswordService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn change(
         &self,
         cmd: AccountPasswordCommand,

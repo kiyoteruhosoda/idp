@@ -74,7 +74,7 @@ pub async fn list_client_permissions(
     ),
     security(("bearer_token" = []))
 )]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant_client_permission(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
     State(state): State<AppState>,
@@ -134,6 +134,7 @@ pub async fn grant_client_permission(
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_client_permission(
     RequirePerms(admin, _): RequirePerms<ClientsWrite>,
     State(state): State<AppState>,

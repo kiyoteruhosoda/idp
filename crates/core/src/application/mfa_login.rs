@@ -124,7 +124,7 @@ pub struct MfaLoginService {
 }
 
 impl MfaLoginService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
@@ -155,6 +155,7 @@ impl MfaLoginService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn verify(
         &self,
         tenant: TenantContext,
@@ -466,6 +467,7 @@ impl MfaLoginService {
     /// The counter advances the same `users.failed_login_count` as password authentication
     /// (`LoginService::handle_password_failure`). A separate counter for MFA would leave room to escape the lock by
     /// spreading N-1 attempts on the password and N-1 on TOTP, so it is shared.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn handle_totp_failure(
         &self,
         tenant_id: TenantId,
@@ -506,6 +508,7 @@ impl MfaLoginService {
         MfaLoginOutcome::InvalidCode
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn record_failure(
         &self,
         tenant_id: TenantId,

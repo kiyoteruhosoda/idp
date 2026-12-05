@@ -53,7 +53,7 @@ pub struct EmailVerificationService {
 }
 
 impl EmailVerificationService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         tokens: Arc<dyn EmailVerificationTokenRepository>,

@@ -85,7 +85,7 @@ pub struct RegisterService {
 }
 
 impl RegisterService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         users: Arc<dyn UserRepository>,
         memberships: Arc<dyn TenantMembershipRepository>,
@@ -109,6 +109,7 @@ impl RegisterService {
     }
 
     /// `ip_address` is the rate-limit key (when unavailable, a shared bucket is used for limiting).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn register(
         &self,
         tenant: TenantContext,

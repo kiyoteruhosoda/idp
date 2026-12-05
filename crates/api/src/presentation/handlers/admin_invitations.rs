@@ -36,6 +36,7 @@ use axum::Json;
     ),
     security(("bearer_token" = []))
 )]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn create_invitation(
     RequirePerms(admin, _): RequirePerms<MembersWrite>,
     State(state): State<AppState>,

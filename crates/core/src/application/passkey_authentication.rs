@@ -101,7 +101,7 @@ pub struct PasskeyAuthenticationService {
 }
 
 impl PasskeyAuthenticationService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         assertion: Arc<PasskeyAssertionService>,
         auth_sessions: Arc<dyn AuthSessionRepository>,
@@ -133,6 +133,7 @@ impl PasskeyAuthenticationService {
     }
 
     /// Completes authentication.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn complete(
         &self,
         tenant: TenantContext,

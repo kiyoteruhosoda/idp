@@ -36,6 +36,7 @@ pub const RESPONSE_HEADER: &str = "secure-session-response";
 /// Binding identifier Chrome sends on refresh.
 pub const SESSION_ID_HEADER: &str = "sec-secure-session-id";
 
+#[expect(clippy::expect_used, reason = "legacy")]
 fn mac(key: &[u8], purpose: &str, message: &str) -> Vec<u8> {
     let mut derived = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
     derived.update(purpose.as_bytes());

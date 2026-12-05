@@ -157,6 +157,7 @@ pub async fn login_page(
 }
 
 /// Admin login processing (`POST /{tenant_id}/admin/login`). CSRF is verified in web; credentials are delegated to the api.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn login(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -305,6 +306,7 @@ pub async fn password_change_page(Extension(tenant): Extension<WebTenant>) -> Re
 }
 
 /// Performs the forced password change (`POST /{tenant_id}/admin/password-change`, ADR-0009 §5).
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn password_change(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -472,6 +474,7 @@ pub async fn password_change(
 /// external pages (task #143; previously protected only by SameSite=Lax). Without an SSO cookie there is nothing
 /// to revoke, so it goes to login without checking the token. When the form cannot be read (no Content-Type etc.),
 /// it is not a 422 but falls into verification as an empty token.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn logout(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -628,6 +631,7 @@ fn reshow_login(
         .into_response()
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_password_change(
     messages: &Messages,
     tenant_prefix: &str,

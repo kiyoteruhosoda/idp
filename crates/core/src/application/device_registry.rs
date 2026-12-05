@@ -126,7 +126,7 @@ struct ActiveSession {
 }
 
 impl DeviceRegistryService {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         devices: Arc<dyn UserDeviceRepository>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
@@ -285,7 +285,7 @@ impl DeviceRegistryService {
     }
 
     /// Registers the current browser as a device.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn register(
         &self,
         tenant: TenantContext,
@@ -506,6 +506,7 @@ impl DeviceRegistryService {
 
     /// Sends an alert (when alerts are enabled in the home tenant, or the organization is limited to registered devices. task #916).
     /// If the setting can't be read, falls to the side of alerting.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     async fn alert(
         &self,
         user: &User,

@@ -105,6 +105,7 @@ pub enum SessionBinding {
 /// (ADR-0077; the approving key itself is a device key registered with a passkey, so the browser's
 /// device registration does not matter). Otherwise the length at establishment (`absolute_ttl`).
 /// Both count **from creation time**. Returns (idle expiry, absolute expiry).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub fn lifetime_for(
     created_at: OffsetDateTime,
     current_idle: OffsetDateTime,

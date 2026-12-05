@@ -320,6 +320,7 @@ fn build_signature(
 }
 
 /// SAML time representation (xsd:dateTime, UTC, millisecond precision).
+#[expect(clippy::expect_used, reason = "legacy")]
 fn format_instant(at: OffsetDateTime) -> String {
     at.to_offset(time::UtcOffset::UTC)
         .format(time::macros::format_description!(

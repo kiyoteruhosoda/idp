@@ -69,6 +69,7 @@ pub struct SystemSettingsService {
 }
 
 impl SystemSettingsService {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         repo: Arc<dyn SystemSettingsRepository>,
         tenant_settings: Arc<dyn TenantSettingsRepository>,
@@ -448,6 +449,7 @@ impl SystemSettingsService {
     /// Updates the DB override value of a runtime setting. Only `DB_MANAGED`, non-secret keys are allowed.
     /// When `value` is `None` or an empty string, the override is removed (falls back to default / environment variable).
     /// A restart is needed to apply it (`Config` resolves it at startup).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn update_runtime_setting(
         &self,
         tenant: TenantContext,

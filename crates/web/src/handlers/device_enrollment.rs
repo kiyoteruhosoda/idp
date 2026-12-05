@@ -245,6 +245,7 @@ struct CompleteJson {
 }
 
 /// Confirms with a passkey, registers and signs in (`POST /{t}/device-enrollment/complete`. JSON).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn complete_api(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,

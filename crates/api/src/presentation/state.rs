@@ -344,6 +344,7 @@ const BACKCHANNEL_LOGOUT_BATCH_SIZE: u32 = 50;
 
 impl AppState {
     /// Assembles all use cases (constructor injection through traits).
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn build(pool: Db, config: Arc<Config>, clock: Arc<dyn Clock>) -> Self {
         let started_at = clock.now();
         let users = Arc::new(SqlxUserRepository::new(pool.clone()));

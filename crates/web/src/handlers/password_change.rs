@@ -52,6 +52,7 @@ pub async fn page(
 }
 
 /// Performs the password change. On success it issues the SSO cookie like `LoginService` → 302 to `redirect_to`.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn submit(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -256,6 +257,7 @@ fn render_form(messages: &Messages, csrf: &str, error_key: Option<&str>) -> Stri
 ///
 /// **Attach the same CSP as the first render.** With the default one, only resubmission from a form that
 /// was rejected once and shown again would be unable to return to the RP.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn reshow_form(
     messages: &Messages,
     status: StatusCode,

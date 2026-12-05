@@ -61,6 +61,7 @@ impl AccountNoteService {
     ///
     /// People can be written regardless of HOME / GUEST. The note is this tenant's admin memo and does
     /// not change the guest user themselves (only the home tenant's admins may; ADR-0009 §3).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn write(
         &self,
         tenant: TenantContext,

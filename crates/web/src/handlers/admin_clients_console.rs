@@ -316,6 +316,7 @@ pub async fn create(
 
 // ── Details ──────────────────────────────────────────────────────────────────────
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn detail(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -413,6 +414,7 @@ pub struct PermissionForm {
     pub csrf_token: String,
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn grant_permission(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -433,6 +435,7 @@ pub async fn grant_permission(
     .await
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn revoke_permission(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -453,7 +456,7 @@ pub async fn revoke_permission(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 async fn apply_permission_change(
     state: &WebState,
     correlation: &CorrelationId,
@@ -562,6 +565,7 @@ pub struct EditClientForm {
     pub csrf_token: String,
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn update(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -657,6 +661,7 @@ pub struct CsrfForm {
 }
 
 /// Logically deletes a client (ADR-0035). The row remains, disappears from the list, and authorization/tokens stop working.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn delete(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -693,6 +698,7 @@ pub async fn delete(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub async fn rotate_secret(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
@@ -912,6 +918,7 @@ fn render_list(
     })
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form(
     messages: &Messages,
     tenant: &WebTenant,
@@ -935,6 +942,7 @@ fn render_new_form(
     })
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_new_form_with_message(
     messages: &Messages,
     tenant: &WebTenant,
@@ -957,6 +965,7 @@ fn render_new_form_with_message(
     })
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_edit_form(
     messages: &Messages,
     tenant: &WebTenant,
@@ -984,7 +993,7 @@ fn render_edit_form(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_detail(
     messages: &Messages,
     tenant: &WebTenant,
@@ -1063,6 +1072,7 @@ fn render_rotated_result(
     )
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_secret_page(
     kind: ClientKind,
     messages: &Messages,

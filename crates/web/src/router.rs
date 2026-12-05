@@ -31,6 +31,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use tower_http::trace::TraceLayer;
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn build(state: WebState) -> Router {
     let hsts_max_age = state.config.hsts_max_age();
     let trust_forwarded = state.config.trust_forwarded_headers();

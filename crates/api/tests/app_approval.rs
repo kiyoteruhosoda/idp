@@ -7,6 +7,19 @@
 //! verification itself is covered by the domain tests (`key_attestation/tests.rs`), so here an enrollment in the stage
 //! after key attestation passed is put in the DB, then registration confirmation, activation, approval, completion and revocation are run.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use assay_contracts::utc::UtcInstant;

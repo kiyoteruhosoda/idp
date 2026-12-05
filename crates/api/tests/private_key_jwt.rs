@@ -10,6 +10,19 @@
 //! - Someone else's key, another tenant as audience, expired, and missing `jti` do not pass.
 //! - A client registered with `private_key_jwt` does not "fall back" to secret methods.
 
+// Test code is outside the coding rules (tools/rules/check.py requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 mod support;
 
 use assay_api::domain::client_assertion::JWT_BEARER_ASSERTION_TYPE;

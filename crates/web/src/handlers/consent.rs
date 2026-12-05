@@ -86,6 +86,7 @@ pub async fn consent_page(
 }
 
 /// Processes the consent form. `action` = `approve` grants consent, `deny` denies it.
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 pub async fn consent(
     State(state): State<WebState>,
     Extension(correlation): Extension<CorrelationId>,
