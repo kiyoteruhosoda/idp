@@ -70,6 +70,8 @@ pub mod security_status;
 pub mod service_restart;
 pub mod session_key_binding;
 pub mod sign_in_completion;
+#[cfg(test)]
+pub(crate) mod sign_in_fakes;
 pub mod sign_in_history;
 pub mod ssh_key_registry;
 pub mod sso_restore;
