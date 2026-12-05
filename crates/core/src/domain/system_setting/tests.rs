@@ -290,3 +290,24 @@ fn runtime_setting_keys_are_unique() {
         assert!(seen.insert(def.key), "duplicate setting key: {}", def.key);
     }
 }
+
+/// Pins the whole table: every key, in order, with every field. The table is the single source of
+/// what can be set and how, and reshaping how it is written must not change a row or their order
+/// (the settings screen lists them in this order). When a setting changes on purpose, update
+/// `definitions.txt`; the failure message prints the table as it is now.
+#[test]
+fn the_settings_table_is_as_recorded() {
+    let actual: Vec<String> = RUNTIME_SETTING_DEFINITIONS
+        .iter()
+        .map(|definition| format!("{definition:?}"))
+        .collect();
+    let expected: Vec<&str> = include_str!("definitions.txt")
+        .lines()
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert!(
+        actual == expected,
+        "the settings table changed. If that is intended, make system_setting/definitions.txt read:\n{}",
+        actual.join("\n")
+    );
+}
