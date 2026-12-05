@@ -79,6 +79,11 @@ impl AdminLoginService {
             }
         }
 
+        // Email verification gate (SEC6b), after the current password like the portal's forced change.
+        if let Err(outcome) = self.ensure_email_verified(tenant_id, &user, ctx).await {
+            return outcome;
+        }
+
         let has_admin = match self
             .permissions
             .has_any_permission(

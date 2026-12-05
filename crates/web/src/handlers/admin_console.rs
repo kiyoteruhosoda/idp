@@ -270,6 +270,14 @@ pub async fn login(
             &csrf,
             "admin-login-error-forbidden",
         ),
+        // Email verification gate (SEC6b). Same wording as the portal.
+        InternalAdminAuthenticateResponse::EmailVerificationRequired => reshow_login(
+            &messages,
+            &tenant.prefix(),
+            StatusCode::FORBIDDEN,
+            &csrf,
+            "login-error-email-not-verified",
+        ),
         // Organization limited to registered devices, and this device is not registered (task #916). Place the ticket and go to enrollment.
         InternalAdminAuthenticateResponse::DeviceEnrollmentRequired { ticket } => {
             crate::handlers::device_enrollment::redirect(
@@ -427,6 +435,14 @@ pub async fn password_change(
             &csrf,
             &form.username,
             "admin-login-error-forbidden",
+        ),
+        InternalAdminChangePasswordResponse::EmailVerificationRequired => reshow_password_change(
+            &messages,
+            &tenant.prefix(),
+            StatusCode::FORBIDDEN,
+            &csrf,
+            &form.username,
+            "login-error-email-not-verified",
         ),
         InternalAdminChangePasswordResponse::WeakPassword { reason } => reshow_password_change(
             &messages,

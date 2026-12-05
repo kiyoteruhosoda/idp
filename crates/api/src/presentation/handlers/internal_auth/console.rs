@@ -42,6 +42,9 @@ pub async fn authenticate_admin(
         }
         AdminLoginOutcome::Locked => InternalAdminAuthenticateResponse::Locked,
         AdminLoginOutcome::Forbidden => InternalAdminAuthenticateResponse::Forbidden,
+        AdminLoginOutcome::EmailVerificationRequired => {
+            InternalAdminAuthenticateResponse::EmailVerificationRequired
+        }
         AdminLoginOutcome::PasswordChangeRequired { username } => {
             InternalAdminAuthenticateResponse::PasswordChangeRequired { username }
         }
@@ -309,6 +312,9 @@ pub async fn admin_change_password(
         }
         AdminLoginOutcome::Locked => InternalAdminChangePasswordResponse::Locked,
         AdminLoginOutcome::Forbidden => InternalAdminChangePasswordResponse::Forbidden,
+        AdminLoginOutcome::EmailVerificationRequired => {
+            InternalAdminChangePasswordResponse::EmailVerificationRequired
+        }
         AdminLoginOutcome::WeakPassword(rejection) => {
             InternalAdminChangePasswordResponse::WeakPassword {
                 reason: rejection_reason(&rejection),

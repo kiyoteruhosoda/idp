@@ -600,6 +600,9 @@ pub async fn admin_login_complete_api(
         InternalAdminPasskeyLoginCompleteResponse::Forbidden => {
             Json(login_error("forbidden")).into_response()
         }
+        InternalAdminPasskeyLoginCompleteResponse::EmailVerificationRequired => {
+            Json(login_error("email_verification_required")).into_response()
+        }
         // Organization limited to registered devices, and this device is not registered (task #916). Place the ticket and go to enrollment.
         InternalAdminPasskeyLoginCompleteResponse::DeviceEnrollmentRequired { ticket } => (
             crate::handlers::device_enrollment::ticket_cookie(&state, &ticket).into_headers(),

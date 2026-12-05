@@ -53,6 +53,16 @@ impl AdminLoginService {
         };
         let user_id = verified.user_id;
 
+        // 2.5. Email verification gate (SEC6b; same check as the password path and the portal's passkey path).
+        let user = match self.users.find_by_id(user_id).await {
+            Ok(Some(u)) => u,
+            Ok(None) => return AdminLoginOutcome::InvalidCredentials,
+            Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
+        };
+        if let Err(outcome) = self.ensure_email_verified(tenant_id, &user, ctx).await {
+            return outcome;
+        }
+
         // 3. Permission check (same decision as step 6 of the password path; ADR-0009 §4).
         let has_admin = match self
             .permissions
