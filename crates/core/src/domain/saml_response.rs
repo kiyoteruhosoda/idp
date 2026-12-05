@@ -320,13 +320,8 @@ fn build_signature(
 }
 
 /// SAML time representation (xsd:dateTime, UTC, millisecond precision).
-#[expect(clippy::expect_used, reason = "legacy")]
 fn format_instant(at: OffsetDateTime) -> String {
-    at.to_offset(time::UtcOffset::UTC)
-        .format(time::macros::format_description!(
-            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
-        ))
-        .expect("a fixed format of a UTC instant")
+    assay_contracts::utc::UtcInstant::to_rfc3339_millis_z(&at)
 }
 
 /// Canonical escaping of attribute values (Canonical XML: only `&` `<` `"` and TAB/LF/CR; `>` `'`

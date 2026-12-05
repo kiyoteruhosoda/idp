@@ -44,10 +44,12 @@ where
     K: Eq + Hash + Send + Sync,
     V: Clone + Send + Sync,
 {
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn get(&self, key: &K) -> Option<V> {
         let now = self.clock.now();
-        let mut map = self.entries.lock().expect("cache lock poisoned");
+        let mut map = self
+            .entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         match map.get(key) {
             Some(entry) if entry.expires_at > now => Some(entry.value.clone()),
             // Lazily remove expired entries (also keeps the key space from growing).
@@ -59,20 +61,18 @@ where
         }
     }
 
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn insert(&self, key: K, value: V) {
         let expires_at = self.clock.now() + self.ttl;
         self.entries
             .lock()
-            .expect("cache lock poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(key, Entry { value, expires_at });
     }
 
-    #[expect(clippy::expect_used, reason = "legacy")]
     fn invalidate(&self, key: &K) {
         self.entries
             .lock()
-            .expect("cache lock poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(key);
     }
 }

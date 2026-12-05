@@ -34,6 +34,7 @@ pub mod frame_ancestors;
 pub mod health;
 pub mod http_trace;
 pub mod internal_auth;
+pub mod mac;
 pub mod runtime_settings;
 pub mod session_key;
 pub mod utc;

@@ -121,7 +121,7 @@ fn method_label(method: &AuthenticationMethod) -> &'static str {
 /// Builds the notice intake's format.
 ///
 /// ⚠ The notice wording is read by the operator (owner), so it is composed in Japanese (separate from assay's user-facing i18n).
-#[expect(clippy::too_many_lines, clippy::expect_used, reason = "legacy")]
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub(crate) fn notice_body(alert: &SecurityAlert) -> Value {
     let (headline, key_prefix) = match &alert.kind {
         SecurityAlertKind::UnregisteredDeviceSignIn { first_seen, .. } => (
@@ -215,12 +215,7 @@ pub(crate) fn notice_body(alert: &SecurityAlert) -> Value {
 
     let mut details = vec![format!(
         "時刻: {}",
-        alert
-            .occurred_at
-            .format(time::macros::format_description!(
-                "[year]-[month]-[day] [hour]:[minute]:[second] UTC"
-            ))
-            .expect("a fixed format of a UTC instant")
+        assay_contracts::utc::UtcInstant::to_utc_text(&alert.occurred_at)
     )];
     details.push(format!(
         "国: {}",

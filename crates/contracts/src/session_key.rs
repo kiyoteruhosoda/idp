@@ -7,10 +7,9 @@
 //!
 //! The HMAC keys are derived from `CSRF_SECRET` separately per purpose (so the same value cannot make CSRF tokens).
 
-use hmac::{Hmac, KeyInit, Mac};
+use crate::mac::hmac_sha256;
+use hmac::Mac;
 use sha2::{Digest, Sha256};
-
-type HmacSha256 = Hmac<Sha256>;
 
 /// Name of the short cookie of a bound login state (over HTTPS it is set with a `__Host-` prefix).
 pub const BOUND_COOKIE: &str = "sso_bound";
@@ -36,12 +35,11 @@ pub const RESPONSE_HEADER: &str = "secure-session-response";
 /// Binding identifier Chrome sends on refresh.
 pub const SESSION_ID_HEADER: &str = "sec-secure-session-id";
 
-#[expect(clippy::expect_used, reason = "legacy")]
 fn mac(key: &[u8], purpose: &str, message: &str) -> Vec<u8> {
-    let mut derived = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
+    let mut derived = hmac_sha256(key);
     derived.update(purpose.as_bytes());
     let derived = derived.finalize().into_bytes();
-    let mut mac = HmacSha256::new_from_slice(&derived).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(&derived);
     mac.update(message.as_bytes());
     mac.finalize().into_bytes().to_vec()
 }

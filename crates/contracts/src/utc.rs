@@ -28,6 +28,12 @@ pub trait UtcInstant {
     fn to_rfc3339_seconds_z(&self) -> String;
     /// RFC 3339 with exactly six fraction digits and `Z`.
     fn to_rfc3339_micros_z(&self) -> String;
+    /// RFC 3339 with exactly three fraction digits and `Z` (`xsd:dateTime` as SAML writes it).
+    fn to_rfc3339_millis_z(&self) -> String;
+    /// The UTC date as eight digits, `20261118` (used in key ids).
+    fn to_compact_date(&self) -> String;
+    /// `2026-11-18 22:30:00 UTC`, for text a person reads.
+    fn to_utc_text(&self) -> String;
 }
 
 impl UtcInstant for OffsetDateTime {
@@ -47,6 +53,20 @@ impl UtcInstant for OffsetDateTime {
     fn to_rfc3339_micros_z(&self) -> String {
         let micros = self.to_offset(UtcOffset::UTC).microsecond();
         format!("{}.{micros:06}Z", whole_seconds(*self))
+    }
+
+    fn to_rfc3339_millis_z(&self) -> String {
+        let millis = self.to_offset(UtcOffset::UTC).millisecond();
+        format!("{}.{millis:03}Z", whole_seconds(*self))
+    }
+
+    fn to_compact_date(&self) -> String {
+        let t = self.to_offset(UtcOffset::UTC);
+        format!("{:04}{:02}{:02}", t.year(), u8::from(t.month()), t.day())
+    }
+
+    fn to_utc_text(&self) -> String {
+        format!("{} UTC", whole_seconds(*self).replace('T', " "))
     }
 }
 
@@ -179,6 +199,38 @@ mod tests {
         let t = datetime!(2026-11-18 22:30:00.123_456_789 UTC);
         assert_eq!(t.to_rfc3339_seconds_z(), "2026-11-18T22:30:00Z");
         assert_eq!(t.to_rfc3339_micros_z(), "2026-11-18T22:30:00.123456Z");
+    }
+
+    /// These three replaced `time`'s own formatter (which returns a `Result`); the text must not change.
+    #[test]
+    fn millis_date_and_text_forms_match_the_time_formatter() {
+        use time::macros::{datetime, format_description};
+        for t in [
+            datetime!(2026-11-18 22:30:00.123456 UTC),
+            datetime!(2026-01-02 03:04:05 UTC),
+            datetime!(2026-11-19 07:30:00.999999 +09:00),
+        ] {
+            let utc = t.to_offset(UtcOffset::UTC);
+            assert_eq!(
+                t.to_rfc3339_millis_z(),
+                utc.format(format_description!(
+                    "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+                ))
+                .unwrap()
+            );
+            assert_eq!(
+                t.to_compact_date(),
+                utc.format(format_description!("[year][month][day]"))
+                    .unwrap()
+            );
+            assert_eq!(
+                t.to_utc_text(),
+                utc.format(format_description!(
+                    "[year]-[month]-[day] [hour]:[minute]:[second] UTC"
+                ))
+                .unwrap()
+            );
+        }
     }
 
     #[test]

@@ -44,7 +44,10 @@ const DURATION_BUCKETS: &[f64] = &[
 ///
 /// The `metrics` recorder is process-global and cannot be installed twice. Integration tests build `AppState`
 /// many times in one process, so from the second time on the first handle is returned (not a failure).
-#[expect(clippy::expect_used, reason = "legacy")]
+#[expect(
+    clippy::expect_used,
+    reason = "the duration buckets are a non-empty compile-time constant"
+)]
 pub fn handle() -> Option<PrometheusHandle> {
     static HANDLE: std::sync::OnceLock<Option<PrometheusHandle>> = std::sync::OnceLock::new();
     HANDLE

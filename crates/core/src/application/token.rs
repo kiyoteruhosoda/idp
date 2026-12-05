@@ -406,7 +406,7 @@ impl TokenService {
     }
 
     /// Processing of the `authorization_code` grant.
-    #[expect(clippy::too_many_lines, clippy::unwrap_used, reason = "legacy")]
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     async fn exchange_code(
         &self,
         tenant: TenantContext,
@@ -604,7 +604,7 @@ impl TokenService {
                 auth_time: Some(authentication.auth_time()),
                 // Bind to the same key as the access token (ADR-0075 decision 1).
                 dpop_jkt: proof.as_ref().map(|p| p.jkt.clone()),
-                expires_at: now + time::Duration::try_from(self.refresh_token_ttl).unwrap(),
+                expires_at: now + crate::domain::clock::duration_from_std(self.refresh_token_ttl),
                 revoked_at: None,
                 created_at: now,
             };

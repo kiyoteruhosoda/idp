@@ -141,7 +141,6 @@ impl AuthorizationRequest {
     ///
     /// 1. Whether the client is active and `redirect_uri` is registered (on failure, **do not redirect**)
     /// 2. Everything else (on failure, return to `redirect_uri` with the error attached)
-    #[expect(clippy::expect_used, reason = "legacy")]
     pub fn accept(
         params: &AuthorizationParameters,
         client: &Client,
@@ -176,16 +175,24 @@ impl AuthorizationRequest {
                 description,
             }
         })?;
+        // validate_redirectable has already rejected a request without these two. Taking them
+        // out here once more keeps the constructor free of a panic path.
+        let (Some(state), Some(challenge)) = (state, params.code_challenge.clone()) else {
+            return Err(NotRedirectable {
+                error: OAuthErrorCode::InvalidRequest,
+                description: "state and code_challenge are required",
+            });
+        };
 
         Ok(Self {
             // Use **the registered notation**, not the raw request value (matching follows the DB collation).
             client_id: client.client_id.clone(),
             redirect_uri: redirect_uri.to_string(),
             scope: split_scope(params.scope.as_deref()),
-            state: state.expect("state validated above").to_string(),
+            state: state.to_string(),
             nonce: params.nonce.clone().unwrap_or_default(),
             pkce: PkceChallenge {
-                challenge: params.code_challenge.clone().expect("validated above"),
+                challenge,
                 method: CodeChallengeMethod::S256,
             },
             // Unknown `prompt` values are ignored (`PromptSet::parse` skips them).

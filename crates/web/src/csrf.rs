@@ -10,15 +10,12 @@
 //! ([`assay_contracts::csrf::verify`]) and reject when the seed (cookie) is missing or empty. Previously each admin
 //! screen handler had its own `csrf_valid`, and some compared with `==` (returning early at the first mismatch).
 
+use assay_contracts::mac::hmac_sha256;
 use axum::http::HeaderMap;
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use hmac::Mac;
 
-type HmacSha256 = Hmac<Sha256>;
-
-#[expect(clippy::expect_used, reason = "legacy")]
 fn hmac_hex(key: &[u8], input: &str) -> String {
-    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(key);
     mac.update(input.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

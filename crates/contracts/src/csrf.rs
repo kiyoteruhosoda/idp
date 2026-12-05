@@ -6,14 +6,11 @@
 //! HMAC key means an attacker cannot forge a token even knowing session_id and the derivation (SEC7).
 //! Lives in this crate so derivation matches between web (form rendering) and api (verification).
 
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use crate::mac::hmac_sha256;
+use hmac::Mac;
 
-type HmacSha256 = Hmac<Sha256>;
-
-#[expect(clippy::expect_used, reason = "legacy")]
 fn hmac_sha256_hex(key: &[u8], message: &str) -> String {
-    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key length");
+    let mut mac = hmac_sha256(key);
     mac.update(message.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

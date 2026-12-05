@@ -133,7 +133,7 @@ pub struct SamlSsoService {
 }
 
 impl SamlSsoService {
-    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         service_providers: Arc<dyn SamlServiceProviderRepository>,
         requests: Arc<dyn SamlSsoRequestRepository>,
@@ -156,7 +156,7 @@ impl SamlSsoService {
             audit,
             clock,
             base_issuer,
-            request_ttl: Duration::try_from(request_ttl).expect("SAML request TTL out of range"),
+            request_ttl: crate::domain::clock::duration_from_std(request_ttl),
         }
     }
 

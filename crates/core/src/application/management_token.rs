@@ -97,7 +97,7 @@ pub struct ManagementTokenService {
 }
 
 impl ManagementTokenService {
-    #[expect(clippy::too_many_arguments, clippy::expect_used, reason = "legacy")]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         admin_access: Arc<AdminAccessService>,
         keys: Arc<KeyService>,
@@ -120,7 +120,7 @@ impl ManagementTokenService {
             clock,
             base_issuer,
             ttl,
-            clock_skew: Duration::try_from(clock_skew).expect("clock skew out of range"),
+            clock_skew: crate::domain::clock::duration_from_std(clock_skew),
         }
     }
 

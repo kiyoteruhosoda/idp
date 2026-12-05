@@ -32,13 +32,12 @@ use crate::domain::tenant::TenantId;
 use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::webauthn_port::WebAuthnPort;
 use std::sync::Arc;
-use std::time::Duration as StdDuration;
 use time::Duration;
 use uuid::Uuid;
 use webauthn_rs::prelude::{DiscoverableAuthentication, Passkey, PublicKeyCredential};
 
 /// Challenge lifetime (5 minutes).
-const CHALLENGE_TTL: StdDuration = StdDuration::from_secs(300);
+const CHALLENGE_TTL: Duration = Duration::minutes(5);
 
 /// The path trying to use the passkey. Must match between challenge issuance and completion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +142,6 @@ impl PasskeyAssertionService {
 
     /// Create one challenge for the given purpose. `Oidc` vs `Direct` is expressed by the presence of
     /// `auth_session_id`, so the login paths get the same result whichever they pass.
-    #[expect(clippy::unwrap_used, reason = "legacy")]
     async fn begin_for(
         &self,
         flow: PasskeyFlow,
@@ -167,7 +165,7 @@ impl PasskeyAssertionService {
             state_json,
             auth_session_id_hash: auth_session_id
                 .map(|id| AuthSessionIdHash::of_plain(id).into_string()),
-            expires_at: now + Duration::try_from(CHALLENGE_TTL).unwrap(),
+            expires_at: now + CHALLENGE_TTL,
             created_at: now,
         };
         self.passkey_challenges
