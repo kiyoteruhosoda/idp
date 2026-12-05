@@ -65,24 +65,26 @@ async fn wrong_second_factor_is_counted_and_locks_at_the_limit() {
 }
 
 #[tokio::test]
-async fn rate_limited_second_step_is_not_audited() {
+/// Like the password step, a rate-limited second step is audited (task #1184 point 6).
+async fn rate_limited_second_step_is_audited() {
     let w = SignInWorld::setup();
     w.give_totp();
     let mfa_ticket = ticket(&w).await;
     w.block_rate_limit();
     let outcome = verify_mfa(&w, &mfa_ticket, WRONG_CODE).await;
     assert_eq!(mfa_name(&outcome), "RateLimited");
-    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+    assert_eq!(w.trail(), ["login.failed ip_rate_limited"]);
 }
 
 #[tokio::test]
-async fn forged_ticket_is_expired() {
+/// A ticket that does not verify (forged, expired, another tenant's) is audited (task #1184 point 6).
+async fn forged_ticket_is_expired_and_audited() {
     let w = SignInWorld::setup();
     w.give_totp();
     w.give_recovery_code();
     let outcome = verify_mfa(&w, "not.a.ticket", RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "TicketExpired");
-    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+    assert_eq!(w.trail(), ["login.failed mfa_ticket_invalid"]);
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
@@ -99,7 +101,9 @@ async fn ticket_of_a_user_locked_meanwhile_is_refused_as_locked() {
 }
 
 #[tokio::test]
-async fn ticket_of_a_user_disabled_meanwhile_is_expired() {
+/// A user disabled after the ticket was issued is audited with the same reason as on the password step
+/// (task #1184 point 6).
+async fn ticket_of_a_user_disabled_meanwhile_is_expired_and_audited() {
     let w = SignInWorld::setup();
     w.give_totp();
     w.give_recovery_code();
@@ -107,6 +111,8 @@ async fn ticket_of_a_user_disabled_meanwhile_is_expired() {
     w.edit_user(|u| u.status = crate::domain::values::UserStatus::Disabled);
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "TicketExpired");
+    assert_eq!(w.trail(), ["login.failed account_not_active"]);
+    assert_eq!(w.sso_sessions_created(), 0);
 }
 
 #[tokio::test]
