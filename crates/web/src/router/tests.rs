@@ -385,3 +385,157 @@ async fn nested_two_param_routes_extract_path_without_error() {
         );
     }
 }
+
+/// The router sources: `router.rs` and, once it is split, every file under `router/`.
+fn router_sources() -> Vec<String> {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("router.rs")];
+    let mut pending = vec![src.join("router")];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read router dir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                && path.file_name().and_then(|n| n.to_str()) != Some("tests.rs")
+            {
+                files.push(path);
+            }
+        }
+    }
+    files
+        .iter()
+        .map(|path| std::fs::read_to_string(path).expect("read router source"))
+        .collect()
+}
+
+/// Every `.route(...)` call in the sources, without whitespace and trailing commas, sorted.
+fn route_calls(sources: &[String]) -> Vec<String> {
+    let mut calls = Vec::new();
+    for source in sources {
+        let code = source
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for after in code.split(".route(").skip(1) {
+            let mut depth = 1usize;
+            let mut call = String::new();
+            for c in after.chars() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    break;
+                }
+                if !c.is_whitespace() {
+                    call.push(c);
+                }
+            }
+            let call = call.replace(",)", ")");
+            calls.push(call.trim_end_matches(',').to_string());
+        }
+    }
+    calls.sort();
+    calls
+}
+
+/// The lines of a recorded table, without blank lines.
+fn recorded(table: &str) -> Vec<&str> {
+    table
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// Pins which handler each path and method is bound to. The router is one long list, and reshaping it
+/// must not drop a method or rebind a handler. When a route changes on purpose, update the table.
+#[test]
+fn every_route_is_bound_as_recorded() {
+    let actual = route_calls(&router_sources());
+    let expected = recorded(include_str!("route_bindings.txt"));
+    assert!(
+        actual == expected,
+        "the route bindings changed. If that is intended, make src/router/route_bindings.txt read:\n{}",
+        actual.join("\n")
+    );
+}
+
+/// The answers table must cover every declared path, or a new route would go unrecorded.
+#[test]
+fn the_recorded_answers_cover_every_declared_path() {
+    let answers = recorded(include_str!("route_answers.txt"));
+    let covered: std::collections::HashSet<&str> = answers
+        .iter()
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    let missing: Vec<String> = route_calls(&router_sources())
+        .iter()
+        .map(|call| {
+            call.trim_start_matches('"')
+                .split('"')
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .filter(|path| {
+            !covered.contains(path.as_str())
+                && !covered.contains(format!("/{{tenant_id}}{path}").as_str())
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "src/router/route_answers.txt has no line for: {missing:?}"
+    );
+}
+
+/// Pins how every path answers each of five methods without a session or a body: which paths exist,
+/// which methods they take, and what stands in front of the handler. The api is not reachable from
+/// this test, so pages that need it answer with their error; that is part of what is recorded.
+#[tokio::test]
+async fn every_route_answers_as_recorded() {
+    let app = build(test_state());
+    let expected = recorded(include_str!("route_answers.txt"));
+    let mut actual = Vec::new();
+    for line in &expected {
+        let mut fields = line.split_whitespace();
+        let who = fields.next().expect("who");
+        let method = fields.next().expect("method");
+        let path = fields.next().expect("path");
+        let mut uri = String::new();
+        let mut rest = path.replacen("{tenant_id}", "019f6514-08ea-7138-ad71-838a7bdd3575", 1);
+        while let Some(start) = rest.find('{') {
+            let end = rest[start..].find('}').expect("closing brace") + start;
+            uri.push_str(&rest[..start]);
+            uri.push_str("00000000-0000-0000-0000-000000000000");
+            rest = rest[end + 1..].to_string();
+        }
+        uri.push_str(&rest);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(&uri)
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        actual.push(format!(
+            "{who} {method} {path} {}",
+            response.status().as_u16()
+        ));
+    }
+    assert!(
+        actual == expected,
+        "the answers of the routes changed. If that is intended, make src/router/route_answers.txt read:\n{}",
+        actual.join("\n")
+    );
+}
