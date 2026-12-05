@@ -113,6 +113,7 @@ fn mfa_name(outcome: &PortalMfaOutcome) -> String {
     match outcome {
         PortalMfaOutcome::Success { .. } => "Success".into(),
         PortalMfaOutcome::InvalidCode => "InvalidCode".into(),
+        PortalMfaOutcome::Locked => "Locked".into(),
         PortalMfaOutcome::PolicyDenied => "PolicyDenied".into(),
         PortalMfaOutcome::TicketExpired => "TicketExpired".into(),
         PortalMfaOutcome::RateLimited => "RateLimited".into(),
