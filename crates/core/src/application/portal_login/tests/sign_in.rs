@@ -16,7 +16,7 @@ fn service(w: &SignInWorld) -> PortalLoginService {
     PortalLoginService::new(
         w.users.clone(),
         w.passkey_assertion.clone(),
-        w.sso_sessions.clone(),
+        w.sign_in(),
         w.second_factor(),
         w.policy_gate.clone(),
         w.hasher.clone(),
@@ -24,7 +24,6 @@ fn service(w: &SignInWorld) -> PortalLoginService {
         credential_check(w),
         w.audit.clone(),
         w.clock.clone(),
-        w.settings.clone(),
     )
 }
 

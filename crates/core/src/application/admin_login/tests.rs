@@ -79,6 +79,7 @@ impl AdminWorld {
             w.users.clone(),
             w.passkey_assertion.clone(),
             w.sso_sessions.clone(),
+            w.sign_in(),
             self.permissions.clone(),
             w.second_factor(),
             w.policy_gate.clone(),
@@ -94,7 +95,6 @@ impl AdminWorld {
             )),
             w.audit.clone(),
             w.clock.clone(),
-            w.settings.clone(),
         )
     }
 

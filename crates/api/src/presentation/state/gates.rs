@@ -180,8 +180,8 @@ pub(super) fn sign_in_gates(
         audit.clone(),
         tenant_settings.clone(),
     ));
-    // The gate that lets logins finish only from registered devices (task #916, ADR-0079). All 8 places
-    // that create an SSO session (`sign_in_completion`, portal, admin console) go through it.
+    // The gate that lets logins finish only from registered devices (task #916, ADR-0079). Every sign-in
+    // creates its SSO session through `sign_in_completion` (the portal and the admin console too), which carries it.
     let device_gate = Arc::new(DeviceGate::new(
         user_devices.clone(),
         users.clone(),

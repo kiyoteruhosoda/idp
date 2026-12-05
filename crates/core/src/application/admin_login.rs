@@ -21,22 +21,20 @@ use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
 use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
-use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
+use crate::application::sign_in_completion::{Establishment, SignIn, SignInCompletion};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
-use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
 use crate::domain::permission;
 use crate::domain::repositories::{SsoSessionRepository, UserPermissionRepository, UserRepository};
-use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
@@ -163,7 +161,10 @@ pub struct AdminLoginService {
     users: Arc<dyn UserRepository>,
     /// WebAuthn ceremony (for passkey login). Shared with login in the OIDC authorization flow.
     passkey_assertion: Arc<PasskeyAssertionService>,
+    /// Looks up and deletes the SSO session on sign-out.
     sso_sessions: Arc<dyn SsoSessionRepository>,
+    /// The tail of a sign-in: creates the SSO session behind the registered-device gate (shared with every path).
+    sign_in: Arc<SignInCompletion>,
     permissions: Arc<dyn UserPermissionRepository>,
     /// The second step: its ticket and the second factor (shared with the portal).
     second_factor: Arc<SecondFactorCheck>,
@@ -176,11 +177,6 @@ pub struct AdminLoginService {
     credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
-    /// Settings tenants can override (ADR-0058). Looked up on every use. The default effect when no policy matches
-    /// (AP2, §4) also comes from here.
-    settings: Arc<dyn EffectiveTenantSettings>,
-    /// The registered device gate (task #916). `None` means no gate (tests only; api always attaches it).
-    device_gate: Option<Arc<DeviceGate>>,
 }
 
 /// Conclusion of trying to create SSO in the admin console.
@@ -196,6 +192,7 @@ impl AdminLoginService {
         users: Arc<dyn UserRepository>,
         passkey_assertion: Arc<PasskeyAssertionService>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
+        sign_in: Arc<SignInCompletion>,
         permissions: Arc<dyn UserPermissionRepository>,
         second_factor: Arc<SecondFactorCheck>,
         policy_gate: Arc<AuthenticationPolicyGate>,
@@ -204,12 +201,12 @@ impl AdminLoginService {
         credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
-        settings: Arc<dyn EffectiveTenantSettings>,
     ) -> Self {
         Self {
             users,
             passkey_assertion,
             sso_sessions,
+            sign_in,
             permissions,
             second_factor,
             policy_gate,
@@ -218,15 +215,7 @@ impl AdminLoginService {
             credentials,
             audit,
             clock,
-            settings,
-            device_gate: None,
         }
-    }
-
-    /// Attaches the registered device gate (task #916. ⚠ Always call it when assembling api).
-    pub fn with_device_gate(mut self, gate: Arc<DeviceGate>) -> Self {
-        self.device_gate = Some(gate);
-        self
     }
 
     /// Evaluates authentication policies and decides whether SSO may be issued (AP2).

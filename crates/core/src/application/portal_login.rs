@@ -29,21 +29,18 @@ use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
 use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
-use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
+use crate::application::sign_in_completion::{Establishment, SignIn, SignInCompletion};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
-use crate::domain::crypto;
-use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
-use crate::domain::repositories::{SsoSessionRepository, UserRepository};
-use crate::domain::sso_session::SsoSession;
+use crate::domain::repositories::UserRepository;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
@@ -213,7 +210,8 @@ pub struct PortalLoginService {
     users: Arc<dyn UserRepository>,
     /// WebAuthn ceremony (for passkey login). Shares the same one as OIDC authorization flow login.
     passkey_assertion: Arc<PasskeyAssertionService>,
-    sso_sessions: Arc<dyn SsoSessionRepository>,
+    /// The tail of a sign-in: creates the SSO session behind the registered-device gate (shared with every path).
+    sign_in: Arc<SignInCompletion>,
     /// The second step: its ticket and the second factor (shared with the admin console).
     second_factor: Arc<SecondFactorCheck>,
     /// Authentication policy evaluation (looking up inputs and evaluating. `authentication_policy_gate`).
@@ -225,11 +223,6 @@ pub struct PortalLoginService {
     credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
-    /// Settings tenants can override (ADR-0058). Looked up every time. The default behavior when no policy
-    /// matches (AP2, §4) is also taken from here.
-    settings: Arc<dyn EffectiveTenantSettings>,
-    /// The registered-device gate (task #916). `None` means no gate (tests only; api always attaches it).
-    device_gate: Option<Arc<DeviceGate>>,
 }
 
 /// Conclusion of trying to create SSO in the portal.
@@ -247,7 +240,7 @@ impl PortalLoginService {
     pub fn new(
         users: Arc<dyn UserRepository>,
         passkey_assertion: Arc<PasskeyAssertionService>,
-        sso_sessions: Arc<dyn SsoSessionRepository>,
+        sign_in: Arc<SignInCompletion>,
         second_factor: Arc<SecondFactorCheck>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         hasher: Arc<dyn PasswordHasher>,
@@ -255,12 +248,11 @@ impl PortalLoginService {
         credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
-        settings: Arc<dyn EffectiveTenantSettings>,
     ) -> Self {
         Self {
             users,
             passkey_assertion,
-            sso_sessions,
+            sign_in,
             second_factor,
             policy_gate,
             hasher,
@@ -268,15 +260,7 @@ impl PortalLoginService {
             credentials,
             audit,
             clock,
-            settings,
-            device_gate: None,
         }
-    }
-
-    /// Attaches the registered-device gate (task #916. ⚠ always call it when assembling api).
-    pub fn with_device_gate(mut self, gate: Arc<DeviceGate>) -> Self {
-        self.device_gate = Some(gate);
-        self
     }
 
     /// Evaluates the authentication policy (AP2). The portal has no client context, so `client_id` is `None`.
@@ -459,7 +443,10 @@ impl PortalLoginService {
         }
     }
 
-    /// Issues the SSO session and records it in the audit (same mechanism as `login.rs` / `admin_login.rs`).
+    /// Issues the SSO session through the shared tail (`SignInCompletion::establish_sso`).
+    ///
+    /// The portal has no client context, so the audit carries no client. The lifetime is the value of the
+    /// user's home tenant (SSO sessions are shared across all tenants. ADR-0058).
     async fn issue_sso(
         &self,
         attempt: &Attempt<'_>,
@@ -472,72 +459,25 @@ impl PortalLoginService {
             ctx,
             ..
         } = *attempt;
-        if let Some(gate) = &self.device_gate {
-            let admission = gate
-                .admit(
-                    AdmissionAttempt {
-                        tenant_id,
-                        user_id: user.id,
-                        home_tenant_id: user.tenant_id,
-                        methods: &methods,
-                        client_id: None,
-                        app_approved: false,
-                    },
-                    ctx,
-                    now,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-            if let Admission::EnrollmentRequired { ticket } = admission {
-                return Ok(PortalSso::EnrollmentRequired { ticket });
-            }
-        }
-        // The lifetime is the value of the user's home tenant (SSO sessions are shared across all tenants. ADR-0058).
-        let lifetime = self
-            .settings
-            .sso_session_lifetime(user.tenant_id)
-            .await
-            .map_err(|e| e.to_string())?;
-        let sso_session_id = crypto::random_hex(32);
-        let sso = SsoSession::establish(
-            crypto::sha256_hex(&sso_session_id),
-            user.id,
-            now,
-            lifetime.idle,
-            lifetime.absolute,
+        let sign_in = SignIn {
+            tenant_id,
+            user_id: user.id,
+            home_tenant_id: user.tenant_id,
             methods,
-            ctx.user_agent.clone(),
-            ctx.ip_address.clone(),
-        );
-        if let Err(e) = self.sso_sessions.create(&sso).await {
-            return Err(e.to_string());
+            client_id: None,
+            success_event: AuditEventType::LoginSucceeded,
+            success_detail: None,
+        };
+        match self.sign_in.establish_sso(sign_in, ctx, now).await {
+            Ok(Establishment::Established(sso)) => Ok(PortalSso::Issued {
+                sso_session_id: sso.session_id().to_string(),
+                sso_absolute_ttl_secs: sso.absolute_ttl_secs(),
+            }),
+            Ok(Establishment::DeviceEnrollmentRequired { ticket }) => {
+                Ok(PortalSso::EnrollmentRequired { ticket })
+            }
+            Err(e) => Err(e.to_string()),
         }
-        self.audit
-            .record(
-                AuditEventType::SsoSessionCreated,
-                AuditResult::Success,
-                Some(tenant_id),
-                Some(user.id),
-                None,
-                None,
-                ctx,
-            )
-            .await;
-        self.audit
-            .record(
-                AuditEventType::LoginSucceeded,
-                AuditResult::Success,
-                Some(tenant_id),
-                Some(user.id),
-                None,
-                None,
-                ctx,
-            )
-            .await;
-        Ok(PortalSso::Issued {
-            sso_session_id,
-            sso_absolute_ttl_secs: sso.absolute_ttl_secs(),
-        })
     }
 
     /// The attempt as the first half sees it. The portal has no client context.
