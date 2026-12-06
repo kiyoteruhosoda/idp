@@ -62,6 +62,7 @@ async fn change(w: &SignInWorld, current_password: &str, new_password: &str) -> 
         .await;
     match outcome {
         ChangePasswordOutcome::Success { .. } => "Success".into(),
+        ChangePasswordOutcome::ConsentRequired { .. } => "ConsentRequired".into(),
         ChangePasswordOutcome::MfaRequired { .. } => "MfaRequired".into(),
         ChangePasswordOutcome::ApplicationNotPermitted { .. } => "ApplicationNotPermitted".into(),
         ChangePasswordOutcome::PolicyDenied => "PolicyDenied".into(),
