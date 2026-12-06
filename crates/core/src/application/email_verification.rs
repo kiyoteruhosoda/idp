@@ -12,13 +12,13 @@
 //! - Sending is best-effort (registration itself succeeds even if SMTP is unset or sending fails; verification can follow later).
 
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::system_settings::SystemSettingsService;
+use crate::application::tenant_mailer::TenantMailer;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::email_verification::EmailVerificationToken;
-use crate::domain::mailer::{Mailer, OutgoingEmail};
+use crate::domain::mailer::OutgoingEmail;
 use crate::domain::repositories::{EmailVerificationTokenRepository, UserRepository};
 #[cfg(test)]
 use crate::domain::system_setting::DeploymentState;
@@ -42,8 +42,8 @@ pub enum VerifyEmailOutcome {
 pub struct EmailVerificationService {
     users: Arc<dyn UserRepository>,
     tokens: Arc<dyn EmailVerificationTokenRepository>,
-    system_settings: Arc<SystemSettingsService>,
-    mailer: Arc<dyn Mailer>,
+    /// Sends through the tenant's mail route.
+    mailer: Arc<TenantMailer>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     /// Resolution of settings tenants can override (ADR-0058). Looked up every time.
@@ -57,8 +57,7 @@ impl EmailVerificationService {
     pub fn new(
         users: Arc<dyn UserRepository>,
         tokens: Arc<dyn EmailVerificationTokenRepository>,
-        system_settings: Arc<SystemSettingsService>,
-        mailer: Arc<dyn Mailer>,
+        mailer: Arc<TenantMailer>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         settings: Arc<dyn EffectiveTenantSettings>,
@@ -67,7 +66,6 @@ impl EmailVerificationService {
         Self {
             users,
             tokens,
-            system_settings,
             mailer,
             audit,
             clock,
@@ -87,8 +85,8 @@ impl EmailVerificationService {
     ) -> bool {
         // Can't send if SMTP is unset (the account is already created; verification can follow later).
         // Sent through the verifying tenant's channel (ADR-0058 §8; the global channel if it has none).
-        let server = match self.system_settings.smtp_server_for(tenant_id).await {
-            Ok(Some(server)) => server,
+        let route = match self.mailer.route_for(tenant_id).await {
+            Ok(Some(route)) => route,
             Ok(None) => return false,
             Err(e) => {
                 tracing::warn!(error = %e, "failed to load SMTP settings for email verification");
@@ -164,7 +162,7 @@ impl EmailVerificationService {
                 expires_at.to_rfc3339()
             ),
         };
-        if let Err(e) = self.mailer.send(&server, &mail).await {
+        if let Err(e) = self.mailer.send(&route, &mail).await {
             // PII such as the destination is not logged.
             tracing::warn!(error = %e, "email verification delivery failed");
             return false;
@@ -219,8 +217,9 @@ impl EmailVerificationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::system_settings::SystemSettingsService;
     use crate::domain::error::Result as DomainResult;
-    use crate::domain::mailer::SmtpServerConfig;
+    use crate::domain::mailer::{Mailer, SmtpServerConfig};
     use crate::domain::repositories::{AuditLogSink, SystemSettingsRepository};
     use crate::domain::system_setting::SystemSetting;
     use crate::domain::user::User;
@@ -491,8 +490,7 @@ mod tests {
         let svc = EmailVerificationService::new(
             users.clone(),
             tokens.clone(),
-            system_settings,
-            mailer.clone(),
+            Arc::new(TenantMailer::new(system_settings, mailer.clone())),
             audit,
             Arc::new(FixedClock),
             crate::application::tenant_settings::testing::tenant_settings().service,

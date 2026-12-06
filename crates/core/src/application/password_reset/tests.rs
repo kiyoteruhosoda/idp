@@ -1,7 +1,8 @@
 use super::*;
+use crate::application::system_settings::SystemSettingsService;
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};
-use crate::domain::mailer::SmtpServerConfig;
+use crate::domain::mailer::{Mailer, SmtpServerConfig};
 use crate::domain::password::PasswordHasher;
 use crate::domain::refresh_token::RefreshToken;
 use crate::domain::repositories::{
@@ -537,8 +538,7 @@ fn harness_with(
                 ),
             ),
         )),
-        system_settings,
-        mailer.clone(),
+        Arc::new(TenantMailer::new(system_settings, mailer.clone())),
         Arc::new(CountingLimiter {
             limit: limiter_allowance,
             calls: AtomicUsize::new(0),

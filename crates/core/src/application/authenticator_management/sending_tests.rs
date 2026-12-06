@@ -8,7 +8,7 @@ use crate::application::sign_in_fakes::{now, FixedClock, SignInWorld};
 use crate::application::system_settings::NoTenantSettings;
 use crate::application::tenant_settings::testing::CapturingSink;
 use crate::domain::error::Result as DomainResult;
-use crate::domain::mailer::SmtpServerConfig;
+use crate::domain::mailer::{Mailer, SmtpServerConfig};
 use crate::domain::repositories::SystemSettingsRepository;
 use crate::domain::sms::SmsGatewayConfig;
 use crate::domain::system_setting::{DeploymentState, SystemSetting, SMS_GATEWAY_URL};
@@ -188,18 +188,19 @@ fn harness() -> Harness {
     let sink = Arc::new(CapturingSink::default());
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
     let audit = Arc::new(AuditService::new(sink.clone(), clock.clone()));
+    let system_settings = Arc::new(SystemSettingsService::new(
+        settings.clone(),
+        Arc::new(NoTenantSettings),
+        [3u8; 32],
+        DeploymentState::default(),
+        audit.clone(),
+        clock.clone(),
+    ));
     let service = AuthenticatorManagementService::new(
         registry.clone(),
         w.users.clone(),
-        Arc::new(SystemSettingsService::new(
-            settings.clone(),
-            Arc::new(NoTenantSettings),
-            [3u8; 32],
-            DeploymentState::default(),
-            audit.clone(),
-            clock.clone(),
-        )),
-        mailer.clone(),
+        system_settings.clone(),
+        Arc::new(TenantMailer::new(system_settings, mailer.clone())),
         sms.clone(),
         audit,
         clock,

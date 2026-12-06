@@ -30,13 +30,13 @@ use crate::application::password_replacement::{
     PasswordReplacement, PolicyChecks, ReplacementRefused,
 };
 use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
-use crate::application::system_settings::SystemSettingsService;
+use crate::application::tenant_mailer::{MailRoute, TenantMailer};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::error::DomainError;
-use crate::domain::mailer::{Mailer, OutgoingEmail, SmtpServerConfig};
+use crate::domain::mailer::OutgoingEmail;
 use crate::domain::password_policy::PasswordRejection;
 use crate::domain::password_reset::{PasswordResetToken, ResetPurpose};
 use crate::domain::rate_limit::LoginRateLimiter;
@@ -70,7 +70,7 @@ pub enum RequestResetOutcome {
 /// can reset that account's password. In environments where non-operators can read the logs,
 /// close it with `PASSWORD_RESET_CONSOLE_LINK_ENABLED=false`.
 enum ResetLinkDelivery {
-    Email(SmtpServerConfig),
+    Email(MailRoute),
     Console,
 }
 
@@ -90,8 +90,8 @@ pub struct PasswordResetService {
     sign_out_everywhere: Arc<SignOutEverywhere>,
     /// Checks and replaces the password (policy, hash, conditional write, history).
     passwords: Arc<PasswordReplacement>,
-    system_settings: Arc<SystemSettingsService>,
-    mailer: Arc<dyn Mailer>,
+    /// Sends through the tenant's mail route.
+    mailer: Arc<TenantMailer>,
     rate_limiter: Arc<dyn LoginRateLimiter>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
@@ -108,8 +108,7 @@ impl PasswordResetService {
         reset_tokens: Arc<dyn PasswordResetTokenRepository>,
         sign_out_everywhere: Arc<SignOutEverywhere>,
         passwords: Arc<PasswordReplacement>,
-        system_settings: Arc<SystemSettingsService>,
-        mailer: Arc<dyn Mailer>,
+        mailer: Arc<TenantMailer>,
         rate_limiter: Arc<dyn LoginRateLimiter>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
@@ -121,7 +120,6 @@ impl PasswordResetService {
             reset_tokens,
             sign_out_everywhere,
             passwords,
-            system_settings,
             mailer,
             rate_limiter,
             audit,
@@ -183,12 +181,8 @@ impl PasswordResetService {
         // with the **requested tenant's** value since the user isn't resolved yet (the home tenant's value is checked again after).
         // ⚠ The mail channel is also decided by **the login screen's tenant** (ADR-0058 §8). Deciding by the home tenant
         //   after looking up the user would leak the user's existence through the "unavailable / accepted" difference.
-        let delivery = match self
-            .system_settings
-            .smtp_server_for(tenant.tenant_id())
-            .await
-        {
-            Ok(Some(server)) => ResetLinkDelivery::Email(server),
+        let delivery = match self.mailer.route_for(tenant.tenant_id()).await {
+            Ok(Some(route)) => ResetLinkDelivery::Email(route),
             Ok(None) => match self.console_link_delivery(tenant.tenant_id()).await {
                 Some(delivery) => delivery,
                 None => return RequestResetOutcome::Unavailable,
@@ -300,7 +294,7 @@ impl PasswordResetService {
             self.console_base_url, user.tenant_id, token
         );
         match delivery {
-            ResetLinkDelivery::Email(server) => {
+            ResetLinkDelivery::Email(route) => {
                 let mail = OutgoingEmail {
                     to: user.email.clone(),
                     subject: "パスワード再設定のご案内 / Password reset".to_string(),
@@ -319,7 +313,7 @@ impl PasswordResetService {
                         expires_at.to_rfc3339()
                     ),
                 };
-                if let Err(e) = self.mailer.send(&server, &mail).await {
+                if let Err(e) = self.mailer.send(&route, &mail).await {
                     // PII such as the destination is not logged. The response stays Accepted (enumeration prevention).
                     tracing::warn!(error = %e, "password reset email delivery failed");
                 }

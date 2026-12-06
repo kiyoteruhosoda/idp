@@ -188,7 +188,7 @@ pub(super) fn members(base: &Base, ground: &Groundwork) -> Members {
         ..
     } = ground.foundation.core_parts.clone();
     let SettingsAndKeys {
-        system_settings,
+        tenant_mailer,
         account_note_repository,
         ..
     } = ground.foundation.settings_and_keys.clone();
@@ -201,8 +201,7 @@ pub(super) fn members(base: &Base, ground: &Groundwork) -> Members {
         user_permissions.clone(),
         // When a guest is suspended, revoke refresh tokens for that tenant (MT24).
         refresh_tokens.clone(),
-        system_settings.clone(),
-        Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
+        tenant_mailer,
         audit.clone(),
         clock.clone(),
         tenant_settings.clone(),

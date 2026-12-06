@@ -16,12 +16,13 @@
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::system_settings::SystemSettingsService;
+use crate::application::tenant_mailer::TenantMailer;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::id_generator::IdGenerator;
 use crate::domain::login_identifier::LoginIdentifierType;
-use crate::domain::mailer::{Mailer, OutgoingEmail};
+use crate::domain::mailer::OutgoingEmail;
 use crate::domain::repositories::{UserAuthenticatorRepository, UserRepository};
 use crate::domain::sms::{OutgoingSms, SmsSender};
 use crate::domain::user_authenticator::{
@@ -125,8 +126,10 @@ pub struct IssuedRecoveryCodes {
 pub struct AuthenticatorManagementService {
     authenticators: Arc<dyn UserAuthenticatorRepository>,
     users: Arc<dyn UserRepository>,
+    /// Gateway settings for SMS.
     system_settings: Arc<SystemSettingsService>,
-    mailer: Arc<dyn Mailer>,
+    /// Sends the email one-time code through the home tenant's mail route.
+    mailer: Arc<TenantMailer>,
     /// Port for sending SMS (AP13). Gateway connection info is taken from system settings for each send.
     sms: Arc<dyn SmsSender>,
     audit: Arc<AuditService>,
@@ -140,7 +143,7 @@ impl AuthenticatorManagementService {
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
         system_settings: Arc<SystemSettingsService>,
-        mailer: Arc<dyn Mailer>,
+        mailer: Arc<TenantMailer>,
         sms: Arc<dyn SmsSender>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,

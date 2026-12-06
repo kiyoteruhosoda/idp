@@ -98,9 +98,7 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         tenant_settings,
         ..
     } = ground.foundation.core_parts.clone();
-    let SettingsAndKeys {
-        system_settings, ..
-    } = ground.foundation.settings_and_keys.clone();
+    let SettingsAndKeys { tenant_mailer, .. } = ground.foundation.settings_and_keys.clone();
     let PasswordRules {
         passwords,
         authenticators,
@@ -111,8 +109,7 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         reset_tokens.clone(),
         sign_out_everywhere.clone(),
         passwords,
-        system_settings.clone(),
-        Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
+        tenant_mailer,
         Arc::new(InMemoryLoginRateLimiter::new(
             PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS,
             time::Duration::minutes(PASSWORD_RESET_RATE_LIMIT_WINDOW_MINUTES),

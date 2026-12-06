@@ -16,12 +16,12 @@
 
 use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::system_settings::SystemSettingsService;
+use crate::application::tenant_mailer::TenantMailer;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
-use crate::domain::mailer::{Mailer, OutgoingEmail};
+use crate::domain::mailer::OutgoingEmail;
 use crate::domain::message::MessageKey;
 use crate::domain::repositories::{
     RefreshTokenRepository, TenantMembershipRepository, UserPermissionRepository, UserRepository,
@@ -84,8 +84,8 @@ pub struct InvitationService {
     /// Used to revoke that tenant's refresh tokens when a guest is suspended (MT24).
     refresh_tokens: Arc<dyn RefreshTokenRepository>,
     /// Source of SMTP connection info (MT14 system settings; changes at runtime, so looked up for each send).
-    system_settings: Arc<SystemSettingsService>,
-    mailer: Arc<dyn Mailer>,
+    /// Sends through the inviting tenant's mail route.
+    mailer: Arc<TenantMailer>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     /// Resolution of settings tenants can override (ADR-0058). Looked up every time.
@@ -101,8 +101,7 @@ impl InvitationService {
         memberships: Arc<dyn TenantMembershipRepository>,
         permissions: Arc<dyn UserPermissionRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
-        system_settings: Arc<SystemSettingsService>,
-        mailer: Arc<dyn Mailer>,
+        mailer: Arc<TenantMailer>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         settings: Arc<dyn EffectiveTenantSettings>,
@@ -113,7 +112,6 @@ impl InvitationService {
             memberships,
             permissions,
             refresh_tokens,
-            system_settings,
             mailer,
             audit,
             clock,
@@ -255,8 +253,8 @@ impl InvitationService {
         expires_at: OffsetDateTime,
     ) -> bool {
         // The invitation arrives under the inviting tenant's name (ADR-0058 §8).
-        let server = match self.system_settings.smtp_server_for(host_id).await {
-            Ok(Some(server)) => server,
+        let route = match self.mailer.route_for(host_id).await {
+            Ok(Some(route)) => route,
             Ok(None) => return false,
             Err(e) => {
                 tracing::warn!(error = %e, "failed to load SMTP settings; invitation falls back to manual token delivery");
@@ -284,7 +282,7 @@ impl InvitationService {
                 expires_at.to_rfc3339()
             ),
         };
-        match self.mailer.send(&server, &mail).await {
+        match self.mailer.send(&route, &mail).await {
             Ok(()) => true,
             Err(e) => {
                 tracing::warn!(error = %e, "invitation email delivery failed; falling back to manual token delivery");

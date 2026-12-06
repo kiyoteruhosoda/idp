@@ -1,3 +1,10 @@
+## 2026-12-06（組織の経路でメールを送る部分を 1 つの部品に寄せる。task #1194 の ⑥）
+
+- メールの確認・招待・パスワードのリセット・メールの使い捨て番号の 4 か所が写して持っていた「組織のメールの経路を引く →
+  送る」を `tenant_mailer::TenantMailer` に寄せた。経路が無いとき・送れなかったときの扱いはメールごとのまま。動きは
+  変えていない。コンストラクタの引数は `EmailVerificationService` 8 → 7、`InvitationService` 10 → 9、
+  `PasswordResetService` 11 → 10（`AuthenticatorManagementService` は SMS の設定にシステム設定を使うので 8 のまま）。
+
 ## 2026-12-06（利用者の管理の「MFA の削除」「パスワードの再発行」を部品に寄せる。task #1194 の ④）
 
 - 管理者の「MFA の削除」が持っていた TOTP・パスキー・登録簿をまとめて外す手順を `second_factor_removal::SecondFactorRemoval`

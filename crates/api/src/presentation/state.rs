@@ -102,6 +102,7 @@ use crate::application::sso_restore::SsoRestorer;
 use crate::application::step_up::StepUpService;
 use crate::application::stop_announcement::StopAnnouncementService;
 use crate::application::system_settings::SystemSettingsService;
+use crate::application::tenant_mailer::TenantMailer;
 use crate::application::tenant_management::TenantManagementService;
 use crate::application::tenant_resolution::TenantResolutionService;
 use crate::application::token::{TokenClientVerifier, TokenLifetimes, TokenService};

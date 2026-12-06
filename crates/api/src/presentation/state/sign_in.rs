@@ -29,9 +29,7 @@ pub(super) fn registration(base: &Base, ground: &Groundwork) -> Registration {
         tenant_settings,
         ..
     } = ground.foundation.core_parts.clone();
-    let SettingsAndKeys {
-        system_settings, ..
-    } = ground.foundation.settings_and_keys.clone();
+    let SettingsAndKeys { tenant_mailer, .. } = ground.foundation.settings_and_keys.clone();
     let PasswordRules {
         password_policy, ..
     } = ground.password_rules.clone();
@@ -56,8 +54,7 @@ pub(super) fn registration(base: &Base, ground: &Groundwork) -> Registration {
     let email_verification = Arc::new(EmailVerificationService::new(
         users.clone(),
         Arc::new(SqlxEmailVerificationTokenRepository::new(pool.clone())),
-        system_settings.clone(),
-        Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
+        tenant_mailer,
         audit.clone(),
         clock.clone(),
         tenant_settings.clone(),
