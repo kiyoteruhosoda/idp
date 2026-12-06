@@ -64,6 +64,8 @@ impl AuditLogSink for DiscardingSink {
 struct FakeSessions {
     row: Mutex<SsoSession>,
     step_ups: Mutex<Vec<Vec<AuthenticationMethod>>>,
+    /// The user store wired to the same service (tests read its failure counter here).
+    users: Arc<FakeUsers>,
 }
 #[async_trait]
 impl SsoSessionRepository for FakeSessions {
@@ -104,17 +106,25 @@ impl SsoSessionRepository for FakeSessions {
     }
 }
 
-struct FakeUsers;
+/// Counts the failures recorded for the user (task #1207 item 6: step-up failures count toward the lock).
+#[derive(Default)]
+struct FakeUsers {
+    failures: Mutex<i32>,
+}
 #[async_trait]
 impl UserRepository for FakeUsers {
-    /// This test does not go through the sign-in failure path (SEC13 verification is in login / mfa_login).
     async fn record_login_failure(
         &self,
         _id: Uuid,
         _lockout: crate::domain::authentication_policy::LockoutPolicy,
         _now: time::OffsetDateTime,
     ) -> DomainResult<crate::domain::user::LoginFailureRecord> {
-        unreachable!()
+        let mut failures = self.failures.lock().unwrap();
+        *failures += 1;
+        Ok(crate::domain::user::LoginFailureRecord {
+            failed_login_count: *failures,
+            locked_until: None,
+        })
     }
     async fn create(&self, _u: &User) -> DomainResult<()> {
         unreachable!()
@@ -305,14 +315,16 @@ fn build_service_with(
     ceremony_user: Result<Uuid, ()>,
     settings: Arc<dyn EffectiveTenantSettings>,
 ) -> (StepUpService, Arc<FakeSessions>) {
+    let users = Arc::new(FakeUsers::default());
     let sessions = Arc::new(FakeSessions {
         row: Mutex::new(session),
         step_ups: Mutex::new(Vec::new()),
+        users: users.clone(),
     });
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
     let service = StepUpService::new(
         sessions.clone(),
-        Arc::new(FakeUsers),
+        users,
         Arc::new(FakeTotp {
             confirmed: has_totp,
         }),
@@ -540,11 +552,10 @@ fn totp_step_up(code: &str, password: &str) -> StepUpVerifyCommand {
     }
 }
 
-/// Current behaviour: a TOTP whose registry row is **suspended** still passes the step-up (the step-up reads
-/// the secret directly and does not look at the registry). The sign-in second step (`SecondFactorCheck`,
-/// via `is_blocked_in_registry`) refuses the same TOTP.
+/// Task #1207 item 6: a TOTP whose registry row is **suspended** does not pass the step-up (same as the
+/// sign-in second step, which refuses it through `is_blocked_in_registry`), and the try is counted.
 #[tokio::test]
-async fn a_step_up_accepts_a_totp_suspended_in_the_registry() {
+async fn a_step_up_refuses_a_totp_suspended_in_the_registry() {
     let (svc, sessions) = build_service(
         session(vec![AuthenticationMethod::Password], Duration::ZERO),
         true,
@@ -562,21 +573,15 @@ async fn a_step_up_accepts_a_totp_suspended_in_the_registry() {
         )
         .await;
 
-    assert!(matches!(outcome, StepUpVerifyOutcome::Ok));
-    assert_eq!(
-        *sessions.step_ups.lock().unwrap(),
-        vec![vec![
-            AuthenticationMethod::Password,
-            AuthenticationMethod::Totp
-        ]]
-    );
+    assert!(matches!(outcome, StepUpVerifyOutcome::InvalidCredentials));
+    assert!(sessions.step_ups.lock().unwrap().is_empty());
+    assert_eq!(*sessions.users.failures.lock().unwrap(), 1);
 }
 
-/// Current behaviour: a wrong TOTP code (and a wrong password) in a step-up is refused but **not counted** as a
-/// sign-in failure. `FakeUsers::record_login_failure` and `update_login_state` panic, so reaching either
-/// would fail this test.
+/// Task #1207 item 6: a wrong TOTP code and a wrong password in a step-up count toward the same lock as a
+/// wrong password at sign-in.
 #[tokio::test]
-async fn a_wrong_step_up_code_or_password_is_not_counted_as_a_failure() {
+async fn a_wrong_step_up_code_or_password_is_counted_as_a_failure() {
     let (svc, sessions) = service(
         session(vec![AuthenticationMethod::Password], Duration::ZERO),
         true,
@@ -598,6 +603,7 @@ async fn a_wrong_step_up_code_or_password_is_not_counted_as_a_failure() {
         StepUpVerifyOutcome::InvalidCredentials
     ));
     assert!(sessions.step_ups.lock().unwrap().is_empty());
+    assert_eq!(*sessions.users.failures.lock().unwrap(), 2);
 }
 
 // ── Identity verification with a passkey (T38. Extends the scope of ADR-0040 decision 2 to step-up) ──────
