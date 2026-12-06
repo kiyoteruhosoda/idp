@@ -101,7 +101,7 @@ async fn a_wrong_current_password_is_audited_and_saves_nothing() {
     );
     assert!(!password_was_changed(&w));
     assert_eq!(w.trail(), ["login.failed invalid_current_password"]);
-    assert_eq!(w.failed_count(), 2);
+    assert_eq!(w.failed_count(), 3, "counted like a wrong password");
 }
 
 #[tokio::test]
@@ -194,52 +194,70 @@ async fn change_to_consent_screen(w: &SignInWorld, current_password: &str) -> St
     }
 }
 
-/// Task #1207 item 2: when the policy allows the sign-in, a user with a confirmed TOTP finishes the forced
-/// change with the password alone. An SSO session is created with only `pwd`; the second step is skipped.
-/// (The portal and the admin console send a TOTP user to their second step after the change.)
+/// Task #1207 item 2: a user with a confirmed TOTP goes to the second step after the forced change even
+/// when the policy allows a single factor (same as the portal and the admin console). The password is saved,
+/// no SSO session is created yet.
 #[tokio::test]
-async fn task_1207_item_2_a_totp_user_skips_the_second_step_when_the_policy_allows() {
+async fn a_totp_user_goes_to_the_second_step_even_when_the_policy_allows() {
     let w = must_change();
     w.give_totp();
-    assert_eq!(
-        change_to_consent_screen(&w, PASSWORD).await,
-        "ConsentRequired"
-    );
+    assert_eq!(change_to_consent_screen(&w, PASSWORD).await, "MfaRequired");
     assert!(password_was_changed(&w));
-    assert_eq!(w.sso_sessions_created(), 1);
-    assert_eq!(w.last_sso_methods(), [AuthenticationMethod::Password]);
-    assert_eq!(
-        w.trail(),
-        ["password.changed", "sso_session.created", "login.succeeded"]
-    );
+    assert_eq!(w.sso_sessions_created(), 0);
+    assert_eq!(w.trail(), ["password.changed"]);
+    assert_eq!(w.failed_count(), 2, "not cleared before the second step");
 }
 
-/// Task #1207 items 5 and 13: a successful forced change does not reset the failure counter
-/// (the portal and the admin console reset it when the sign-in completes).
+/// Task #1207 item 13: a forced change that completes the sign-in clears the failure counter (same as the
+/// portal and the admin console).
 #[tokio::test]
-async fn task_1207_item_13_a_successful_change_keeps_the_failure_counter() {
+async fn a_successful_change_clears_the_failure_counter() {
     let w = must_change();
     assert_eq!(
         change_to_consent_screen(&w, PASSWORD).await,
         "ConsentRequired"
     );
     assert_eq!(w.sso_sessions_created(), 1);
-    assert_eq!(w.failed_count(), 2);
+    assert_eq!(w.failed_count(), 0);
 }
 
-/// Task #1207 item 5: wrong current passwords are not counted, so the account never locks here
-/// (the portal and the admin console count them toward the lock). Ten wrong tries leave the counter as is.
+/// Task #1207 item 5: wrong current passwords count toward the lock like a wrong password at sign-in, and
+/// the account locks at the limit (same as the portal and the admin console).
 #[tokio::test]
-async fn task_1207_item_5_wrong_current_passwords_never_lock_the_account() {
+async fn wrong_current_passwords_are_counted_and_lock_at_the_limit() {
     let w = must_change();
-    for _ in 0..crate::application::sign_in_fakes::MAX_FAILED_ATTEMPTS {
+    w.edit_user(|u| u.failed_login_count = 0);
+    for _ in 1..crate::application::sign_in_fakes::MAX_FAILED_ATTEMPTS {
         assert_eq!(
             change(&w, "wrong", NEW_PASSWORD).await,
             "InvalidCurrentPassword"
         );
     }
-    assert_eq!(w.failed_count(), 2);
-    assert_eq!(w.user().locked_until, None);
+    let last = change(&w, "wrong", NEW_PASSWORD).await;
+    assert_ne!(last, "InvalidCurrentPassword", "the last try locks");
+    assert_eq!(
+        w.failed_count(),
+        crate::application::sign_in_fakes::MAX_FAILED_ATTEMPTS
+    );
+    assert!(w.user().locked_until.is_some());
+    assert_eq!(
+        w.trail().last().map(String::as_str),
+        Some("login.locked too_many_failures")
+    );
+    assert!(!password_was_changed(&w));
+}
+
+/// Task #1207 item 5: a locked account is refused before the current password is checked, so the
+/// change cannot go on while locked.
+#[tokio::test]
+async fn a_locked_account_is_refused_before_the_current_password_is_checked() {
+    let w = must_change();
+    w.edit_user(|u| u.locked_until = Some(now() + time::Duration::hours(1)));
+    let outcome = change_to_consent_screen(&w, PASSWORD).await;
+    assert_ne!(outcome, "ConsentRequired");
+    assert_eq!(w.trail(), ["login.locked account_locked"]);
+    assert!(!password_was_changed(&w));
+    assert_eq!(w.sso_sessions_created(), 0);
 }
 
 /// Task #1207 item 5: a CSRF mismatch on the forced change is audited as a failed sign-in with the user
