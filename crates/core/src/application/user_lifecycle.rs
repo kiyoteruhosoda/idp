@@ -15,21 +15,17 @@
 use crate::application::account_setup::{AccountSetupLinkIssuer, SetupLink};
 use crate::application::admin_request::AdminRequest;
 use crate::application::audit::AuditService;
-use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::PasswordReplacement;
+use crate::application::second_factor_removal::{RemovedSecondFactors, SecondFactorRemoval};
 use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::message::MessageKey;
-use crate::domain::password::PasswordHasher;
-use crate::domain::repositories::{
-    RefreshTokenRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
-    WebAuthnCredentialRepository,
-};
+use crate::domain::repositories::{RefreshTokenRepository, UserRepository};
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
-use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::values::{
     validate_display_name, validate_email, validate_preferred_username, UserStatus,
 };
@@ -111,20 +107,16 @@ fn internal(e: crate::domain::error::DomainError) -> UserLifecycleError {
 }
 
 pub struct UserLifecycleService {
-    /// Authenticator registry (AP9). MFA removal also revokes on the registry side. Only revocation is needed,
-    /// so it takes the repository directly rather than the whole admin use case.
-    authenticators: Arc<dyn UserAuthenticatorRepository>,
     users: Arc<dyn UserRepository>,
     /// Ends every session and token on reissue, disabling and MFA removal.
     sign_out_everywhere: Arc<SignOutEverywhere>,
     /// Token reissue and the count shown before it (ADR-0047) drop or count only refresh tokens.
     refresh_tokens: Arc<dyn RefreshTokenRepository>,
-    totp_secrets: Arc<dyn TotpSecretRepository>,
-    webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
-    hasher: Arc<dyn PasswordHasher>,
-    /// Held to push the hash retired by a password reissue onto the history (AP7). Without it,
-    /// right after reissue -> the user changes it, **they could change back to the pre-reissue password**.
-    password_policy: Arc<PasswordPolicyService>,
+    /// MFA removal: the TOTP secret, the passkeys and the registry rows together.
+    second_factors: Arc<SecondFactorRemoval>,
+    /// Password reissue. It also pushes the retired hash onto the history (AP7); without that, right after
+    /// a reissue the user could change back to the pre-reissue password.
+    passwords: Arc<PasswordReplacement>,
     audit: Arc<AuditService>,
     /// Issues a link handed to the user on every reissue (ADR-0062).
     account_setup: Arc<AccountSetupLinkIssuer>,
@@ -134,27 +126,21 @@ pub struct UserLifecycleService {
 impl UserLifecycleService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
-        authenticators: Arc<dyn UserAuthenticatorRepository>,
         users: Arc<dyn UserRepository>,
         sign_out_everywhere: Arc<SignOutEverywhere>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
-        totp_secrets: Arc<dyn TotpSecretRepository>,
-        webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
-        hasher: Arc<dyn PasswordHasher>,
-        password_policy: Arc<PasswordPolicyService>,
+        second_factors: Arc<SecondFactorRemoval>,
+        passwords: Arc<PasswordReplacement>,
         audit: Arc<AuditService>,
         account_setup: Arc<AccountSetupLinkIssuer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            authenticators,
             users,
             sign_out_everywhere,
             refresh_tokens,
-            totp_secrets,
-            webauthn_credentials,
-            hasher,
-            password_policy,
+            second_factors,
+            passwords,
             audit,
             account_setup,
             clock,
@@ -532,36 +518,14 @@ impl UserLifecycleService {
         let user = self.find_home_user(tenant, target).await?;
         self.ensure_not_self(user.id, actor)?;
 
-        // To return "how many were removed", check whether TOTP exists before deleting (delete is idempotent and returns no count).
-        let totp_removed = self
-            .totp_secrets
-            .find_by_user_id(user.id)
-            .await
-            .map_err(internal)?
-            .is_some();
-        if totp_removed {
-            self.totp_secrets.delete(user.id).await.map_err(internal)?;
-        }
-        let passkeys_removed = self
-            .webauthn_credentials
-            .delete_all_for_user(user.id)
+        let RemovedSecondFactors {
+            totp_removed,
+            passkeys_removed,
+        } = self
+            .second_factors
+            .remove_all(user.id, self.clock.now())
             .await
             .map_err(internal)?;
-
-        // Also revoke the authenticator registry (AP9) in the same operation. If missed, authenticators supposed to be removed
-        // remain in the list, and old batches of recovery codes stay alive (= one could get in with the old paper).
-        let now = self.clock.now();
-        for authenticator_type in [
-            AuthenticatorType::Totp,
-            AuthenticatorType::WebAuthn,
-            AuthenticatorType::RecoveryCode,
-            AuthenticatorType::EmailOtp,
-        ] {
-            self.authenticators
-                .revoke_all_of_type(user.id, authenticator_type, now)
-                .await
-                .map_err(internal)?;
-        }
 
         // If revocation fails, do not return success (the lost device's session would survive). Do not audit either.
         self.revoke_credentials_strict(&user).await?;
@@ -601,12 +565,11 @@ impl UserLifecycleService {
         //    stop working", so it is better that the replacing value itself is not known.
         //    The user sets it again via the setup link.
         let unknown_password = crypto::random_token(GENERATED_PASSWORD_BYTES);
-        let password_hash = self.hasher.hash(&unknown_password).map_err(internal)?;
         // Replacement conditioned on the current hash (AP7). Returning success after losing would leave the generated
         // password handed to the admin not actually set (the value told to the user would be a lie).
         let replaced = self
-            .users
-            .reset_password_forced(user.id, &user.password_hash, &password_hash)
+            .passwords
+            .replace_by_admin(user, &unknown_password)
             .await
             .map_err(internal)?;
         if !replaced {
@@ -614,9 +577,6 @@ impl UserLifecycleService {
                 "api-user-password-changed-concurrently",
             )));
         }
-        self.password_policy
-            .record_change(user.tenant_id, user.id, &user.password_hash)
-            .await;
         // Revoke sessions and tokens issued under the old credentials (not fail-open: failures are only logged.
         // The password has already been updated, and signing in with the old password is impossible).
         self.revoke_credentials(user).await;

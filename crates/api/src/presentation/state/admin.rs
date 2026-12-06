@@ -116,7 +116,7 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
         ..
     } = ground.foundation.settings_and_keys.clone();
     let PasswordRules {
-        password_policy,
+        passwords,
         account_setup_links,
         ..
     } = ground.password_rules.clone();
@@ -139,14 +139,15 @@ pub(super) fn users_admin(base: &Base, ground: &Groundwork) -> UsersAdmin {
     // User lifecycle operations by an admin (ADR-0009 §5, MT21). Password reissue, disable and MFA reset
     // revoke that user's sessions and tokens.
     let users_lifecycle = Arc::new(UserLifecycleService::new(
-        authenticator_repository.clone(),
         users.clone(),
         sign_out_everywhere.clone(),
         refresh_tokens.clone(),
-        totp_secrets.clone(),
-        webauthn_credentials.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        Arc::new(SecondFactorRemoval::new(
+            totp_secrets.clone(),
+            webauthn_credentials.clone(),
+            authenticator_repository.clone(),
+        )),
+        passwords.clone(),
         audit.clone(),
         account_setup_links.clone(),
         clock.clone(),

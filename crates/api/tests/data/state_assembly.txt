@@ -129,6 +129,6 @@ letuser_permissions:Arc<dynUserPermissionRepository>=Arc::new(CachedUserPermissi
 letuserinfo=Arc::new(UserInfoService::new(users.clone(),access_tokens.clone(),dpop.clone(),config.issuer().to_string()))
 letusers=Arc::new(SqlxUserRepository::new(pool.clone()))
 letusers_admin=Arc::new(UserManagementService::new(users.clone(),tenant_memberships.clone(),hasher.clone(),account_setup_links.clone(),account_note_repository.clone(),audit.clone(),clock.clone(),ids.clone()))
-letusers_lifecycle=Arc::new(UserLifecycleService::new(authenticator_repository.clone(),users.clone(),sign_out_everywhere.clone(),refresh_tokens.clone(),totp_secrets.clone(),webauthn_credentials.clone(),hasher.clone(),password_policy.clone(),audit.clone(),account_setup_links.clone(),clock.clone()))
+letusers_lifecycle=Arc::new(UserLifecycleService::new(users.clone(),sign_out_everywhere.clone(),refresh_tokens.clone(),Arc::new(SecondFactorRemoval::new(totp_secrets.clone(),webauthn_credentials.clone(),authenticator_repository.clone())),passwords.clone(),audit.clone(),account_setup_links.clone(),clock.clone()))
 letwebauthn=Arc::new(WebAuthnService::new(config.public_web_base_url()))
 letwebauthn_credentials=Arc::new(SqlxWebAuthnCredentialRepository::new(pool.clone()))

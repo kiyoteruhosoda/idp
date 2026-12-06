@@ -7,11 +7,13 @@ use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::password::PasswordHasher as PasswordHasherTrait;
 use crate::domain::refresh_token::RefreshToken;
 use crate::domain::repositories::{
-    AuditLogSink, AuthorizationCodeRepository, SsoSessionRepository,
+    AuditLogSink, AuthorizationCodeRepository, SsoSessionRepository, TotpSecretRepository,
+    UserAuthenticatorRepository, WebAuthnCredentialRepository,
 };
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::totp_secret::TotpSecret;
+use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::webauthn_credential::WebAuthnCredential;
 use async_trait::async_trait;
 use std::sync::Mutex;
@@ -526,7 +528,6 @@ fn fixture() -> Fixture {
     let setup_tokens =
         Arc::new(crate::application::account_setup::testing::FakeSetupTokens::default());
     let svc = UserLifecycleService::new(
-        Arc::new(FakeAuthenticators::default()),
         users.clone(),
         Arc::new(SignOutEverywhere::new(
             sso.clone(),
@@ -535,19 +536,25 @@ fn fixture() -> Fixture {
             announcer.clone(),
         )),
         refresh.clone(),
-        totp.clone(),
-        passkeys.clone(),
-        Arc::new(PlainHasher),
-        Arc::new(
-            crate::application::password_policy::PasswordPolicyService::without_history(
-                crate::application::tenant_settings::testing::tenant_settings_with_global(&[(
-                    "PASSWORD_HISTORY_COUNT",
-                    "0",
-                )]),
-                Arc::new(PlainHasher),
-                Arc::new(FixedClock(now())),
+        Arc::new(SecondFactorRemoval::new(
+            totp.clone(),
+            passkeys.clone(),
+            Arc::new(FakeAuthenticators::default()),
+        )),
+        Arc::new(PasswordReplacement::new(
+            users.clone(),
+            Arc::new(PlainHasher),
+            Arc::new(
+                crate::application::password_policy::PasswordPolicyService::without_history(
+                    crate::application::tenant_settings::testing::tenant_settings_with_global(&[(
+                        "PASSWORD_HISTORY_COUNT",
+                        "0",
+                    )]),
+                    Arc::new(PlainHasher),
+                    Arc::new(FixedClock(now())),
+                ),
             ),
-        ),
+        )),
         audit,
         crate::application::account_setup::testing::link_issuer(
             setup_tokens.clone(),

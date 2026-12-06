@@ -120,7 +120,8 @@ AuthSession（集約ルート。フィールドは非公開）
 | 2 段目の番号の照合（TOTP・回復コード・ワンタイムコード。OIDC のサインインと、ポータル・管理画面の両方）と、直接のサインイン（ポータル・管理画面）でパスワードの後に渡す署名付きの札。札にはどちらの入口のものかが入り、片方の札はもう片方で通らない。間違いを数えるのは前半と同じ `CredentialCheck::count_failure`。OIDC の 2 段目とパスキーのサインインも、回数制限は `CredentialCheck::admit` を通る | `second_factor_check::SecondFactorCheck` |
 | 認証が成立した後（SSO の確立 → 認証の記録 → 同意 → code 発行）。ポータルと管理画面は認可の流れを持たないので、SSO の確立（`establish_sso`）だけを使う | `sign_in_completion::SignInCompletion` |
 | 全端末からのサインアウト（SSO セッションを消す → リフレッシュトークンを失効 → 未使用の認可コードを失効。3 つとも必ず試す）。呼び出し元ごとの違いは `SessionToKeep`（本人のパスワード変更だけ今のセッションを残す）と `sign_out`／`sign_out_or_fail`（失敗を記録して進むか、最初の失敗を返すか）で表す。失効のあとで RP へ「止めた」と知らせる（`sign_out_or_fail` は全部失効できたときだけ）。監査は呼び出し元に残す | `sign_out_everywhere::SignOutEverywhere` |
-| パスワードの置き換え（方針で確かめる → ハッシュ → 読んだときのハッシュのままなら書き換え → 履歴に残す）。本人の変更・OIDC／ポータル／管理画面の強制変更・リセットのリンクの 5 か所が使う。書き換えに負けたとき（同時に別の変更が入ったとき）に何と返すかは入口ごとに違うので、呼び出し元が決める | `password_replacement::PasswordReplacement` |
+| パスワードの置き換え（方針で確かめる → ハッシュ → 読んだときのハッシュのままなら書き換え → 履歴に残す）。本人の変更・OIDC／ポータル／管理画面の強制変更・リセットのリンクの 5 か所が使う。書き換えに負けたとき（同時に別の変更が入ったとき）に何と返すかは入口ごとに違うので、呼び出し元が決める。管理者の再発行（方針を見ず、次に変更が要る印を付ける）も `replace_by_admin` で使う | `password_replacement::PasswordReplacement` |
+| 利用者の 2 段目の認証をすべて外す（TOTP・パスキー・登録簿の行。登録簿には回復コードとメールの使い捨て番号も入る）。一部だけ外すと古い回復コードなどが使えたまま残るので、まとめて外す | `second_factor_removal::SecondFactorRemoval` |
 | code の発行と、アプリの利用可否の判定（ADR-0054） | `code_issuance::CodeIssuanceService` |
 | トークンの署名（今の署名鍵とそのアルゴリズム・種類ごとの `typ`・テナントごとの `iss`・種類ごとの有効期間 `TokenLifetimes`）。`/token` の 3 つのグラントと、SSO から換える管理トークンが使う。時計は持たない（呼び出し元が 1 回取った「今」を使う） | `token_signer::TokenSigner` |
 | `/token` のクライアントの確かめ（client_id を決める → 有効なクライアントか → 認証 → 失敗を監査）。3 つのグラントが使う | `token::TokenClientVerifier` |
