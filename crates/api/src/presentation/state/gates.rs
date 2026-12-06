@@ -29,7 +29,9 @@ pub(super) fn password_rules(base: &Base, foundation: &Foundation) -> PasswordRu
         ..
     } = foundation.core_parts.clone();
     let SettingsAndKeys {
-        system_settings, ..
+        system_settings,
+        tenant_mailer,
+        ..
     } = foundation.settings_and_keys.clone();
     // Whether to use the breach check is decided per tenant (`PASSWORD_BREACH_CHECK_ENABLED`; ADR-0058), so
     // the checker is always built. Outbound traffic only happens when validating for tenants that enabled it.
@@ -68,7 +70,7 @@ pub(super) fn password_rules(base: &Base, foundation: &Foundation) -> PasswordRu
         authenticator_repository.clone(),
         users.clone(),
         system_settings.clone(),
-        Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
+        tenant_mailer,
         Arc::new(crate::infrastructure::sms::HttpSmsGateway::with_trust(
             config.outbound_trust(),
         )),

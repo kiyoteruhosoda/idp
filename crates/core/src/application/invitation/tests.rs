@@ -1,9 +1,10 @@
 use super::*;
 use crate::application::admin_request::AdminRequest;
+use crate::application::system_settings::SystemSettingsService;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::AuditEvent;
 use crate::domain::error::{DomainError, Result as DomainResult};
-use crate::domain::mailer::SmtpServerConfig;
+use crate::domain::mailer::{Mailer, SmtpServerConfig};
 use crate::domain::repositories::{AuditLogSink, SystemSettingsRepository};
 use crate::domain::system_setting::SystemSetting;
 use crate::domain::tenant::TenantId;
@@ -496,8 +497,7 @@ fn service_with_users(
         memberships,
         permissions,
         refresh_tokens,
-        system_settings,
-        mailer,
+        Arc::new(TenantMailer::new(system_settings, mailer)),
         audit,
         Arc::new(FixedClock(now())),
         crate::application::tenant_settings::testing::tenant_settings_with_global(&[(
@@ -934,8 +934,10 @@ async fn accept_rejects_expired_token() {
         memberships.clone(),
         Arc::new(FakePermissions::default()),
         Arc::new(FakeRefreshTokens::default()),
-        system_settings,
-        Arc::new(FakeMailer::default()),
+        Arc::new(TenantMailer::new(
+            system_settings,
+            Arc::new(FakeMailer::default()),
+        )),
         audit,
         Arc::new(FixedClock(now())),
         // The global value stays 1 hour; only the inviting host tenant sets 0 seconds (the expiry value is the host's).

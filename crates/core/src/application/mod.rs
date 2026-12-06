@@ -83,6 +83,7 @@ pub mod sso_restore;
 pub mod step_up;
 pub mod stop_announcement;
 pub mod system_settings;
+pub mod tenant_mailer;
 pub mod tenant_management;
 pub mod tenant_resolution;
 pub mod tenant_settings;

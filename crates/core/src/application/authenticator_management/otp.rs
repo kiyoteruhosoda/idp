@@ -19,9 +19,9 @@ impl AuthenticatorManagementService {
 
         // Authenticators belong to the user and are managed by the home tenant (ADR-0009). Codes are also
         // sent through the home tenant's channel (ADR-0058 §8). Not decided by the login screen's tenant (guest membership).
-        let server = self
-            .system_settings
-            .smtp_server_for(user.tenant_id)
+        let route = self
+            .mailer
+            .route_for(user.tenant_id)
             .await
             .map_err(|e| AuthenticatorManagementError::Internal(e.to_string()))?
             .ok_or(AuthenticatorManagementError::MailUnavailable)?;
@@ -69,7 +69,7 @@ impl AuthenticatorManagementService {
             ),
         };
         self.mailer
-            .send(&server, &mail)
+            .send(&route, &mail)
             .await
             .map_err(|e| AuthenticatorManagementError::Internal(e.to_string()))?;
 

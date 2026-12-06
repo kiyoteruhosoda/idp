@@ -300,6 +300,7 @@ pub(super) fn core_parts(base: &Base, repos: &Repositories) -> CoreParts {
 #[derive(Clone)]
 pub(super) struct SettingsAndKeys {
     pub(super) system_settings: Arc<SystemSettingsService>,
+    pub(super) tenant_mailer: Arc<TenantMailer>,
     pub(super) keys: Arc<KeyService>,
     pub(super) security_alerts: Arc<dyn SecurityAlertSink>,
     pub(super) webauthn: Arc<WebAuthnService>,
@@ -335,6 +336,12 @@ pub(super) fn settings_and_keys(
         audit.clone(),
         clock.clone(),
     ));
+    // Every mail that goes out through a tenant's mail route (verification, invitation, password reset, email
+    // one-time code; ADR-0058 §8).
+    let tenant_mailer = Arc::new(TenantMailer::new(
+        system_settings.clone(),
+        Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
+    ));
     let keys = Arc::new(KeyService::new(
         signing_keys.clone(),
         clock.clone(),
@@ -353,6 +360,7 @@ pub(super) fn settings_and_keys(
         Arc::new(SqlxAccountNoteRepository::new(pool.clone(), ids.clone()));
     SettingsAndKeys {
         system_settings,
+        tenant_mailer,
         keys,
         security_alerts,
         webauthn,
