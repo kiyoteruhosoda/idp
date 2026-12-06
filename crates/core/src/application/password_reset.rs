@@ -359,7 +359,6 @@ impl PasswordResetService {
     /// Consumes the token and sets a new password. On success, revokes all of the user's SSO sessions,
     /// refresh tokens and unconsumed authorization codes (a forgotten-password reset may involve leaked
     /// credentials).
-    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn reset_password(
         &self,
         tenant: TenantContext,
