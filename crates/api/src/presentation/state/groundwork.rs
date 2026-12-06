@@ -270,12 +270,14 @@ pub(super) fn core_parts(base: &Base, repos: &Repositories) -> CoreParts {
                     pool.clone(),
                 ),
             ),
-            Arc::new(SqlxSystemSettingsRepository::new(pool.clone())),
-            tenant_settings_fallback,
-            Arc::new(InMemoryTtlCache::new(
-                time_from_std(config.tenant_cache_ttl()),
-                clock.clone(),
-            )),
+            crate::application::tenant_settings::WholeIdpSettings::new(
+                Arc::new(SqlxSystemSettingsRepository::new(pool.clone())),
+                tenant_settings_fallback,
+                Arc::new(InMemoryTtlCache::new(
+                    time_from_std(config.tenant_cache_ttl()),
+                    clock.clone(),
+                )),
+            ),
             Arc::new(InMemoryTtlCache::new(
                 time_from_std(config.tenant_cache_ttl()),
                 clock.clone(),
@@ -334,7 +336,6 @@ pub(super) fn settings_and_keys(
         *config.key_encryption_key(),
         config.deployment_state(),
         audit.clone(),
-        clock.clone(),
     ));
     // Every mail that goes out through a tenant's mail route (verification, invitation, password reset, email
     // one-time code; ADR-0058 §8).

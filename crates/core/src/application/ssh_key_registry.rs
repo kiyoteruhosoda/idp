@@ -16,22 +16,21 @@
 //! Only organizations that enabled the feature can register keys, so notifications have no separate on/off.
 
 use crate::application::audit::{AuditService, RequestContext};
+use crate::application::signed_in_session::SignedInSessions;
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::error::DomainError;
-use crate::domain::repositories::{SsoSessionRepository, UserRepository, UserSshKeyRepository};
+use crate::domain::repositories::UserSshKeyRepository;
 use crate::domain::security_alert::{SecurityAlert, SecurityAlertKind, SecurityAlertSink};
 use crate::domain::ssh_key::{
     normalize_ssh_key_name, DistributedSshKey, SshKeyRejection, SshPublicKey, UserSshKey,
     MAX_SSH_KEYS_PER_USER,
 };
-use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
-use crate::domain::user_device::passkey_verified_recently;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -93,26 +92,19 @@ pub enum SshKeyDistributionError {
 
 pub struct SshKeyRegistryService {
     keys: Arc<dyn UserSshKeyRepository>,
-    sso_sessions: Arc<dyn SsoSessionRepository>,
-    users: Arc<dyn UserRepository>,
+    /// The person on the current session, and whether they verified with a passkey just now.
+    signed_in: Arc<SignedInSessions>,
     settings: Arc<dyn EffectiveTenantSettings>,
     alerts: Arc<dyn SecurityAlertSink>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
 }
 
-/// The authenticated current session and user.
-struct ActiveSession {
-    session: SsoSession,
-    user: User,
-}
-
 impl SshKeyRegistryService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         keys: Arc<dyn UserSshKeyRepository>,
-        sso_sessions: Arc<dyn SsoSessionRepository>,
-        users: Arc<dyn UserRepository>,
+        signed_in: Arc<SignedInSessions>,
         settings: Arc<dyn EffectiveTenantSettings>,
         alerts: Arc<dyn SecurityAlertSink>,
         audit: Arc<AuditService>,
@@ -120,8 +112,7 @@ impl SshKeyRegistryService {
     ) -> Self {
         Self {
             keys,
-            sso_sessions,
-            users,
+            signed_in,
             settings,
             alerts,
             audit,
@@ -136,7 +127,7 @@ impl SshKeyRegistryService {
         sso_session_id: &str,
     ) -> SshKeyOverviewOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return SshKeyOverviewOutcome::SessionExpired,
             Err(e) => return SshKeyOverviewOutcome::Internal(e),
@@ -160,7 +151,7 @@ impl SshKeyRegistryService {
             Ok(keys) => keys,
             Err(e) => return SshKeyOverviewOutcome::Internal(e.to_string()),
         };
-        let passkey_fresh = match self.passkey_is_fresh(&active.session, now).await {
+        let passkey_fresh = match self.signed_in.passkey_is_fresh(&active.session, now).await {
             Ok(fresh) => fresh,
             Err(e) => return SshKeyOverviewOutcome::Internal(e.to_string()),
         };
@@ -182,7 +173,7 @@ impl SshKeyRegistryService {
         ctx: &RequestContext,
     ) -> RegisterSshKeyOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return RegisterSshKeyOutcome::SessionExpired,
             Err(e) => return RegisterSshKeyOutcome::Internal(e),
@@ -201,7 +192,7 @@ impl SshKeyRegistryService {
         let Some(name) = normalize_ssh_key_name(name) else {
             return RegisterSshKeyOutcome::InvalidName;
         };
-        match self.passkey_is_fresh(&active.session, now).await {
+        match self.signed_in.passkey_is_fresh(&active.session, now).await {
             Ok(true) => {}
             Ok(false) => return RegisterSshKeyOutcome::PasskeyRequired,
             Err(e) => return RegisterSshKeyOutcome::Internal(e.to_string()),
@@ -269,12 +260,12 @@ impl SshKeyRegistryService {
         ctx: &RequestContext,
     ) -> RevokeSshKeyOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return RevokeSshKeyOutcome::SessionExpired,
             Err(e) => return RevokeSshKeyOutcome::Internal(e),
         };
-        match self.passkey_is_fresh(&active.session, now).await {
+        match self.signed_in.passkey_is_fresh(&active.session, now).await {
             Ok(true) => {}
             Ok(false) => return RevokeSshKeyOutcome::PasskeyRequired,
             Err(e) => return RevokeSshKeyOutcome::Internal(e.to_string()),
@@ -343,37 +334,6 @@ impl SshKeyRegistryService {
             .list_distributable(tenant.tenant_id())
             .await
             .map_err(|e| SshKeyDistributionError::Internal(e.to_string()))
-    }
-
-    /// Whether within 5 minutes of verifying oneself with a passkey (same check as device registration. ADR-0071).
-    async fn passkey_is_fresh(
-        &self,
-        session: &SsoSession,
-        now: OffsetDateTime,
-    ) -> Result<bool, DomainError> {
-        let verified_at = self
-            .sso_sessions
-            .passkey_verified_at(&session.session_hash)
-            .await?;
-        Ok(passkey_verified_recently(session, verified_at, now))
-    }
-
-    async fn active_session(
-        &self,
-        sso_session_id: &str,
-        now: OffsetDateTime,
-    ) -> Result<Option<ActiveSession>, String> {
-        let hash = crypto::sha256_hex(sso_session_id);
-        let session = match self.sso_sessions.find_by_hash(&hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s,
-            Ok(_) => return Ok(None),
-            Err(e) => return Err(e.to_string()),
-        };
-        match self.users.find_by_id(session.user_id).await {
-            Ok(Some(user)) if user.is_active() => Ok(Some(ActiveSession { session, user })),
-            Ok(_) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
     }
 
     #[expect(clippy::too_many_arguments, reason = "legacy")]

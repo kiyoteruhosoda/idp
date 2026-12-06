@@ -194,7 +194,6 @@ fn harness() -> Harness {
         [3u8; 32],
         DeploymentState::default(),
         audit.clone(),
-        clock.clone(),
     ));
     let service = AuthenticatorManagementService::new(
         registry.clone(),

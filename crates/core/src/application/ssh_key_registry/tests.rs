@@ -1,7 +1,9 @@
 use super::*;
 use crate::application::tenant_settings::testing::{audit, tenant_settings, CapturingSink};
 use crate::domain::error::Result as DomainResult;
+use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use crate::domain::ssh_key::testing::{ecdsa_sk_line, ed25519_file_line, ed25519_sk_line};
+use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
 use crate::domain::values::{AuthenticationMethod, UserStatus};
 use async_trait::async_trait;
@@ -233,8 +235,7 @@ fn harness(enabled: bool, methods: Vec<AuthenticationMethod>, auth_age: Duration
     let audit_events = Arc::new(CapturingSink::default());
     let service = SshKeyRegistryService::new(
         keys.clone(),
-        sessions.clone(),
-        Arc::new(FakeUsers),
+        Arc::new(SignedInSessions::new(sessions.clone(), Arc::new(FakeUsers))),
         settings.service.clone(),
         alerts.clone(),
         audit(audit_events.clone()),

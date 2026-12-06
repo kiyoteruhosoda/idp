@@ -19,6 +19,7 @@
 //! There is no way to refuse here, and it shouldn't. Failures are returned as errors and web logs them.
 
 use crate::application::audit::{AuditService, RequestContext};
+use crate::application::signed_in_session::{SignedInSession, SignedInSessions};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -28,13 +29,13 @@ use crate::domain::repositories::{
     RefreshTokenRepository, SsoSessionRepository, UserDeviceRepository, UserRepository,
 };
 use crate::domain::security_alert::{SecurityAlert, SecurityAlertKind, SecurityAlertSink};
-use crate::domain::sso_session::{self, SsoSession};
+use crate::domain::sso_session;
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
 use crate::domain::user_device::{
-    normalize_device_name, passkey_verified_recently, unused_device_cutoff, CountryCode, DeviceRef,
-    UserDevice, OBSERVATION_WINDOW_SECS,
+    normalize_device_name, unused_device_cutoff, CountryCode, DeviceRef, UserDevice,
+    OBSERVATION_WINDOW_SECS,
 };
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
@@ -117,12 +118,9 @@ pub struct DeviceRegistryService {
     alerts: Arc<dyn SecurityAlertSink>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
-}
-
-/// The current authenticated session and user.
-struct ActiveSession {
-    session: SsoSession,
-    user: User,
+    /// The person on the current session, and whether they verified with a passkey just now (shared with the
+    /// SSH key screen).
+    signed_in: SignedInSessions,
 }
 
 impl DeviceRegistryService {
@@ -138,6 +136,7 @@ impl DeviceRegistryService {
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
+            signed_in: SignedInSessions::new(sso_sessions.clone(), users.clone()),
             devices,
             sso_sessions,
             users,
@@ -249,7 +248,7 @@ impl DeviceRegistryService {
         device_token: Option<&str>,
     ) -> DeviceOverviewOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return DeviceOverviewOutcome::SessionExpired,
             Err(e) => return DeviceOverviewOutcome::Internal(e),
@@ -263,7 +262,7 @@ impl DeviceRegistryService {
             .as_ref()
             .and_then(|c| devices.iter().find(|d| &d.device == c))
             .map(|d| d.id);
-        let passkey_fresh = match self.passkey_is_fresh(&active.session, now).await {
+        let passkey_fresh = match self.signed_in.passkey_is_fresh(&active.session, now).await {
             Ok(fresh) => fresh,
             Err(e) => return DeviceOverviewOutcome::Internal(e.to_string()),
         };
@@ -296,7 +295,7 @@ impl DeviceRegistryService {
         ctx: &RequestContext,
     ) -> RegisterDeviceOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return RegisterDeviceOutcome::SessionExpired,
             Err(e) => return RegisterDeviceOutcome::Internal(e),
@@ -307,7 +306,7 @@ impl DeviceRegistryService {
         let Some(name) = normalize_device_name(name) else {
             return RegisterDeviceOutcome::InvalidName;
         };
-        match self.passkey_is_fresh(&active.session, now).await {
+        match self.signed_in.passkey_is_fresh(&active.session, now).await {
             Ok(true) => {}
             Ok(false) => return RegisterDeviceOutcome::PasskeyRequired,
             Err(e) => return RegisterDeviceOutcome::Internal(e.to_string()),
@@ -360,7 +359,7 @@ impl DeviceRegistryService {
         ctx: &RequestContext,
     ) -> RevokeDeviceOutcome {
         let now = self.clock.now();
-        let active = match self.active_session(sso_session_id, now).await {
+        let active = match self.signed_in.find(sso_session_id, now).await {
             Ok(Some(active)) => active,
             Ok(None) => return RevokeDeviceOutcome::SessionExpired,
             Err(e) => return RevokeDeviceOutcome::Internal(e),
@@ -447,7 +446,7 @@ impl DeviceRegistryService {
     /// Ends the current user's login states created on that device (excluding the session being viewed now).
     async fn end_device_sessions(
         &self,
-        active: &ActiveSession,
+        active: &SignedInSession,
         device: &DeviceRef,
         now: OffsetDateTime,
     ) -> Result<usize, DomainError> {
@@ -471,37 +470,6 @@ impl DeviceRegistryService {
             ended += 1;
         }
         Ok(ended)
-    }
-
-    /// Whether within 5 minutes after verifying with a passkey (right after a passkey login or passkey step-up).
-    async fn passkey_is_fresh(
-        &self,
-        session: &SsoSession,
-        now: OffsetDateTime,
-    ) -> Result<bool, DomainError> {
-        let verified_at = self
-            .sso_sessions
-            .passkey_verified_at(&session.session_hash)
-            .await?;
-        Ok(passkey_verified_recently(session, verified_at, now))
-    }
-
-    async fn active_session(
-        &self,
-        sso_session_id: &str,
-        now: OffsetDateTime,
-    ) -> Result<Option<ActiveSession>, String> {
-        let hash = crypto::sha256_hex(sso_session_id);
-        let session = match self.sso_sessions.find_by_hash(&hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s,
-            Ok(_) => return Ok(None),
-            Err(e) => return Err(e.to_string()),
-        };
-        match self.users.find_by_id(session.user_id).await {
-            Ok(Some(user)) if user.is_active() => Ok(Some(ActiveSession { session, user })),
-            Ok(_) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
     }
 
     /// Sends an alert (when alerts are enabled in the home tenant, or the organization is limited to registered devices. task #916).

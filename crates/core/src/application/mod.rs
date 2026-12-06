@@ -78,6 +78,7 @@ pub mod sign_in_completion;
 pub(crate) mod sign_in_fakes;
 pub mod sign_in_history;
 pub mod sign_out_everywhere;
+pub mod signed_in_session;
 pub mod ssh_key_registry;
 pub mod sso_restore;
 pub mod step_up;

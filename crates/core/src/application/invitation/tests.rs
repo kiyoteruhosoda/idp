@@ -490,7 +490,6 @@ fn service_with_users(
         TEST_KEY,
         DeploymentState::default(),
         audit.clone(),
-        Arc::new(FixedClock(now())),
     ));
     InvitationService::new(
         Arc::new(FakeUsers { users }),
@@ -925,7 +924,6 @@ async fn accept_rejects_expired_token() {
         TEST_KEY,
         DeploymentState::default(),
         audit.clone(),
-        Arc::new(FixedClock(now())),
     ));
     let svc = InvitationService::new(
         Arc::new(FakeUsers {
