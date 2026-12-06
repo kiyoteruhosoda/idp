@@ -110,6 +110,23 @@ pub async fn continue_sso(
             crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
         )
             .into_response(),
+        // An authentication policy refused (task #1207 item 1). Nothing goes to the ACS.
+        InternalSamlResumeResponse::PolicyDenied => (
+            state
+                .set_cookies()
+                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
+                .into_headers(),
+            refused_page(&messages, "login-error-policy-denied"),
+        )
+            .into_response(),
+        InternalSamlResumeResponse::StrongerSignInRequired => (
+            state
+                .set_cookies()
+                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
+                .into_headers(),
+            refused_page(&messages, "saml-error-stronger-sign-in-required"),
+        )
+            .into_response(),
         InternalSamlResumeResponse::Expired => {
             let set_cookies = state
                 .set_cookies()
@@ -129,6 +146,16 @@ pub async fn continue_sso(
 /// external `/assets/auto-submit.js`; nothing inline is used).
 fn acs_form_action_csp(acs_url: &str) -> String {
     crate::security_headers::form_action_csp_for(acs_url)
+}
+
+/// The page shown when an authentication policy refuses the sign-in to the SP (403).
+fn refused_page(messages: &Messages, message_key: &str) -> Response {
+    let body = render(&MessagePage {
+        lang: messages.lang(),
+        title: messages.get("saml-continue-title"),
+        message: messages.get(message_key),
+    });
+    (StatusCode::FORBIDDEN, Html(body)).into_response()
 }
 
 fn expired_page(messages: &Messages) -> Response {

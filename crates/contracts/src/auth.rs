@@ -235,6 +235,12 @@ pub enum InternalSamlResumeResponse {
     /// web refuses on the same screen as the OIDC path and expires the `saml_request_id` cookie (the progress state
     /// was already consumed on the api side).
     ApplicationNotPermitted { application_name: String },
+    /// An authentication policy denies this sign-in to this app. ⚠ **Does not POST to the ACS.** web refuses with
+    /// the policy-denied message and expires the `saml_request_id` cookie (task #1207 item 1).
+    PolicyDenied,
+    /// An authentication policy needs a second factor or a specific method this SSO session did not use.
+    /// ⚠ **Does not POST to the ACS.** web explains it and expires the `saml_request_id` cookie (task #1207 item 1).
+    StrongerSignInRequired,
     /// The handle or progress state is invalid, expired or used (start over from the SP).
     Expired,
     /// api internal error.

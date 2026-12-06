@@ -30,6 +30,8 @@ use uuid::Uuid;
 pub enum PolicyAudience<'a> {
     /// The client that sent the OIDC authorization request (evaluated after translating it to an application).
     OidcClient(&'a str),
+    /// The SAML service provider an assertion is about to be issued to (its row id; task #1207 item 1).
+    SamlServiceProvider(Uuid),
     /// Outside an authorization request (external IdP linking started from the admin console, portal or account settings).
     /// There is no target, so policies with `application_ids` do not match.
     Unaddressed,
@@ -74,6 +76,11 @@ impl AuthenticationPolicyGate {
                     .policy_target_for_oidc_client(query.tenant_id, client_id)
                     .await?
             }
+            PolicyAudience::SamlServiceProvider(service_provider_id) => self
+                .applications
+                .resolve_for_saml_service_provider(query.tenant_id, service_provider_id)
+                .await?
+                .map(|application| application.id),
             PolicyAudience::Unaddressed => None,
         };
         let default_effect = self.settings.policy_default_effect(query.tenant_id).await?;

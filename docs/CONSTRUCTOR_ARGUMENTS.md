@@ -12,7 +12,7 @@ core で印の残るコンストラクタは 2026-12-06 時点で 43 個で、�
 | `StepUpService` | 12 | TOTP の照合が `SecondFactorCheck` に似るが、回復コード・使い捨て番号を受けない、と違う。寄せると動きが変わる。登録簿で止めた TOTP を断る・間違いを数えるのはサインインと同じ（task #1207 の 6。数えるのは `CredentialCheck`） |
 | `ExternalLoginService` | 13 | OIDC と SAML の戻りに同じ「申し込みを引いて消費・期限・同じブラウザか」があるが、同じサービスの中なので引数は減らない。外部 IdP のサインインという 1 つの流れ |
 | `AuthorizeService` | 9 | SSO から戻ったときの「同意 → 記録 → code 発行」は後半に似るが、`prompt=consent`・`prompt=none` と記録する認証時刻がわざと違う |
-| `SamlSsoService` | 10 | 署名鍵・発行者 URL・利用者は応答の組み立てだけで使うが、1 つの流れ |
+| `SamlSsoService` | 11 | 署名鍵・発行者 URL・利用者は応答の組み立てだけで使うが、1 つの流れ。認証の方針（task #1207 の 1）も応答を作る前の 1 段 |
 | `SessionKeyBindingService` | 10 | 寿命の決め方（設定＋登録端末）と盗まれたときの対応（終わらせる＋知らせる）は ADR-0074 の 1 つの規則 |
 | `DeviceGate` | 8 | 「要求の端末」と「要求の国」はいつも一緒だが、画面側の別々の口で、まとめても 1 減るだけ |
 | `DeviceEnrollmentService` | 8 | 登録の後半が `device_registry` に似るが、衝突を無視・知らせを必ず送る・監査の組織が違う、とわざと違う |
