@@ -155,6 +155,44 @@ async fn a_missing_registry_row_does_not_block() {
     );
 }
 
+/// Task #1193: deleting or re-registering a TOTP keeps the earlier rows as `revoked` (same `created_at` here,
+/// so the decision can't lean on the order). They are not the TOTP the user has now, so the current one is
+/// not blocked.
+#[tokio::test]
+async fn revoked_rows_of_earlier_totps_do_not_block_the_current_one() {
+    for current in [AuthenticatorStatus::Active, AuthenticatorStatus::Pending] {
+        let repo = FakeRegistry(vec![
+            row(AuthenticatorType::Totp, AuthenticatorStatus::Revoked, None),
+            row(AuthenticatorType::Totp, AuthenticatorStatus::Revoked, None),
+            row(AuthenticatorType::Totp, current, None),
+        ]);
+        assert!(
+            !is_blocked_in_registry(&repo, user(), AuthenticatorType::Totp, None)
+                .await
+                .unwrap(),
+            "{current} next to revoked rows should not block"
+        );
+    }
+}
+
+/// Task #1193: a suspended current TOTP stays blocked next to revoked rows of earlier ones.
+#[tokio::test]
+async fn a_suspended_current_totp_is_blocked_next_to_earlier_revoked_rows() {
+    let repo = FakeRegistry(vec![
+        row(AuthenticatorType::Totp, AuthenticatorStatus::Revoked, None),
+        row(
+            AuthenticatorType::Totp,
+            AuthenticatorStatus::Suspended,
+            None,
+        ),
+    ]);
+    assert!(
+        is_blocked_in_registry(&repo, user(), AuthenticatorType::Totp, None)
+            .await
+            .unwrap()
+    );
+}
+
 /// A user can have several passkeys. Stopping one must leave the others usable.
 #[tokio::test]
 async fn stopping_one_passkey_leaves_the_others_usable() {

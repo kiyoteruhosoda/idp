@@ -16,6 +16,7 @@ use crate::domain::repositories::{
 };
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
+use crate::domain::user_authenticator::{AuthenticatorStatus, UserAuthenticator};
 use crate::domain::values::UserStatus;
 use crate::domain::{auth_session, authorization_request};
 use crate::infrastructure::repositories::in_memory_auth_session::InMemoryAuthSessions;
@@ -108,16 +109,27 @@ impl crate::domain::repositories::AuthenticationPolicyRepository for FakePolicie
     }
 }
 
-/// Fake authenticator registry. Leaves everything to the default implementation (not found) and only blocks `create`.
-/// Reproduces the path of users without recovery codes or email OTP.
-struct FakeAuthenticators;
+/// Fake authenticator registry. Lists the rows a test put in `rows` (none by default), leaves the rest to the
+/// default implementation (not found) and only blocks `create`. Reproduces the path of users without recovery
+/// codes or email OTP.
+#[derive(Default)]
+struct FakeAuthenticators {
+    rows: Mutex<Vec<UserAuthenticator>>,
+}
 #[async_trait]
 impl UserAuthenticatorRepository for FakeAuthenticators {
-    async fn create(
-        &self,
-        _a: &crate::domain::user_authenticator::UserAuthenticator,
-    ) -> DomainResult<()> {
+    async fn create(&self, _a: &UserAuthenticator) -> DomainResult<()> {
         unreachable!()
+    }
+    async fn list_for_user(&self, user_id: Uuid) -> DomainResult<Vec<UserAuthenticator>> {
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| a.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -327,6 +339,7 @@ struct Harness {
     service: MfaLoginService,
     users: Arc<FakeUsers>,
     totp_secrets: Arc<FakeTotpSecrets>,
+    authenticators: Arc<FakeAuthenticators>,
     sso_sessions: Arc<FakeSsoSessions>,
     sink: Arc<CapturingSink>,
     tenant: TenantContext,
@@ -418,9 +431,10 @@ impl Harness {
             std::time::Duration::from_secs(60),
         ));
 
+        let authenticators = Arc::new(FakeAuthenticators::default());
         let service = MfaLoginService::new(
             Arc::new(SecondFactorCheck::new(
-                Arc::new(FakeAuthenticators),
+                authenticators.clone(),
                 totp_secrets.clone(),
                 clock.clone(),
                 TEST_KEY,
@@ -461,10 +475,35 @@ impl Harness {
             service,
             users,
             totp_secrets,
+            authenticators,
             sso_sessions,
             sink,
             tenant,
             user_id,
+        }
+    }
+
+    /// Puts the user's TOTP rows into the registry, oldest first. Deleting or re-registering a TOTP keeps
+    /// the earlier rows as `revoked`, so a user who re-registered has e.g. `[Revoked, Active]`.
+    fn give_totp_registry_rows(&self, statuses: &[AuthenticatorStatus]) {
+        let mut rows = self.authenticators.rows.lock().unwrap();
+        for (n, status) in statuses.iter().enumerate() {
+            let created_at = now() - Duration::minutes((statuses.len() - n) as i64);
+            rows.push(UserAuthenticator {
+                id: Uuid::now_v7(),
+                user_id: self.user_id,
+                authenticator_type: AuthenticatorType::Totp,
+                status: *status,
+                label: String::new(),
+                secret_encrypted: None,
+                target: None,
+                confirmed_at: Some(created_at),
+                last_used_at: None,
+                expires_at: None,
+                revoked_at: (*status == AuthenticatorStatus::Revoked).then_some(created_at),
+                created_at,
+                updated_at: created_at,
+            });
         }
     }
 
@@ -624,4 +663,45 @@ async fn the_sso_session_lives_as_long_as_the_home_tenant_says() {
         created[0].absolute_expires_at,
         now() + Duration::seconds(1200)
     );
+}
+
+/// Task #1193: deleting or re-registering a TOTP keeps the earlier registry rows as `revoked`. They are not
+/// the TOTP the user has now, so the newly registered TOTP passes the second step.
+#[tokio::test]
+async fn a_new_totp_passes_after_an_earlier_one_was_deleted() {
+    let h = Harness::new(100, 10);
+    h.give_totp_registry_rows(&[
+        AuthenticatorStatus::Revoked,
+        AuthenticatorStatus::Revoked,
+        AuthenticatorStatus::Active,
+    ]);
+    assert!(
+        matches!(
+            h.verify(&current_totp_code()).await,
+            MfaLoginOutcome::Success { .. }
+        ),
+        "the current TOTP must pass next to rows of deleted ones"
+    );
+    assert_eq!(h.sso_sessions.created.lock().unwrap().len(), 1);
+    assert_eq!(h.user().failed_login_count, 0);
+}
+
+/// Task #1193: a TOTP suspended in the registry stays refused, also next to rows of earlier deleted ones.
+#[tokio::test]
+async fn a_suspended_totp_stays_refused_after_an_earlier_one_was_deleted() {
+    let h = Harness::new(100, 10);
+    h.give_totp_registry_rows(&[AuthenticatorStatus::Revoked, AuthenticatorStatus::Suspended]);
+    assert!(matches!(
+        h.verify(&current_totp_code()).await,
+        MfaLoginOutcome::InvalidCode
+    ));
+    assert_eq!(h.user().failed_login_count, 1);
+    assert_eq!(
+        h.audit_reasons()
+            .iter()
+            .filter(|r| *r == "invalid_totp")
+            .count(),
+        1
+    );
+    assert!(h.sso_sessions.created.lock().unwrap().is_empty());
 }

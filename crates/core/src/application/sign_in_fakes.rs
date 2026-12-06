@@ -66,6 +66,9 @@ pub const USERNAME: &str = "user";
 pub const RECOVERY_CODE: &str = "recovery-code-1";
 /// Key that encrypts the TOTP secret (the services' `key_encryption_key`).
 pub const KEY_ENCRYPTION_KEY: [u8; 32] = [3u8; 32];
+/// The confirmed TOTP secret [`FakeTotpSecrets`] holds (codes for it come from
+/// [`SignInWorld::current_totp_code`]).
+pub const TOTP_SECRET_BYTES: [u8; 20] = [5u8; 20];
 /// Signing key of the second-step ticket in these tests.
 pub const TICKET_SECRET: [u8; 32] = [7u8; 32];
 /// The built-in `LOGIN_MAX_FAILED_ATTEMPTS`: the failure that reaches this count locks the account.
@@ -236,7 +239,7 @@ impl UserRepository for FakeUsers {
 }
 
 /// TOTP store holding at most one confirmed secret (a real encrypted secret, so the portal's
-/// second-factor check can decrypt it; no code typed in a test matches it).
+/// second-factor check can decrypt it; only [`SignInWorld::current_totp_code`] matches it).
 #[derive(Default)]
 pub struct FakeTotpSecrets {
     pub confirmed_for: Mutex<Option<Uuid>>,
@@ -252,7 +255,7 @@ impl TotpSecretRepository for FakeTotpSecrets {
         }
         Ok(Some(TotpSecret {
             user_id,
-            secret_encrypted: crypto::encrypt(&[5u8; 20], &KEY_ENCRYPTION_KEY).unwrap(),
+            secret_encrypted: crypto::encrypt(&TOTP_SECRET_BYTES, &KEY_ENCRYPTION_KEY).unwrap(),
             confirmed_at: Some(now()),
             created_at: now(),
             updated_at: now(),
@@ -266,15 +269,27 @@ impl TotpSecretRepository for FakeTotpSecrets {
     }
 }
 
-/// Authenticator registry that accepts [`RECOVERY_CODE`] once (when `recovery_code_left` is set).
+/// Authenticator registry that accepts [`RECOVERY_CODE`] once (when `recovery_code_left` is set) and
+/// lists the rows a test put in `rows` (empty by default: no registry rows at all).
 #[derive(Default)]
 pub struct FakeAuthenticators {
     pub recovery_code_left: AtomicBool,
+    pub rows: Mutex<Vec<UserAuthenticator>>,
 }
 #[async_trait]
 impl UserAuthenticatorRepository for FakeAuthenticators {
     async fn create(&self, _a: &UserAuthenticator) -> DomainResult<()> {
         unreachable!()
+    }
+    async fn list_for_user(&self, user_id: Uuid) -> DomainResult<Vec<UserAuthenticator>> {
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| a.user_id == user_id)
+            .cloned()
+            .collect())
     }
     async fn consume_single_use(
         &self,
@@ -710,6 +725,46 @@ impl SignInWorld {
 
     pub fn give_totp(&self) {
         *self.totp_secrets.confirmed_for.lock().unwrap() = Some(self.user().id);
+    }
+
+    /// Puts the user's TOTP rows into the registry, oldest first. Deleting or re-registering a TOTP keeps
+    /// the earlier rows as `revoked`, so a user who re-registered has e.g. `[Revoked, Active]`.
+    pub fn give_totp_registry_rows(&self, statuses: &[AuthenticatorStatus]) {
+        let user_id = self.user().id;
+        let mut rows = self.authenticators.rows.lock().unwrap();
+        for (n, status) in statuses.iter().enumerate() {
+            let created_at = now() - time::Duration::minutes((statuses.len() - n) as i64);
+            rows.push(UserAuthenticator {
+                id: Uuid::now_v7(),
+                user_id,
+                authenticator_type: AuthenticatorType::Totp,
+                status: *status,
+                label: String::new(),
+                secret_encrypted: None,
+                target: None,
+                confirmed_at: Some(created_at),
+                last_used_at: None,
+                expires_at: None,
+                revoked_at: (*status == AuthenticatorStatus::Revoked).then_some(created_at),
+                created_at,
+                updated_at: created_at,
+            });
+        }
+    }
+
+    /// A TOTP code for [`TOTP_SECRET_BYTES`] valid at the real time (`verify_totp_code` reads the real
+    /// clock; same parameters).
+    pub fn current_totp_code(&self) -> String {
+        totp_rs::Builder::new()
+            .with_algorithm(totp_rs::Algorithm::SHA1)
+            .with_digits(6)
+            .with_skew(1)
+            .with_step_duration(30)
+            .with_secret(&TOTP_SECRET_BYTES[..])
+            .build()
+            .expect("build TOTP")
+            .generate_current()
+            .to_string()
     }
 
     pub fn give_recovery_code(&self) {
