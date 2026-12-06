@@ -158,14 +158,11 @@ pub(super) fn password_sign_in(base: &Base, ground: &Groundwork) -> PasswordSign
     } = ground.foundation.repos.identity.clone();
     let SessionRepositories { auth_sessions, .. } = ground.foundation.repos.sessions.clone();
     let CoreParts {
-        hasher,
         audit,
         tenant_settings,
         ..
     } = ground.foundation.core_parts.clone();
-    let PasswordRules {
-        password_policy, ..
-    } = ground.password_rules.clone();
+    let PasswordRules { passwords, .. } = ground.password_rules.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
     let SignInGates {
         sign_in,
@@ -189,8 +186,7 @@ pub(super) fn password_sign_in(base: &Base, ground: &Groundwork) -> PasswordSign
         totp_secrets.clone(),
         policy_gate.clone(),
         sign_in.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        passwords,
         audit.clone(),
         clock.clone(),
         *config.csrf_secret(),
@@ -271,10 +267,8 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         ..
     } = ground.foundation.repos.identity.clone();
     let SessionRepositories { sso_sessions, .. } = ground.foundation.repos.sessions.clone();
-    let CoreParts { hasher, audit, .. } = ground.foundation.core_parts.clone();
-    let PasswordRules {
-        password_policy, ..
-    } = ground.password_rules.clone();
+    let CoreParts { audit, .. } = ground.foundation.core_parts.clone();
+    let PasswordRules { passwords, .. } = ground.password_rules.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
     let SignInGates {
         credential_check,
@@ -295,8 +289,7 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         user_permissions.clone(),
         second_factor.clone(),
         policy_gate.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        passwords.clone(),
         credential_check.clone(),
         audit.clone(),
         clock.clone(),
@@ -309,8 +302,7 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         sign_in,
         second_factor,
         policy_gate.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        passwords,
         credential_check.clone(),
         audit.clone(),
         clock.clone(),

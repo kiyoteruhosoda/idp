@@ -5,10 +5,12 @@
 //! revocation of unconsumed authorization codes, and that a failed revocation does not undo the change.
 
 use super::*;
+use crate::application::password_policy::PasswordPolicyService;
 use crate::application::sign_in_fakes::{now, FakeUsers, FixedClock, PlainHasher};
 use crate::application::tenant_settings::testing::{tenant_settings, CapturingSink};
 use crate::domain::authorization_code::{AuthorizationCode, AuthorizationCodeHash};
 use crate::domain::error::{DomainError, Result as DomainResult};
+use crate::domain::password::PasswordHasher;
 use crate::domain::refresh_token::RefreshToken;
 use crate::domain::repositories::{AuthorizationCodeRepository, RefreshTokenRepository};
 use crate::domain::sso_session::SsoSession;
@@ -259,11 +261,14 @@ fn harness() -> Harness {
             codes.clone(),
             announcer.clone(),
         )),
-        hasher.clone(),
-        Arc::new(PasswordPolicyService::without_history(
-            tenant_settings().service,
-            hasher,
-            clock.clone(),
+        Arc::new(PasswordReplacement::new(
+            users.clone(),
+            hasher.clone(),
+            Arc::new(PasswordPolicyService::without_history(
+                tenant_settings().service,
+                hasher,
+                clock.clone(),
+            )),
         )),
         Arc::new(AuditService::new(sink.clone(), clock.clone())),
         clock,

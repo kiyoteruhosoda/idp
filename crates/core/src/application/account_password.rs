@@ -6,12 +6,13 @@
 //! It is not part of an OIDC flow, so no code reissue or redirect happens (the user stays on the settings screen).
 
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::{
+    PasswordReplacement, PolicyChecks, ReplacementRefused,
+};
 use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
-use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::PasswordRejection;
 use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use std::sync::Arc;
@@ -39,8 +40,8 @@ pub struct AccountPasswordService {
     users: Arc<dyn UserRepository>,
     /// Used to sign out other devices after the change (ADR-0045).
     sign_out_everywhere: Arc<SignOutEverywhere>,
-    hasher: Arc<dyn PasswordHasher>,
-    password_policy: Arc<PasswordPolicyService>,
+    /// Checks the current password and replaces it (policy, hash, conditional write, history).
+    passwords: Arc<PasswordReplacement>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
 }
@@ -52,8 +53,7 @@ impl AccountPasswordService {
         sso_sessions: Arc<dyn SsoSessionRepository>,
         users: Arc<dyn UserRepository>,
         sign_out_everywhere: Arc<SignOutEverywhere>,
-        hasher: Arc<dyn PasswordHasher>,
-        password_policy: Arc<PasswordPolicyService>,
+        passwords: Arc<PasswordReplacement>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -61,8 +61,7 @@ impl AccountPasswordService {
             sso_sessions,
             users,
             sign_out_everywhere,
-            hasher,
-            password_policy,
+            passwords,
             audit,
             clock,
         }
@@ -90,8 +89,8 @@ impl AccountPasswordService {
 
         // 2. Re-verify the current password.
         let verified = match self
-            .hasher
-            .verify(&cmd.current_password, &user.password_hash)
+            .passwords
+            .is_current_password(&user, &cmd.current_password)
         {
             Ok(v) => v,
             Err(e) => return AccountPasswordOutcome::Internal(e.to_string()),
@@ -103,41 +102,22 @@ impl AccountPasswordService {
         // 3. Check the new password satisfies the policy (length, breached, reused; AP7),
         //    then hash and save it.
         match self
-            .password_policy
-            .validate(
-                user.tenant_id,
-                Some(user.id),
-                Some(&user.password_hash),
-                &cmd.new_password,
-            )
+            .passwords
+            .replace(&user, &cmd.new_password, PolicyChecks::All)
             .await
         {
-            Ok(Ok(())) => {}
-            Ok(Err(rejection)) => return AccountPasswordOutcome::WeakPassword(rejection),
-            Err(e) => return AccountPasswordOutcome::Internal(e.to_string()),
-        }
-        let new_hash = match self.hasher.hash(&cmd.new_password) {
-            Ok(h) => h,
-            Err(e) => return AccountPasswordOutcome::Internal(e.to_string()),
-        };
-        // Replacement conditioned on the current hash (AP7). `false` means another request changed the
-        // password between our read and write. Writing here would erase their change and push an
-        // already retired hash into the history, so make the user retry.
-        match self
-            .users
-            .update_password(user.id, &user.password_hash, &new_hash)
-            .await
-        {
-            Ok(true) => {}
-            Ok(false) => {
+            Ok(()) => {}
+            Err(ReplacementRefused::Weak(rejection)) => {
+                return AccountPasswordOutcome::WeakPassword(rejection)
+            }
+            // The write is conditioned on the hash read above (AP7). Losing means another request changed the
+            // password between our read and write, so make the user retry.
+            Err(ReplacementRefused::LostRace) => {
                 tracing::warn!("password change lost a concurrent update; asking to retry");
                 return AccountPasswordOutcome::InvalidCurrentPassword;
             }
-            Err(e) => return AccountPasswordOutcome::Internal(e.to_string()),
+            Err(ReplacementRefused::Failed(e)) => return AccountPasswordOutcome::Internal(e),
         }
-        self.password_policy
-            .record_change(user.tenant_id, user.id, &user.password_hash)
-            .await;
 
         // 4. After the change, cut off other devices and apps (ADR-0045).
         //

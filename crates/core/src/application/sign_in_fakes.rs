@@ -10,6 +10,7 @@ use crate::application::authentication_policy_gate::AuthenticationPolicyGate;
 use crate::application::code_issuance::CodeIssuanceService;
 use crate::application::passkey_assertion::PasskeyAssertionService;
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::PasswordReplacement;
 use crate::application::second_factor_check::SecondFactorCheck;
 use crate::application::sign_in_completion::SignInCompletion;
 use crate::application::tenant_settings::testing::{tenant_settings, CapturingSink};
@@ -610,6 +611,15 @@ impl SignInWorld {
             self.clock.clone(),
             self.settings.clone(),
         )
+    }
+
+    /// The shared password replacement wired to these fakes.
+    pub fn passwords(&self) -> Arc<PasswordReplacement> {
+        Arc::new(PasswordReplacement::new(
+            self.users.clone(),
+            self.hasher.clone(),
+            self.password_policy.clone(),
+        ))
     }
 
     /// The shared second step (`SecondFactorCheck`) wired to these fakes (ticket key [`TICKET_SECRET`]).

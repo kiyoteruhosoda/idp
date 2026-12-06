@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::mailer::SmtpServerConfig;
+use crate::domain::password::PasswordHasher;
 use crate::domain::refresh_token::RefreshToken;
 use crate::domain::repositories::{
     AuditLogSink, AuthorizationCodeRepository, RefreshTokenRepository, SsoSessionRepository,
@@ -525,14 +526,17 @@ fn harness_with(
             codes.clone(),
             announcer.clone(),
         )),
-        Arc::new(PlainHasher),
-        Arc::new(
-            crate::application::password_policy::PasswordPolicyService::without_history(
-                settings.service.clone(),
-                Arc::new(PlainHasher),
-                Arc::new(FixedClock),
+        Arc::new(PasswordReplacement::new(
+            users.clone(),
+            Arc::new(PlainHasher),
+            Arc::new(
+                crate::application::password_policy::PasswordPolicyService::without_history(
+                    settings.service.clone(),
+                    Arc::new(PlainHasher),
+                    Arc::new(FixedClock),
+                ),
             ),
-        ),
+        )),
         system_settings,
         mailer.clone(),
         Arc::new(CountingLimiter {

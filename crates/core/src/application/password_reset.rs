@@ -26,7 +26,9 @@
 //!   so it doesn't remain in the DB or the admin console's log screen).
 
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::{
+    PasswordReplacement, PolicyChecks, ReplacementRefused,
+};
 use crate::application::sign_out_everywhere::{SessionToKeep, SignOut, SignOutEverywhere};
 use crate::application::system_settings::SystemSettingsService;
 use crate::domain::audit::{AuditEventType, AuditResult};
@@ -35,7 +37,6 @@ use crate::domain::crypto;
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::error::DomainError;
 use crate::domain::mailer::{Mailer, OutgoingEmail, SmtpServerConfig};
-use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::PasswordRejection;
 use crate::domain::password_reset::{PasswordResetToken, ResetPurpose};
 use crate::domain::rate_limit::LoginRateLimiter;
@@ -87,8 +88,8 @@ pub struct PasswordResetService {
     reset_tokens: Arc<dyn PasswordResetTokenRepository>,
     /// Ends every session and token once the password is replaced.
     sign_out_everywhere: Arc<SignOutEverywhere>,
-    hasher: Arc<dyn PasswordHasher>,
-    password_policy: Arc<PasswordPolicyService>,
+    /// Checks and replaces the password (policy, hash, conditional write, history).
+    passwords: Arc<PasswordReplacement>,
     system_settings: Arc<SystemSettingsService>,
     mailer: Arc<dyn Mailer>,
     rate_limiter: Arc<dyn LoginRateLimiter>,
@@ -106,8 +107,7 @@ impl PasswordResetService {
         users: Arc<dyn UserRepository>,
         reset_tokens: Arc<dyn PasswordResetTokenRepository>,
         sign_out_everywhere: Arc<SignOutEverywhere>,
-        hasher: Arc<dyn PasswordHasher>,
-        password_policy: Arc<PasswordPolicyService>,
+        passwords: Arc<PasswordReplacement>,
         system_settings: Arc<SystemSettingsService>,
         mailer: Arc<dyn Mailer>,
         rate_limiter: Arc<dyn LoginRateLimiter>,
@@ -120,8 +120,7 @@ impl PasswordResetService {
             users,
             reset_tokens,
             sign_out_everywhere,
-            hasher,
-            password_policy,
+            passwords,
             system_settings,
             mailer,
             rate_limiter,
@@ -360,7 +359,6 @@ impl PasswordResetService {
     /// Consumes the token and sets a new password. On success, revokes all of the user's SSO sessions,
     /// refresh tokens and unconsumed authorization codes (a forgotten-password reset may involve leaked
     /// credentials).
-    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub async fn reset_password(
         &self,
         tenant: TenantContext,
@@ -376,8 +374,8 @@ impl PasswordResetService {
         // The requested tenant is confirmed to match the home tenant afterwards (otherwise no token is returned), so
         // what is checked here is the home tenant's policy.
         match self
-            .password_policy
-            .validate_input(tenant.tenant_id(), new_password)
+            .passwords
+            .check_input(tenant.tenant_id(), new_password)
             .await
         {
             Ok(Ok(())) => {}
@@ -414,41 +412,22 @@ impl PasswordResetService {
         // so the same rules as the change path apply. The token is already consumed, so
         // a refused user has to start over from reissue.
         match self
-            .password_policy
-            .validate_reuse(
-                user.tenant_id,
-                Some(user.id),
-                Some(&user.password_hash),
-                new_password,
-            )
+            .passwords
+            .replace(&user, new_password, PolicyChecks::ReuseOnly)
             .await
         {
-            Ok(Ok(())) => {}
-            Ok(Err(rejection)) => return ResetPasswordOutcome::WeakPassword(rejection),
-            Err(e) => return ResetPasswordOutcome::Internal(e.to_string()),
-        }
-
-        let new_hash = match self.hasher.hash(new_password) {
-            Ok(h) => h,
-            Err(e) => return ResetPasswordOutcome::Internal(e.to_string()),
-        };
-        // Replace conditioned on the current hash (AP7). `false` means another request changed the password between
-        // read and write. The token is consumed, so starting over needs a reissue.
-        match self
-            .users
-            .update_password(user.id, &user.password_hash, &new_hash)
-            .await
-        {
-            Ok(true) => {}
-            Ok(false) => {
+            Ok(()) => {}
+            Err(ReplacementRefused::Weak(rejection)) => {
+                return ResetPasswordOutcome::WeakPassword(rejection)
+            }
+            // The write is conditioned on the hash read above (AP7). Losing means another request changed the
+            // password between read and write. The token is consumed, so starting over needs a reissue.
+            Err(ReplacementRefused::LostRace) => {
                 tracing::warn!("password reset lost a concurrent update; a new link is required");
                 return ResetPasswordOutcome::InvalidOrExpired;
             }
-            Err(e) => return ResetPasswordOutcome::Internal(e.to_string()),
+            Err(ReplacementRefused::Failed(e)) => return ResetPasswordOutcome::Internal(e),
         }
-        self.password_policy
-            .record_change(user.tenant_id, user.id, &user.password_hash)
-            .await;
 
         // The person chose a password, so remove the provisional registration (ADR-0064). ⚠ If it can't be removed, don't report success
         // ——they'd be someone with a password who can't get in, and the link is already used up.

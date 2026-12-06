@@ -1,3 +1,11 @@
+## 2026-12-06（パスワードの置き換えの写しを 1 つの部品に寄せる。task #1194 の ③）
+
+- パスワードを置き換える 5 か所（本人の変更・OIDC／ポータル／管理画面の強制変更・リセットのリンク）がそれぞれ写して
+  持っていた「方針で確かめる → ハッシュ → 読んだときのハッシュのままなら書き換え → 履歴に残す」を
+  `password_replacement::PasswordReplacement` に寄せた。動き・監査・ログは変えていない（書き換えに負けたときの返し方と
+  ログの文は入口ごとのまま）。コンストラクタの引数は `AccountPasswordService` 7 → 6、`ChangePasswordService` 10 → 9、
+  `PortalLoginService` 10 → 9、`AdminLoginService` 12 → 11、`PasswordResetService` 12 → 11。
+
 ## 2026-12-05（OIDC の 2 段目とパスキーのサインインの写しを共通の部品に寄せる。task #1194 の ②）
 
 - OIDC のサインインの 2 段目（`MfaLoginService`）が写して持っていた「2 段目の番号の照合」を `SecondFactorCheck::verify`

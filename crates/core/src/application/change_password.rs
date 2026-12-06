@@ -19,7 +19,9 @@ use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
 use crate::application::mfa_login::user_has_confirmed_totp;
-use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::{
+    PasswordReplacement, PolicyChecks, ReplacementRefused,
+};
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
 };
@@ -27,7 +29,6 @@ use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
-use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
 use crate::domain::repositories::{AuthSessionRepository, TotpSecretRepository, UserRepository};
 use crate::domain::tenant_context::TenantContext;
@@ -102,8 +103,8 @@ pub struct ChangePasswordService {
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Shared tail after authentication succeeds (establishing SSO, continuing the authorization flow).
     sign_in: Arc<SignInCompletion>,
-    hasher: Arc<dyn PasswordHasher>,
-    password_policy: Arc<PasswordPolicyService>,
+    /// Checks and replaces the password (policy, hash, conditional write, history).
+    passwords: Arc<PasswordReplacement>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     csrf_secret: [u8; 32],
@@ -117,8 +118,7 @@ impl ChangePasswordService {
         totp_secrets: Arc<dyn TotpSecretRepository>,
         policy_gate: Arc<AuthenticationPolicyGate>,
         sign_in: Arc<SignInCompletion>,
-        hasher: Arc<dyn PasswordHasher>,
-        password_policy: Arc<PasswordPolicyService>,
+        passwords: Arc<PasswordReplacement>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         csrf_secret: [u8; 32],
@@ -129,8 +129,7 @@ impl ChangePasswordService {
             totp_secrets,
             policy_gate,
             sign_in,
-            hasher,
-            password_policy,
+            passwords,
             audit,
             clock,
             csrf_secret,
@@ -199,7 +198,7 @@ impl ChangePasswordService {
         };
         // Whether a change is required (forced flag, or expired. AP7). Expiry is measured by the policy
         // of the user's home tenant (ADR-0058).
-        let password_policy = match self.password_policy.policy(user.tenant_id).await {
+        let password_policy = match self.passwords.policy(user.tenant_id).await {
             Ok(policy) => policy,
             Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
         };
@@ -214,8 +213,8 @@ impl ChangePasswordService {
 
         // 5. Verify the current password.
         let verified = match self
-            .hasher
-            .verify(&cmd.current_password, &user.password_hash)
+            .passwords
+            .is_current_password(&user, &cmd.current_password)
         {
             Ok(v) => v,
             Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
@@ -238,42 +237,24 @@ impl ChangePasswordService {
         // 6. Check the new password satisfies the policy (length, breached, reused. AP7),
         //    then hash and store it.
         match self
-            .password_policy
-            .validate(
-                user.tenant_id,
-                Some(user.id),
-                Some(&user.password_hash),
-                &cmd.new_password,
-            )
+            .passwords
+            .replace(&user, &cmd.new_password, PolicyChecks::All)
             .await
         {
-            Ok(Ok(())) => {}
-            Ok(Err(rejection)) => return ChangePasswordOutcome::WeakPassword(rejection),
-            Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
-        }
-        let new_hash = match self.hasher.hash(&cmd.new_password) {
-            Ok(h) => h,
-            Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
-        };
-        // Replace conditioned on the current hash (AP7; same reason as `account_password`).
-        match self
-            .users
-            .update_password(user.id, &user.password_hash, &new_hash)
-            .await
-        {
-            Ok(true) => {}
-            Ok(false) => {
+            Ok(()) => {}
+            Err(ReplacementRefused::Weak(rejection)) => {
+                return ChangePasswordOutcome::WeakPassword(rejection)
+            }
+            // Replace conditioned on the current hash (AP7; same reason as `account_password`).
+            Err(ReplacementRefused::LostRace) => {
                 tracing::warn!(
                     correlation_id = %ctx.correlation_id,
                     "forced password change lost a concurrent update; asking to retry"
                 );
                 return ChangePasswordOutcome::InvalidCurrentPassword;
             }
-            Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
+            Err(ReplacementRefused::Failed(e)) => return ChangePasswordOutcome::Internal(e),
         }
-        self.password_policy
-            .record_change(user.tenant_id, user.id, &user.password_hash)
-            .await;
         self.audit
             .record(
                 AuditEventType::PasswordChanged,

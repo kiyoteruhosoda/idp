@@ -39,7 +39,7 @@ impl PortalLoginService {
         // it proceeds to the same follow-up as success (email verification -> TOTP gate -> SSO issuance). Checking `new_password`
         // is a full verification of the current password, so authentication strength equals normal login (no enumeration either).
         // Whether a change is required (forced flag, or expired. AP7).
-        let password_policy = match self.password_policy.policy(user.tenant_id).await {
+        let password_policy = match self.passwords.policy(user.tenant_id).await {
             Ok(policy) => policy,
             Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
         };
@@ -148,41 +148,25 @@ impl PortalLoginService {
         // For a duplicate submission (change already applied), skip saving and audit and proceed to the same follow-up as success.
         if !duplicate_submit {
             match self
-                .password_policy
-                .validate(
-                    user.tenant_id,
-                    Some(user.id),
-                    Some(&user.password_hash),
-                    &cmd.new_password,
-                )
+                .passwords
+                .replace(&user, &cmd.new_password, PolicyChecks::All)
                 .await
             {
-                Ok(Ok(())) => {}
-                Ok(Err(rejection)) => return PortalChangePasswordOutcome::WeakPassword(rejection),
-                Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
-            }
-            let new_hash = match self.hasher.hash(&cmd.new_password) {
-                Ok(h) => h,
-                Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
-            };
-            // Replace conditioned on the current hash (AP7; same as `admin_login`).
-            match self
-                .users
-                .update_password(user.id, &user.password_hash, &new_hash)
-                .await
-            {
-                Ok(true) => {}
-                Ok(false) => {
+                Ok(()) => {}
+                Err(ReplacementRefused::Weak(rejection)) => {
+                    return PortalChangePasswordOutcome::WeakPassword(rejection)
+                }
+                // Replace conditioned on the current hash (AP7; same as `admin_login`).
+                Err(ReplacementRefused::LostRace) => {
                     tracing::warn!(
                         "portal password change lost a concurrent update; asking to retry"
                     );
                     return PortalChangePasswordOutcome::InvalidCredentials;
                 }
-                Err(e) => return PortalChangePasswordOutcome::Internal(e.to_string()),
+                Err(ReplacementRefused::Failed(e)) => {
+                    return PortalChangePasswordOutcome::Internal(e)
+                }
             }
-            self.password_policy
-                .record_change(user.tenant_id, user.id, &user.password_hash)
-                .await;
             self.audit
                 .record(
                     AuditEventType::PasswordChanged,
