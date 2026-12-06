@@ -15,6 +15,18 @@ const SESSION_ID: &str = "auth-session-1";
 const CSRF_SECRET: [u8; 32] = [9u8; 32];
 const NEW_PASSWORD: &str = "a-much-longer-new-password-1";
 
+/// The shared first half of a sign-in (lock check, failure counter), wired to the same fakes.
+fn credential_check(w: &SignInWorld) -> Arc<CredentialCheck> {
+    Arc::new(CredentialCheck::new(
+        w.users.clone(),
+        Arc::new(crate::application::sign_in_fakes::NoTenantDomains),
+        w.hasher.clone(),
+        w.rate_limiter.clone(),
+        w.audit.clone(),
+        w.settings.clone(),
+    ))
+}
+
 fn service(w: &SignInWorld) -> ChangePasswordService {
     let auth_sessions = Arc::new(InMemoryAuthSessions::with(vec![awaiting_second_step(
         w.tenant.tenant_id(),
@@ -30,6 +42,7 @@ fn service(w: &SignInWorld) -> ChangePasswordService {
         w.policy_gate.clone(),
         w.sign_in(),
         w.passwords(),
+        credential_check(w),
         w.audit.clone(),
         w.clock.clone(),
         CSRF_SECRET,
@@ -69,6 +82,7 @@ async fn change(w: &SignInWorld, current_password: &str, new_password: &str) -> 
         ChangePasswordOutcome::SessionExpired => "SessionExpired".into(),
         ChangePasswordOutcome::CsrfMismatch => "CsrfMismatch".into(),
         ChangePasswordOutcome::InvalidCurrentPassword => "InvalidCurrentPassword".into(),
+        ChangePasswordOutcome::Locked => "Locked".into(),
         ChangePasswordOutcome::WeakPassword(_) => "WeakPassword".into(),
         ChangePasswordOutcome::DeviceEnrollmentRequired { .. } => "DeviceEnrollmentRequired".into(),
         ChangePasswordOutcome::Internal(e) => format!("Internal({e})"),
@@ -166,6 +180,7 @@ fn service_to_consent_screen(w: &SignInWorld) -> ChangePasswordService {
         w.policy_gate.clone(),
         w.sign_in_to_consent_screen(),
         w.passwords(),
+        credential_check(w),
         w.audit.clone(),
         w.clock.clone(),
         CSRF_SECRET,
@@ -189,6 +204,7 @@ async fn change_to_consent_screen(w: &SignInWorld, current_password: &str) -> St
         ChangePasswordOutcome::ConsentRequired { .. } => "ConsentRequired".into(),
         ChangePasswordOutcome::MfaRequired { .. } => "MfaRequired".into(),
         ChangePasswordOutcome::InvalidCurrentPassword => "InvalidCurrentPassword".into(),
+        ChangePasswordOutcome::Locked => "Locked".into(),
         ChangePasswordOutcome::Internal(e) => format!("Internal({e})"),
         _ => "Other".into(),
     }
@@ -234,7 +250,7 @@ async fn wrong_current_passwords_are_counted_and_lock_at_the_limit() {
         );
     }
     let last = change(&w, "wrong", NEW_PASSWORD).await;
-    assert_ne!(last, "InvalidCurrentPassword", "the last try locks");
+    assert_eq!(last, "Locked", "the last try locks");
     assert_eq!(
         w.failed_count(),
         crate::application::sign_in_fakes::MAX_FAILED_ATTEMPTS
@@ -254,7 +270,7 @@ async fn a_locked_account_is_refused_before_the_current_password_is_checked() {
     let w = must_change();
     w.edit_user(|u| u.locked_until = Some(now() + time::Duration::hours(1)));
     let outcome = change_to_consent_screen(&w, PASSWORD).await;
-    assert_ne!(outcome, "ConsentRequired");
+    assert_eq!(outcome, "Locked");
     assert_eq!(w.trail(), ["login.locked account_locked"]);
     assert!(!password_was_changed(&w));
     assert_eq!(w.sso_sessions_created(), 0);

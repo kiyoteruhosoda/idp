@@ -184,6 +184,7 @@ pub(super) fn password_sign_in(base: &Base, ground: &Groundwork) -> PasswordSign
         policy_gate.clone(),
         sign_in.clone(),
         passwords,
+        credential_check.clone(),
         audit.clone(),
         clock.clone(),
         *config.csrf_secret(),

@@ -11,13 +11,16 @@
 //! This service is **the issuer** of the SSO session and code, so it re-evaluates the authentication policy
 //! (user authentication & authentication policy spec §9) before issuing. `must_change_password` is set not only
 //! when creating a user with a generated password but also when **an admin reissues an existing user's password**,
-//! so "no MFA check needed after the change" does not hold. On a `require_mfa` match, a user with TOTP set up is
-//! sent to the MFA step, and one without is refused single-factor completion (same rule as LoginService; spec §24.4).
+//! so "no MFA check needed after the change" does not hold. A user with a confirmed TOTP is always sent to the MFA
+//! step (same as the portal and the admin console); on a `require_mfa` match, one without is refused
+//! single-factor completion (same rule as LoginService; spec §24.4). A wrong current password counts toward the
+//! lock and a completed sign-in clears the counter, as at every other sign-in entrance.
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
+use crate::application::credential_check::{Attempt, CredentialCheck, Refusal};
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::password_replacement::{
     PasswordReplacement, PolicyChecks, ReplacementRefused,
@@ -85,6 +88,8 @@ pub enum ChangePasswordOutcome {
     CsrfMismatch,
     /// Current password does not match.
     InvalidCurrentPassword,
+    /// The account is locked (it was locked already, or this wrong current password reached the limit).
+    Locked,
     /// The new password does not satisfy the policy (length, breached, reused. AP7).
     WeakPassword(PasswordRejection),
     /// Authentication passed, but in an organization limited to registered devices this device is not registered (task #916).
@@ -105,6 +110,8 @@ pub struct ChangePasswordService {
     sign_in: Arc<SignInCompletion>,
     /// Checks and replaces the password (policy, hash, conditional write, history).
     passwords: Arc<PasswordReplacement>,
+    /// The lock check, the failure counter and its reset, shared with the other sign-in entrances.
+    credential_check: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     csrf_secret: [u8; 32],
@@ -119,6 +126,7 @@ impl ChangePasswordService {
         policy_gate: Arc<AuthenticationPolicyGate>,
         sign_in: Arc<SignInCompletion>,
         passwords: Arc<PasswordReplacement>,
+        credential_check: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         csrf_secret: [u8; 32],
@@ -130,6 +138,7 @@ impl ChangePasswordService {
             policy_gate,
             sign_in,
             passwords,
+            credential_check,
             audit,
             clock,
             csrf_secret,
@@ -211,6 +220,21 @@ impl ChangePasswordService {
             return ChangePasswordOutcome::SessionExpired;
         }
 
+        // 4.5. A locked account cannot go on (same as the other entrances; the counter below locks it).
+        let attempt = Attempt {
+            tenant_id,
+            client_id: Some(&client_id),
+            now,
+            ctx,
+        };
+        if let Err(refusal) = self
+            .credential_check
+            .ensure_can_sign_in(&attempt, &user)
+            .await
+        {
+            return refusal_outcome(refusal);
+        }
+
         // 5. Verify the current password.
         let verified = match self
             .passwords
@@ -220,18 +244,12 @@ impl ChangePasswordService {
             Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
         };
         if !verified {
-            self.audit
-                .record(
-                    AuditEventType::LoginFailed,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(&client_id),
-                    Some("invalid_current_password"),
-                    ctx,
-                )
-                .await;
-            return ChangePasswordOutcome::InvalidCurrentPassword;
+            // Counted on the same failure counter as a wrong password at sign-in, locking at the limit.
+            return refusal_outcome(
+                self.credential_check
+                    .refuse_wrong_password(&attempt, &user, "invalid_current_password")
+                    .await,
+            );
         }
 
         // 6. Check the new password satisfies the policy (length, breached, reused. AP7),
@@ -288,34 +306,37 @@ impl ChangePasswordService {
             Ok(decision) => decision,
             Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
         };
+        if let PolicyDecision::Deny { policy_code } = &decision {
+            self.audit
+                .record(
+                    AuditEventType::LoginPolicyDenied,
+                    AuditResult::Failure,
+                    Some(tenant_id),
+                    Some(user.id),
+                    Some(&client_id),
+                    Some(&format!("policy={policy_code}")),
+                    ctx,
+                )
+                .await;
+            return ChangePasswordOutcome::PolicyDenied;
+        }
+        // A user with a confirmed TOTP goes to the second step whatever the policy says (same as the portal and
+        // the admin console): a password reissued by an admin must not be enough to sign in. The AuthSession has
+        // `authenticated_user_id` and `password_verified_at` set (equivalent to MFA pending), so it can be handed
+        // to `MfaLoginService` as-is; that service re-checks the policy with the final set of methods.
+        let has_totp = match user_has_confirmed_totp(self.totp_secrets.as_ref(), user.id).await {
+            Ok(v) => v,
+            Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
+        };
+        // When this path completes without a second factor, the only method used is the password.
+        let used = [AuthenticationMethod::Password];
         match &decision {
-            PolicyDecision::Deny { policy_code } => {
-                self.audit
-                    .record(
-                        AuditEventType::LoginPolicyDenied,
-                        AuditResult::Failure,
-                        Some(tenant_id),
-                        Some(user.id),
-                        Some(&client_id),
-                        Some(&format!("policy={policy_code}")),
-                        ctx,
-                    )
-                    .await;
-                return ChangePasswordOutcome::PolicyDenied;
+            PolicyDecision::RequireMfa { .. } | PolicyDecision::Allow { .. } if has_totp => {
+                return ChangePasswordOutcome::MfaRequired {
+                    auth_session_id: session_id.to_string(),
+                };
             }
             PolicyDecision::RequireMfa { policy_code } => {
-                let has_totp =
-                    match user_has_confirmed_totp(self.totp_secrets.as_ref(), user.id).await {
-                        Ok(v) => v,
-                        Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
-                    };
-                if has_totp {
-                    // The AuthSession has `authenticated_user_id` and `password_verified_at` set
-                    // (equivalent to MFA pending), so it can be handed to the TOTP verification step as-is.
-                    return ChangePasswordOutcome::MfaRequired {
-                        auth_session_id: session_id.to_string(),
-                    };
-                }
                 self.audit
                     .record(
                         AuditEventType::LoginPolicyDenied,
@@ -329,45 +350,55 @@ impl ChangePasswordService {
                     .await;
                 return ChangePasswordOutcome::MfaEnrollmentRequired;
             }
-            // `require_specific_method` (AP3). When this path completes, the only method used is the password.
+            // `require_specific_method` (AP3).
             PolicyDecision::RequireMethods { .. } => {
-                let used = [AuthenticationMethod::Password];
-                if let Some(unmet) = decision.unmet_method_requirement(&used, false) {
-                    // Users who can satisfy it by adding a second factor go to the MFA step (same as `require_mfa`).
-                    // The AuthSession has `authenticated_user_id` and `password_verified_at` set
-                    // (equivalent to MFA pending), so it can be handed to `MfaLoginService` as-is. That service
-                    // re-checks with the final set of methods, so an unsatisfying second factor cannot pass.
-                    let has_totp =
-                        match user_has_confirmed_totp(self.totp_secrets.as_ref(), user.id).await {
-                            Ok(v) => v,
-                            Err(e) => return ChangePasswordOutcome::Internal(e.to_string()),
-                        };
-                    if has_totp
-                        && decision.satisfied_by_adding(&used, AuthenticationMethod::Totp, false)
+                match decision.unmet_method_requirement(&used, false) {
+                    // Users who can satisfy it by adding a second factor go to the MFA step.
+                    Some(_)
+                        if has_totp
+                            && decision.satisfied_by_adding(
+                                &used,
+                                AuthenticationMethod::Totp,
+                                false,
+                            ) =>
                     {
                         return ChangePasswordOutcome::MfaRequired {
                             auth_session_id: session_id.to_string(),
                         };
                     }
-                    self.audit
-                        .record(
-                            AuditEventType::LoginPolicyDenied,
-                            AuditResult::Failure,
-                            Some(tenant_id),
-                            Some(user.id),
-                            Some(&client_id),
-                            Some(&format!(
-                                "policy={} reason=method_required required={}",
-                                unmet.policy_code,
-                                unmet.requirement.describe()
-                            )),
-                            ctx,
-                        )
-                        .await;
-                    return ChangePasswordOutcome::PolicyDenied;
+                    Some(unmet) => {
+                        self.audit
+                            .record(
+                                AuditEventType::LoginPolicyDenied,
+                                AuditResult::Failure,
+                                Some(tenant_id),
+                                Some(user.id),
+                                Some(&client_id),
+                                Some(&format!(
+                                    "policy={} reason=method_required required={}",
+                                    unmet.policy_code,
+                                    unmet.requirement.describe()
+                                )),
+                                ctx,
+                            )
+                            .await;
+                        return ChangePasswordOutcome::PolicyDenied;
+                    }
+                    None if has_totp => {
+                        return ChangePasswordOutcome::MfaRequired {
+                            auth_session_id: session_id.to_string(),
+                        };
+                    }
+                    None => {}
                 }
             }
-            PolicyDecision::Allow { .. } => {}
+            PolicyDecision::Allow { .. } | PolicyDecision::Deny { .. } => {}
+        }
+
+        // The sign-in completes with the password alone: clear the failure counter and the lock (SEC3; not on
+        // the way to the second step above, which clears it once the second factor passes).
+        if let Err(e) = self.credential_check.clear_failures(&user).await {
+            return ChangePasswordOutcome::Internal(e);
         }
 
         // 7. Establish the SSO session and continue the authorization flow (consent check -> code issuance).
@@ -422,6 +453,18 @@ impl ChangePasswordService {
                 sso_absolute_ttl_secs,
             },
             Err(e) => ChangePasswordOutcome::Internal(e.to_string()),
+        }
+    }
+}
+
+/// The outcome for a refusal of the shared first half (lock check, failure counter).
+fn refusal_outcome(refusal: Refusal) -> ChangePasswordOutcome {
+    match refusal {
+        Refusal::Locked => ChangePasswordOutcome::Locked,
+        Refusal::Internal(e) => ChangePasswordOutcome::Internal(e),
+        // Not reached for an active user found from the session; answered like a wrong password.
+        Refusal::InvalidCredentials | Refusal::RateLimited => {
+            ChangePasswordOutcome::InvalidCurrentPassword
         }
     }
 }

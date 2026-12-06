@@ -331,6 +331,7 @@ pub async fn change_password(
         ChangePasswordOutcome::InvalidCurrentPassword => {
             InternalChangePasswordResponse::InvalidCurrentPassword
         }
+        ChangePasswordOutcome::Locked => InternalChangePasswordResponse::Locked,
         ChangePasswordOutcome::WeakPassword(rejection) => {
             InternalChangePasswordResponse::WeakPassword {
                 reason: rejection_reason(&rejection),

@@ -234,6 +234,13 @@ pub async fn submit(
                 rp_redirect_uri,
             )
         }
+        InternalChangePasswordResponse::Locked => {
+            tracing::warn!(
+                correlation_id = %ctx.correlation_id,
+                "password change refused: account locked"
+            );
+            error_page(&messages, StatusCode::FORBIDDEN, "login-error-locked")
+        }
         InternalChangePasswordResponse::WeakPassword { reason } => reshow_form(
             &messages,
             StatusCode::UNPROCESSABLE_ENTITY,

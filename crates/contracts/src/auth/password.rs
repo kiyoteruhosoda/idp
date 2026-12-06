@@ -81,6 +81,8 @@ pub enum InternalChangePasswordResponse {
     CsrfMismatch,
     /// The current password does not match.
     InvalidCurrentPassword,
+    /// The account is locked (wrong current passwords count toward the same lock as at sign-in).
+    Locked,
     /// The new password does not satisfy the policy (length, breached, reused).
     WeakPassword {
         #[serde(default)]

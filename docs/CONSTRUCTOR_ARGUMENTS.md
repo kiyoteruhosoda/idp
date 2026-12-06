@@ -51,7 +51,7 @@ core で印の残るコンストラクタは 2026-12-06 時点で 43 個で、�
 | `MfaLoginService` | 9 | 回数制限・2 段目の照合は部品に寄せた。残りは認可セッション・方針・後半に使う |
 | `PasskeyAuthenticationService` | 7 | 回数制限は `CredentialCheck` に寄せた。どの依存にも使う理由がある |
 | `AccountPasswordService` | 6 | パスワードの置き換えは部品に寄せた。セッション・利用者・サインアウト・監査・時計はどれも要る |
-| `ChangePasswordService` | 9 | 同上。認可セッションの読み込みと CSRF の確かめは入口ごとに監査の残し方が違うので寄せていない |
+| `ChangePasswordService` | 10 | 同上。認可セッションの読み込みと CSRF の確かめは入口ごとに監査の残し方が違うので寄せていない |
 | `PasswordResetService` | 10 | パスワードの置き換え・メールの送信は部品に寄せた。「申し込み」と「リンクで変更」は 1 つの流れの 2 段 |
 | `UserLifecycleService` | 8 | MFA の削除・パスワードの再発行は部品に寄せた。3 つに分けても再発行の側が 6 個残り、印の数は同じ |
 | `ManagementTokenService` | 8 | 確かめを `AccessTokenVerifier` に寄せると、既存のテスト 3 本（寄せると無くなる関数を直接呼ぶ）を書き換えることになるので寄せていない |
