@@ -524,18 +524,33 @@ impl AuthenticatorManagementService {
 ///
 /// Passing `credential_id` (registry row id) looks only at that one passkey (stopping one leaves
 /// the others usable). With `None`, rows of the same kind are checked (TOTP is one per user).
+///
+/// Only the authenticator the user has **now** decides. Deleting or re-registering a TOTP keeps the earlier
+/// rows as `revoked` (`register_totp_pending` / `revoke_totp`), and those are not the TOTP the user has now
+/// (task #1193: one deleted TOTP blocked every later one). So `revoked` rows count only when no live row
+/// is left; a live row decides by itself (`suspended` blocks). With `credential_id` there is at most one
+/// row, so the answer for a passkey is the same as "is this row stopped".
 pub async fn is_blocked_in_registry(
     repository: &dyn UserAuthenticatorRepository,
     user_id: Uuid,
     authenticator_type: AuthenticatorType,
     credential_id: Option<Uuid>,
 ) -> Result<bool, crate::domain::error::DomainError> {
-    let rows = repository.list_for_user(user_id).await?;
-    Ok(rows
-        .iter()
+    let rows: Vec<UserAuthenticator> = repository
+        .list_for_user(user_id)
+        .await?
+        .into_iter()
         .filter(|a| a.authenticator_type == authenticator_type)
         .filter(|a| credential_id.is_none_or(|id| a.id == id))
-        .any(|a| a.is_blocked()))
+        .collect();
+    let mut live = rows
+        .iter()
+        .filter(|a| a.status != AuthenticatorStatus::Revoked)
+        .peekable();
+    if live.peek().is_some() {
+        return Ok(live.any(UserAuthenticator::is_blocked));
+    }
+    Ok(rows.iter().any(UserAuthenticator::is_blocked))
 }
 
 /// Row ids of suspended passkeys (AP9).
