@@ -575,3 +575,89 @@ async fn the_application_assignment_gate_applies_to_saml_assertions() {
         "record_only lets the outsider through and records it"
     );
 }
+
+/// Inserts an enabled authentication policy into the tenant (`conditions` is the raw JSON column value).
+async fn insert_policy(pool: &MySqlPool, tenant: &str, code: &str, effect: &str, conditions: &str) {
+    sqlx::query(
+        "INSERT INTO authentication_policies \
+         (id, tenant_id, policy_code, policy_name, priority, enabled, effect, conditions) \
+         VALUES (?, ?, ?, ?, 10, 1, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(tenant)
+    .bind(code)
+    .bind(code)
+    .bind(effect)
+    .bind(conditions)
+    .execute(pool)
+    .await
+    .expect("insert authentication policy");
+}
+
+async fn policy_denied_count(pool: &MySqlPool, tenant: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log WHERE tenant_id = ? AND event_type = 'login.policy_denied'",
+    )
+    .bind(tenant)
+    .fetch_one(pool)
+    .await
+    .expect("count policy denials")
+}
+
+/// Pins today's behaviour (task #1207 item 1): the SAML sign-in never evaluates the authentication policies.
+///
+/// A `deny` policy aimed at the SAML application (`application_ids`, ADR-0054 decision 5) and a `require_mfa`
+/// policy for everybody both still let a password-only SSO session get an assertion, and nothing is audited
+/// as a policy denial.
+#[tokio::test]
+async fn saml_assertions_are_issued_without_evaluating_authentication_policies() {
+    let Some(env) = support::setup("saml sso ignores policies").await else {
+        return;
+    };
+    let persistent = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent";
+
+    // 1. A deny policy aimed at the SAML application.
+    let denying = tenant_with_enforcement(&env.pool, &env.root_tenant_id, "record_only").await;
+    let entity_id = insert_service_provider(&env.pool, &denying, persistent).await;
+    let application_id = open_service_provider_as_individual_application(
+        &env.pool,
+        &denying,
+        &entity_id,
+        "Policy SAML App",
+    )
+    .await;
+    insert_policy(
+        &env.pool,
+        &denying,
+        "deny-saml-app",
+        "deny",
+        &json!({ "application_ids": [application_id] }).to_string(),
+    )
+    .await;
+    let user = support::create_plain_user(&env.pool, &denying).await;
+    let body = sign_in_to_sp(&env, &denying, &entity_id, &user).await;
+    assert_eq!(
+        body["result"], "completed",
+        "today a deny policy on the SAML application does not stop the assertion: {body}"
+    );
+    assert_eq!(policy_denied_count(&env.pool, &denying).await, 0);
+
+    // 2. A require_mfa policy for everybody (the SSO session was made with a password only).
+    let requiring = tenant_with_enforcement(&env.pool, &env.root_tenant_id, "record_only").await;
+    let entity_id = insert_service_provider(&env.pool, &requiring, persistent).await;
+    open_service_provider_as_individual_application(
+        &env.pool,
+        &requiring,
+        &entity_id,
+        "MFA SAML App",
+    )
+    .await;
+    insert_policy(&env.pool, &requiring, "mfa-for-all", "require_mfa", "{}").await;
+    let user = support::create_plain_user(&env.pool, &requiring).await;
+    let body = sign_in_to_sp(&env, &requiring, &entity_id, &user).await;
+    assert_eq!(
+        body["result"], "completed",
+        "today a require_mfa policy does not stop the assertion: {body}"
+    );
+    assert_eq!(policy_denied_count(&env.pool, &requiring).await, 0);
+}

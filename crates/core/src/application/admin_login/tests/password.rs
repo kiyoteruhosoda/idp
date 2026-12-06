@@ -270,3 +270,18 @@ async fn required_totp_without_totp_is_refused() {
         ["login.policy_denied policy=need-totp reason=method_required required=totp"]
     );
 }
+
+/// Task #1207 item 4 (current behaviour, not decided): the admin console looks at the whole policy
+/// (`require_mfa` included) before the forced password change, so a user without TOTP who must change the
+/// password is told to enroll MFA and never reaches the change. The portal and OIDC go to the change first.
+#[tokio::test]
+async fn task_1207_item_4_required_mfa_is_checked_before_the_forced_password_change() {
+    let a = AdminWorld::setup();
+    a.w.edit_user(|u| u.must_change_password = true);
+    a.w.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
+    assert_eq!(a.login(PASSWORD).await, "MfaEnrollmentRequired");
+    assert_eq!(
+        a.w.trail(),
+        ["login.policy_denied policy=need-mfa reason=mfa_not_enrolled"]
+    );
+}

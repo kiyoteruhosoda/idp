@@ -330,3 +330,6 @@ impl RevocationService {
             .await;
     }
 }
+
+#[cfg(test)]
+mod tests;
