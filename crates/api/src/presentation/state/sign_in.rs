@@ -342,6 +342,7 @@ pub(super) fn enrollment_and_step_up(base: &Base, ground: &Groundwork) -> Enroll
     let SignInGates {
         device_gate,
         sign_in,
+        credential_check,
         ..
     } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
@@ -369,6 +370,7 @@ pub(super) fn enrollment_and_step_up(base: &Base, ground: &Groundwork) -> Enroll
         authenticator_repository.clone(),
         hasher.clone(),
         rate_limiter.clone(),
+        credential_check,
         audit.clone(),
         clock.clone(),
         *config.key_encryption_key(),

@@ -217,6 +217,26 @@ impl CredentialCheck {
         user: &User,
         reason: &str,
     ) -> Result<FailureCount, String> {
+        let locked = self.add_failure(attempt, user).await?;
+        self.record(attempt, AuditEventType::LoginFailed, Some(user.id), reason)
+            .await;
+        Ok(self.lock_if(attempt, user, locked).await)
+    }
+
+    /// Counts one failure of a credential check outside a sign-in (step-up re-verification) on the same
+    /// counter, and locks the account at the limit. The caller audits the failure itself (it is not a failed
+    /// sign-in); only the lock is audited here.
+    pub async fn count_failure_outside_sign_in(
+        &self,
+        attempt: &Attempt<'_>,
+        user: &User,
+    ) -> Result<FailureCount, String> {
+        let locked = self.add_failure(attempt, user).await?;
+        Ok(self.lock_if(attempt, user, locked).await)
+    }
+
+    /// Adds one failure to the counter; whether it locked the account.
+    async fn add_failure(&self, attempt: &Attempt<'_>, user: &User) -> Result<bool, String> {
         // The threshold is the value of the user's home tenant (the lock state lives on the user row. ADR-0058).
         let lockout = self
             .settings
@@ -229,19 +249,21 @@ impl CredentialCheck {
             .record_login_failure(user.id, lockout, attempt.now)
             .await
             .map_err(|e| e.to_string())?;
-        self.record(attempt, AuditEventType::LoginFailed, Some(user.id), reason)
-            .await;
-        if failure.is_locked() {
-            self.record(
-                attempt,
-                AuditEventType::LoginLocked,
-                Some(user.id),
-                "too_many_failures",
-            )
-            .await;
-            return Ok(FailureCount::Locked);
+        Ok(failure.is_locked())
+    }
+
+    async fn lock_if(&self, attempt: &Attempt<'_>, user: &User, locked: bool) -> FailureCount {
+        if !locked {
+            return FailureCount::Counted;
         }
-        Ok(FailureCount::Counted)
+        self.record(
+            attempt,
+            AuditEventType::LoginLocked,
+            Some(user.id),
+            "too_many_failures",
+        )
+        .await;
+        FailureCount::Locked
     }
 
     /// [`Self::count_failure`] for a wrong password: the refusal to answer with.

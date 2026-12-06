@@ -322,9 +322,10 @@ fn build_service_with(
         users: users.clone(),
     });
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
+    let audit = Arc::new(AuditService::new(Arc::new(DiscardingSink), clock.clone()));
     let service = StepUpService::new(
         sessions.clone(),
-        users,
+        users.clone(),
         Arc::new(FakeTotp {
             confirmed: has_totp,
         }),
@@ -332,7 +333,15 @@ fn build_service_with(
         Arc::new(authenticators),
         Arc::new(PlainHasher),
         Arc::new(AllowAll),
-        Arc::new(AuditService::new(Arc::new(DiscardingSink), clock.clone())),
+        Arc::new(CredentialCheck::new(
+            users,
+            Arc::new(crate::application::sign_in_fakes::NoTenantDomains),
+            Arc::new(PlainHasher),
+            Arc::new(AllowAll),
+            audit.clone(),
+            settings.clone(),
+        )),
+        audit,
         clock,
         KEY,
         settings,
