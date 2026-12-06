@@ -31,7 +31,7 @@ impl TokenClientVerifier {
     ///
     /// The presented spelling is what the grants put in claims and audit records. The client lookup's collation
     /// ignores case, so `client.client_id` may be spelled differently.
-    pub(super) async fn verify(
+    pub(crate) async fn verify(
         &self,
         tenant: TenantContext,
         credentials: &PresentedClientCredentials,

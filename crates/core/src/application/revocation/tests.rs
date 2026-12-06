@@ -5,6 +5,7 @@
 //! accepted request is audited as `token.revoked` with what was revoked.
 
 use super::*;
+use crate::application::client_authentication::ClientAuthenticator;
 use crate::application::client_check_fakes::{
     client, FakeClients, NoAssertions, NoKeys, NoRefreshTokens, NoRevocations, BASE_ISSUER,
 };
@@ -22,7 +23,6 @@ fn world(clients: FakeClients) -> World {
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
     let sink = Arc::new(CapturingSink::default());
     let service = RevocationService::new(
-        Arc::new(clients),
         Arc::new(NoRefreshTokens),
         Arc::new(NoRevocations),
         Arc::new(AccessTokenVerifier::new(
@@ -32,11 +32,15 @@ fn world(clients: FakeClients) -> World {
             BASE_ISSUER.to_string(),
             std::time::Duration::from_secs(60),
         )),
-        Arc::new(ClientAuthenticator::new(
-            Arc::new(PlainHasher),
-            Arc::new(NoAssertions),
-            clock.clone(),
-            BASE_ISSUER.to_string(),
+        Arc::new(TokenClientVerifier::new(
+            Arc::new(clients),
+            Arc::new(ClientAuthenticator::new(
+                Arc::new(PlainHasher),
+                Arc::new(NoAssertions),
+                clock.clone(),
+                BASE_ISSUER.to_string(),
+            )),
+            audit(sink.clone()),
         )),
         audit(sink.clone()),
         clock,

@@ -1,3 +1,9 @@
+## 2026-12-07（/introspect と /revoke のクライアントの確かめを /token にそろえる。task #1207 の 8）
+
+- `/introspect`・`/revoke` のクライアントの確かめを `TokenClientVerifier` に寄せた。知らないクライアントと止めたクライアントに同じ答えを返し、
+  どちらも `client.authentication_failed` を監査に残す。読み込みの失敗は中身を出さずに `server_error`。
+  `/revoke` の監査は `refresh_token.used` ではなく `token.revoked`（何を取り消したかを `type=` に書く）。
+
 ## 2026-12-07（本人確認（ステップアップ）で止めた TOTP を断り、間違いを数える。task #1207 の 6）
 
 - 本人確認で、登録簿で止めた TOTP を断るようにした（サインインの 2 段目と同じ）。パスワード・番号の間違いはサインインと同じ数え方で数え、

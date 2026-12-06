@@ -301,7 +301,7 @@ pub(super) fn tenant_and_passkey_gates(
 /// What a token request passes through: client authentication, DPoP, access token verification and admin access.
 #[derive(Clone)]
 pub(super) struct TokenGates {
-    pub(super) client_auth: Arc<ClientAuthenticator>,
+    pub(super) client_verifier: Arc<TokenClientVerifier>,
     pub(super) dpop: Arc<crate::application::dpop_proof_verification::DpopProofVerifier>,
     pub(super) access_tokens: Arc<AccessTokenVerifier>,
     pub(super) admin_access: Arc<AdminAccessService>,
@@ -326,7 +326,8 @@ pub(super) fn token_gates(base: &Base, foundation: &Foundation) -> TokenGates {
         signing_keys,
         ..
     } = foundation.repos.sessions.clone();
-    let CoreParts { hasher, .. } = foundation.core_parts.clone();
+    let ClientRepositories { clients, .. } = foundation.repos.clients.clone();
+    let CoreParts { hasher, audit, .. } = foundation.core_parts.clone();
     // Client authentication shared by the three token paths (`/token`, `/introspect`, `/revoke`)
     // (ADR-0030). Keeps the per-method branching in one implementation injected into each service.
     let client_auth = Arc::new(ClientAuthenticator::new(
@@ -334,6 +335,13 @@ pub(super) fn token_gates(base: &Base, foundation: &Foundation) -> TokenGates {
         Arc::new(SqlxClientAssertionReplayRepository::new(pool.clone())),
         clock.clone(),
         config.issuer().to_string(),
+    ));
+    // The three token paths check the calling client the same way: same answers, same audit (task #1190,
+    // task #1207 item 8).
+    let client_verifier = Arc::new(TokenClientVerifier::new(
+        clients.clone(),
+        client_auth,
+        audit.clone(),
     ));
     // DPoP proofs (ADR-0075). `/token` and `/userinfo` use the same one.
     let dpop = Arc::new(
@@ -358,7 +366,7 @@ pub(super) fn token_gates(base: &Base, foundation: &Foundation) -> TokenGates {
         clock.clone(),
     ));
     TokenGates {
-        client_auth,
+        client_verifier,
         dpop,
         access_tokens,
         admin_access,

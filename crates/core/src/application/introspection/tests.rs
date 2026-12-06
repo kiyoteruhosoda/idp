@@ -4,17 +4,20 @@
 //! get the same answer and are audited, and a repository failure is `server_error` without the error text.
 
 use super::*;
+use crate::application::client_authentication::ClientAuthenticator;
 use crate::application::client_check_fakes::{
     client, FakeClients, NoAssertions, NoKeys, NoRefreshTokens, NoRevocations, BASE_ISSUER,
 };
 use crate::application::sign_in_fakes::{FakeUsers, FixedClock, PlainHasher};
+use crate::application::tenant_settings::testing::{audit, CapturingSink};
 use crate::domain::values::ClientStatus;
 use uuid::Uuid;
 
 fn service(clients: FakeClients) -> IntrospectionService {
     let clock: Arc<dyn Clock> = Arc::new(FixedClock);
+    let clients = Arc::new(clients);
     IntrospectionService::new(
-        Arc::new(clients),
+        clients.clone(),
         Arc::new(NoRefreshTokens),
         Arc::new(AccessTokenVerifier::new(
             Arc::new(NoKeys),
@@ -24,11 +27,15 @@ fn service(clients: FakeClients) -> IntrospectionService {
             std::time::Duration::from_secs(60),
         )),
         Arc::new(FakeUsers::default()),
-        Arc::new(ClientAuthenticator::new(
-            Arc::new(PlainHasher),
-            Arc::new(NoAssertions),
-            clock.clone(),
-            BASE_ISSUER.to_string(),
+        Arc::new(TokenClientVerifier::new(
+            clients,
+            Arc::new(ClientAuthenticator::new(
+                Arc::new(PlainHasher),
+                Arc::new(NoAssertions),
+                clock.clone(),
+                BASE_ISSUER.to_string(),
+            )),
+            audit(Arc::new(CapturingSink::default())),
         )),
         clock,
         BASE_ISSUER.to_string(),
@@ -42,10 +49,18 @@ fn basic(client_id: &str) -> PresentedClientCredentials {
     }
 }
 
+fn ctx() -> RequestContext {
+    RequestContext {
+        correlation_id: "test-correlation".to_string(),
+        ip_address: Some("203.0.113.10".to_string()),
+        user_agent: None,
+    }
+}
+
 async fn refused(service: &IntrospectionService, client_id: &str) -> IntrospectionError {
     let tenant = TenantContext::new(Uuid::now_v7().into());
     match service
-        .introspect(tenant, "some-token", None, &basic(client_id))
+        .introspect(tenant, "some-token", None, &basic(client_id), &ctx())
         .await
     {
         Ok(response) => panic!("expected a refusal, got active={}", response.active),

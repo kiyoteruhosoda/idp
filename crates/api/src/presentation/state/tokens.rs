@@ -35,7 +35,7 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
         application_access, ..
     } = ground.access_policies.clone();
     let TokenGates {
-        client_auth,
+        client_verifier,
         dpop,
         access_tokens,
         admin_access,
@@ -50,12 +50,6 @@ pub(super) fn token_issuing(base: &Base, ground: &Groundwork) -> TokenIssuing {
             refresh: config.refresh_token_ttl(),
             management: config.management_token_ttl(),
         },
-    ));
-    // Every grant verifies its client through this one part (task #1190).
-    let client_verifier = Arc::new(TokenClientVerifier::new(
-        clients.clone(),
-        client_auth.clone(),
-        audit.clone(),
     ));
     let token = Arc::new(TokenService::new(
         users.clone(),
@@ -121,7 +115,7 @@ pub(super) fn revocation_and_logout(base: &Base, ground: &Groundwork) -> Revocat
     let ClientRepositories { clients, .. } = ground.foundation.repos.clients.clone();
     let CoreParts { audit, .. } = ground.foundation.core_parts.clone();
     let TokenGates {
-        client_auth,
+        client_verifier,
         access_tokens,
         ..
     } = ground.token_gates.clone();
@@ -142,11 +136,10 @@ pub(super) fn revocation_and_logout(base: &Base, ground: &Groundwork) -> Revocat
     ));
     // F5: token management (revocation / introspection).
     let revocation = Arc::new(RevocationService::new(
-        clients.clone(),
         refresh_tokens.clone(),
         revoked_access_tokens.clone(),
         access_tokens.clone(),
-        client_auth.clone(),
+        client_verifier.clone(),
         audit.clone(),
         clock.clone(),
     ));
@@ -155,7 +148,7 @@ pub(super) fn revocation_and_logout(base: &Base, ground: &Groundwork) -> Revocat
         refresh_tokens,
         access_tokens.clone(),
         users.clone(),
-        client_auth,
+        client_verifier,
         clock.clone(),
         config.issuer().to_string(),
     ));

@@ -11,7 +11,9 @@ use crate::domain::error::OAuthErrorCode;
 use crate::presentation::client_auth::{
     presented_credentials, unauthorized, BodyClientCredentials,
 };
+use crate::presentation::correlation::CorrelationId;
 use crate::presentation::dto::OAuthErrorResponse;
+use crate::presentation::handlers::request_context;
 use crate::presentation::state::AppState;
 use crate::presentation::tenant::ResolvedTenant;
 use axum::extract::{Extension, State};
@@ -47,10 +49,16 @@ pub struct IntrospectionRequest {
 )]
 pub async fn introspect(
     State(state): State<AppState>,
+    Extension(correlation): Extension<CorrelationId>,
     Extension(tenant): Extension<ResolvedTenant>,
     headers: HeaderMap,
     Form(body): Form<IntrospectionRequest>,
 ) -> Response {
+    let ctx = request_context(
+        &headers,
+        &correlation,
+        state.config.trust_forwarded_headers(),
+    );
     let credentials = match presented_credentials(
         &headers,
         BodyClientCredentials {
@@ -74,6 +82,7 @@ pub async fn introspect(
             &token,
             body.token_type_hint.as_deref(),
             &credentials,
+            &ctx,
         )
         .await
     {
