@@ -133,6 +133,10 @@ AuthSession（集約ルート。フィールドは非公開）
 順序に意味がある手順は、前の段の結果を次の段の引数にして型で守る（`continue_authorization` は
 `establish_sso` が返した `EstablishedSso` を受け取る ——SSO を保存する前に認証を記録できない）。
 
+## 引数の多いコンストラクタ
+
+引数が多すぎる（clippy のしきい値 5 を超える）コンストラクタに印を残している理由は [CONSTRUCTOR_ARGUMENTS.md](CONSTRUCTOR_ARGUMENTS.md) の表にまとめてある。印を足す前・依存を足して 6 個以上になる前に見る。
+
 ## 命名規則
 
 - スキーマ: `〇〇Request`（Deserialize） / `〇〇Response`（Serialize）。
