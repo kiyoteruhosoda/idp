@@ -1,3 +1,11 @@
+## 2026-12-05（OIDC の 2 段目とパスキーのサインインの写しを共通の部品に寄せる。task #1194 の ②）
+
+- OIDC のサインインの 2 段目（`MfaLoginService`）が写して持っていた「2 段目の番号の照合」を `SecondFactorCheck::verify`
+  （ポータル・管理画面と同じ部品）に、「回数制限」「失敗の監査」「失敗回数を 0 に戻す」を `CredentialCheck` に寄せた。
+  パスキーのサインイン（`PasskeyAuthenticationService`）の回数制限も `CredentialCheck::admit` に寄せた。動きと監査は
+  変えていない（回復コードなどを使ったときの監査 `RecoveryCodeUsed` は OIDC の 2 段目だけが残す、も今のまま）。
+  `MfaLoginService` のコンストラクタは 12 → 9 個の引数になった。
+
 ## 2026-12-05（ポータル・管理画面の SSO の作成を共通の後半に寄せる。task #1194 の ①）
 
 - ポータルと管理画面がそれぞれ写して持っていた SSO セッションの作成（登録端末の関門 → 寿命を引く → 保存 → 監査 2 件）を

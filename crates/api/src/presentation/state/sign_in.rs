@@ -211,40 +211,30 @@ pub(super) struct SecondFactorSignIn {
 /// Builds [`SecondFactorSignIn`].
 pub(super) fn second_factor_sign_in(base: &Base, ground: &Groundwork) -> SecondFactorSignIn {
     let Base { config, clock, .. } = base.clone();
-    let IdentityRepositories {
-        users,
-        totp_secrets,
-        authenticator_repository,
-        ..
-    } = ground.foundation.repos.identity.clone();
+    let IdentityRepositories { users, .. } = ground.foundation.repos.identity.clone();
     let SessionRepositories { auth_sessions, .. } = ground.foundation.repos.sessions.clone();
-    let CoreParts {
-        audit,
-        rate_limiter,
-        ..
-    } = ground.foundation.core_parts.clone();
+    let CoreParts { audit, .. } = ground.foundation.core_parts.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
     let SignInGates {
         sign_in,
         credential_check,
+        second_factor,
         ..
     } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
     let mfa_login = Arc::new(MfaLoginService::new(
-        authenticator_repository.clone(),
+        // The same second-factor check as the portal and the admin console.
+        second_factor,
         auth_sessions.clone(),
-        totp_secrets,
         users.clone(),
         sign_in.clone(),
-        // Shares the same limiter instance and lock policy as password authentication (SEC3).
-        // With a separate budget one could try "up to the limit with password, then up to the limit with TOTP".
-        rate_limiter.clone(),
         audit.clone(),
         clock.clone(),
-        *config.key_encryption_key(),
-        // Counts a wrong second factor like a wrong password (same counter, limit and audit).
+        // Shares the same limiter instance and lock policy as password authentication (SEC3): with a separate
+        // budget one could try "up to the limit with password, then up to the limit with TOTP". Counts a wrong
+        // second factor like a wrong password (same counter, limit and audit).
         credential_check.clone(),
         *config.csrf_secret(),
         policy_gate.clone(),
@@ -255,7 +245,7 @@ pub(super) fn second_factor_sign_in(base: &Base, ground: &Groundwork) -> SecondF
         policy_gate.clone(),
         sign_in.clone(),
         // The rate limit shares its budget with the passkey paths of login and direct login (T39).
-        rate_limiter.clone(),
+        credential_check,
         audit.clone(),
         clock.clone(),
     ));
@@ -274,12 +264,10 @@ pub(super) struct ConsoleSignIn {
 
 /// Builds [`ConsoleSignIn`].
 pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn {
-    let Base { config, clock, .. } = base.clone();
+    let Base { clock, .. } = base.clone();
     let IdentityRepositories {
         users,
         user_permissions,
-        totp_secrets,
-        authenticator_repository,
         ..
     } = ground.foundation.repos.identity.clone();
     let SessionRepositories { sso_sessions, .. } = ground.foundation.repos.sessions.clone();
@@ -291,20 +279,12 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
     let SignInGates {
         credential_check,
         sign_in,
+        second_factor,
         ..
     } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
         passkey_assertion, ..
     } = ground.tenant_and_passkey_gates.clone();
-    // The second step of the direct sign-ins (ticket and second factor), shared by the admin console and the
-    // portal (task #1184). The ticket signing key reuses the CSRF secret.
-    let second_factor = Arc::new(SecondFactorCheck::new(
-        authenticator_repository.clone(),
-        totp_secrets.clone(),
-        clock.clone(),
-        *config.key_encryption_key(),
-        *config.csrf_secret(),
-    ));
     // Admin console login (ADR-0006 §6). The first half (and with it the IP rate limiter) is shared with normal login.
     // The SSO session is created by the shared tail (`sign_in`), which carries the registered-device gate.
     let admin_login = Arc::new(AdminLoginService::new(
