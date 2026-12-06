@@ -506,6 +506,100 @@ async fn an_expired_session_cannot_step_up() {
     assert!(matches!(outcome, StepUpVerifyOutcome::SessionExpired));
 }
 
+// ── Task #1207 item 6: how the TOTP half of a step-up treats the registry and failures (current behaviour) ──
+
+/// The current TOTP code of the fake secret (`FakeTotp` stores `12345678901234567890`). TOTP checks use real time.
+fn current_totp_code() -> String {
+    totp_rs::Builder::new()
+        .with_algorithm(totp_rs::Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(&b"12345678901234567890"[..])
+        .build()
+        .expect("build TOTP")
+        .generate_current()
+        .to_string()
+}
+
+fn totp_row(status: AuthenticatorStatus) -> UserAuthenticator {
+    UserAuthenticator {
+        authenticator_type: AuthenticatorType::Totp,
+        label: "Authenticator app".to_string(),
+        secret_encrypted: None,
+        ..passkey_row(status)
+    }
+}
+
+fn totp_step_up(code: &str, password: &str) -> StepUpVerifyCommand {
+    StepUpVerifyCommand {
+        sso_session_id: COOKIE.to_string(),
+        operation: SensitiveOperation::ManageAuthenticators,
+        password: password.to_string(),
+        totp_code: Some(code.to_string()),
+    }
+}
+
+/// Current behaviour: a TOTP whose registry row is **suspended** still passes the step-up (the step-up reads
+/// the secret directly and does not look at the registry). The sign-in second step (`SecondFactorCheck`,
+/// via `is_blocked_in_registry`) refuses the same TOTP.
+#[tokio::test]
+async fn a_step_up_accepts_a_totp_suspended_in_the_registry() {
+    let (svc, sessions) = build_service(
+        session(vec![AuthenticationMethod::Password], Duration::ZERO),
+        true,
+        FakeAuthenticators {
+            passkeys: vec![totp_row(AuthenticatorStatus::Suspended)],
+        },
+        Ok(USER),
+    );
+
+    let outcome = svc
+        .verify(
+            tenant(),
+            totp_step_up(&current_totp_code(), "correct"),
+            &ctx(),
+        )
+        .await;
+
+    assert!(matches!(outcome, StepUpVerifyOutcome::Ok));
+    assert_eq!(
+        *sessions.step_ups.lock().unwrap(),
+        vec![vec![
+            AuthenticationMethod::Password,
+            AuthenticationMethod::Totp
+        ]]
+    );
+}
+
+/// Current behaviour: a wrong TOTP code (and a wrong password) in a step-up is refused but **not counted** as a
+/// sign-in failure. `FakeUsers::record_login_failure` and `update_login_state` panic, so reaching either
+/// would fail this test.
+#[tokio::test]
+async fn a_wrong_step_up_code_or_password_is_not_counted_as_a_failure() {
+    let (svc, sessions) = service(
+        session(vec![AuthenticationMethod::Password], Duration::ZERO),
+        true,
+    );
+
+    let wrong_code = svc
+        .verify(tenant(), totp_step_up("not-a-code", "correct"), &ctx())
+        .await;
+    let wrong_password = svc
+        .verify(tenant(), totp_step_up("not-a-code", "wrong"), &ctx())
+        .await;
+
+    assert!(matches!(
+        wrong_code,
+        StepUpVerifyOutcome::InvalidCredentials
+    ));
+    assert!(matches!(
+        wrong_password,
+        StepUpVerifyOutcome::InvalidCredentials
+    ));
+    assert!(sessions.step_ups.lock().unwrap().is_empty());
+}
+
 // ── Identity verification with a passkey (T38. Extends the scope of ADR-0040 decision 2 to step-up) ──────
 
 /// A passkey is recorded as multi-factor in one step. **Without this, users who signed in with a passkey

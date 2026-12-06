@@ -5,15 +5,15 @@
 
 use super::*;
 use crate::application::code_issuance::CodeIssuanceService;
+use crate::application::sign_in_fakes::{FakeAuthenticators, FakePolicies, RECOVERY_CODE};
+use crate::domain::authentication_policy::{AuthenticationPolicy, PolicyConditions, PolicyEffect};
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::clock::Clock as ClockTrait;
 use crate::domain::consent::ClientConsent;
 use crate::domain::crypto;
 use crate::domain::error::Result as DomainResult;
 use crate::domain::rate_limit::LoginRateLimiter;
-use crate::domain::repositories::{
-    AuditLogSink, ClientConsentRepository, SsoSessionRepository, UserAuthenticatorRepository,
-};
+use crate::domain::repositories::{AuditLogSink, ClientConsentRepository, SsoSessionRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
 use crate::domain::user_authenticator::{AuthenticatorStatus, UserAuthenticator};
@@ -65,71 +65,6 @@ impl AuditLogSink for CapturingSink {
     async fn record(&self, event: &crate::domain::audit::AuditEvent) -> DomainResult<()> {
         self.events.lock().unwrap().push(event.clone());
         Ok(())
-    }
-}
-
-#[derive(Default)]
-struct FakePolicies;
-#[async_trait]
-impl crate::domain::repositories::AuthenticationPolicyRepository for FakePolicies {
-    async fn create(
-        &self,
-        _p: &crate::domain::authentication_policy::AuthenticationPolicy,
-    ) -> DomainResult<()> {
-        unreachable!()
-    }
-    async fn list_for_tenant(
-        &self,
-        _t: TenantId,
-    ) -> DomainResult<Vec<crate::domain::authentication_policy::AuthenticationPolicy>> {
-        unreachable!()
-    }
-    /// Mimics a tenant with no policies (default allow).
-    async fn list_enabled_for_tenant(
-        &self,
-        _t: TenantId,
-    ) -> DomainResult<Vec<crate::domain::authentication_policy::AuthenticationPolicy>> {
-        Ok(Vec::new())
-    }
-    async fn find_by_id(
-        &self,
-        _t: TenantId,
-        _id: Uuid,
-    ) -> DomainResult<Option<crate::domain::authentication_policy::AuthenticationPolicy>> {
-        unreachable!()
-    }
-    async fn update(
-        &self,
-        _p: &crate::domain::authentication_policy::AuthenticationPolicy,
-    ) -> DomainResult<bool> {
-        unreachable!()
-    }
-    async fn delete(&self, _t: TenantId, _id: Uuid) -> DomainResult<bool> {
-        unreachable!()
-    }
-}
-
-/// Fake authenticator registry. Lists the rows a test put in `rows` (none by default), leaves the rest to the
-/// default implementation (not found) and only blocks `create`. Reproduces the path of users without recovery
-/// codes or email OTP.
-#[derive(Default)]
-struct FakeAuthenticators {
-    rows: Mutex<Vec<UserAuthenticator>>,
-}
-#[async_trait]
-impl UserAuthenticatorRepository for FakeAuthenticators {
-    async fn create(&self, _a: &UserAuthenticator) -> DomainResult<()> {
-        unreachable!()
-    }
-    async fn list_for_user(&self, user_id: Uuid) -> DomainResult<Vec<UserAuthenticator>> {
-        Ok(self
-            .rows
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|a| a.user_id == user_id)
-            .cloned()
-            .collect())
     }
 }
 
@@ -340,6 +275,7 @@ struct Harness {
     users: Arc<FakeUsers>,
     totp_secrets: Arc<FakeTotpSecrets>,
     authenticators: Arc<FakeAuthenticators>,
+    policies: Arc<FakePolicies>,
     sso_sessions: Arc<FakeSsoSessions>,
     sink: Arc<CapturingSink>,
     tenant: TenantContext,
@@ -432,6 +368,7 @@ impl Harness {
         ));
 
         let authenticators = Arc::new(FakeAuthenticators::default());
+        let policies = Arc::new(FakePolicies::default());
         let service = MfaLoginService::new(
             Arc::new(SecondFactorCheck::new(
                 authenticators.clone(),
@@ -465,7 +402,7 @@ impl Harness {
             )),
             CSRF_SECRET,
             crate::application::authentication_policy_gate::test_support::gate(
-                Arc::new(FakePolicies),
+                policies.clone(),
                 settings.service.clone(),
                 audit.clone(),
             ),
@@ -476,6 +413,7 @@ impl Harness {
             users,
             totp_secrets,
             authenticators,
+            policies,
             sso_sessions,
             sink,
             tenant,
@@ -704,4 +642,117 @@ async fn a_suspended_totp_stays_refused_after_an_earlier_one_was_deleted() {
         1
     );
     assert!(h.sso_sessions.created.lock().unwrap().is_empty());
+}
+
+// ── Current behaviour pinned for task #1207 (not decided yet whether it stays) ─────────────────────────
+
+impl Harness {
+    fn add_policy(&self, code: &str, effect: PolicyEffect) {
+        self.policies
+            .rows
+            .lock()
+            .unwrap()
+            .push(AuthenticationPolicy {
+                id: Uuid::now_v7(),
+                tenant_id: self.tenant.tenant_id(),
+                policy_code: code.to_string(),
+                policy_name: code.to_string(),
+                priority: 10,
+                enabled: true,
+                effect,
+                effect_params: None,
+                conditions: PolicyConditions::default(),
+                created_at: now(),
+                updated_at: now(),
+            });
+    }
+
+    /// The recorded audit events in order, as `"<event type> <reason>"` (or just the type without a reason).
+    fn trail(&self) -> Vec<String> {
+        self.sink
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| match &e.reason {
+                Some(reason) => format!("{} {reason}", e.event_type.as_str()),
+                None => e.event_type.as_str().to_string(),
+            })
+            .collect()
+    }
+}
+
+/// Task #1207 item 10: a policy deny on the OIDC second step is audited as `login.failed policy_denied`
+/// (the password step audits it as `login.policy_denied policy=<code>`), and the counter is not touched.
+#[tokio::test]
+async fn task_1207_item_10_a_policy_deny_is_audited_as_a_failed_sign_in() {
+    let h = Harness::new(100, 10);
+    h.add_policy("block-all", PolicyEffect::Deny);
+    assert!(matches!(
+        h.verify(&current_totp_code()).await,
+        MfaLoginOutcome::PolicyDenied
+    ));
+    assert_eq!(h.trail(), ["login.failed policy_denied"]);
+    assert_eq!(h.user().failed_login_count, 0);
+    assert!(h.sso_sessions.created.lock().unwrap().is_empty());
+}
+
+/// Task #1207 item 10: a user who is no longer active gets an internal error and nothing is audited
+/// (the portal and admin second steps refuse with `account_not_active`).
+#[tokio::test]
+async fn task_1207_item_10_an_inactive_user_gets_an_internal_error_without_audit() {
+    let h = Harness::new(100, 10);
+    h.users.rows.lock().unwrap()[0].status = UserStatus::Disabled;
+    assert!(matches!(
+        h.verify(&current_totp_code()).await,
+        MfaLoginOutcome::Internal(_)
+    ));
+    assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
+}
+
+/// Task #1207 item 11: the OIDC second step audits a used recovery code (the portal and admin second
+/// steps do not).
+#[tokio::test]
+async fn task_1207_item_11_a_used_recovery_code_is_audited() {
+    let h = Harness::new(100, 10);
+    h.authenticators
+        .recovery_code_left
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        h.verify(RECOVERY_CODE).await,
+        MfaLoginOutcome::Success { .. }
+    ));
+    assert_eq!(
+        h.trail(),
+        [
+            "recovery_code.used type=recovery_code",
+            "sso_session.created",
+            "login.succeeded"
+        ]
+    );
+}
+
+/// Task #1207 item 5: a CSRF mismatch on the OIDC second step is not audited.
+#[tokio::test]
+async fn task_1207_item_5_a_csrf_mismatch_is_not_audited() {
+    let h = Harness::new(100, 10);
+    let ctx = RequestContext {
+        correlation_id: "test-correlation".to_string(),
+        ip_address: None,
+        user_agent: None,
+    };
+    let outcome = h
+        .service
+        .verify(
+            h.tenant,
+            MfaLoginCommand {
+                auth_session_id: Some(SESSION_ID.to_string()),
+                totp_code: current_totp_code(),
+                csrf_token: "not-the-token".to_string(),
+            },
+            &ctx,
+        )
+        .await;
+    assert!(matches!(outcome, MfaLoginOutcome::CsrfMismatch));
+    assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
 }
