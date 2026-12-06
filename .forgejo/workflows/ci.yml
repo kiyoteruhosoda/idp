@@ -39,7 +39,7 @@ jobs:
     # ⚠ **Pin by digest.** With a tag, on the day the image is rebuilt
     #   "what passed yesterday fails today" happens and the cause cannot be traced.
     container:
-      image: hub.nolumia.com:5000/builder/ci-rust@sha256:60601c3cec38c544d0e67a50edb3ae69a24828bf8e22fd9d41efd9887701e8f5
+      image: hub.nolumia.com:5000/builder/ci-rust@sha256:2327af6863fb85ca238a12834d3e6992b7ae8489efec597c12349aeacd7a4879
       # There are 3 `target/` storages (slots 1-3). There are 3 runners, so a 4th is not needed.
       #   Every job mounts all 3 and uses only the one taken in the first step
       #   (`scripts/with-target-lock.sh --take`, https://task.nolumia.com/issues/702).
@@ -164,7 +164,7 @@ jobs:
     if: github.event.pull_request.user.login != 'renovate'
     timeout-minutes: 45
     container:
-      image: hub.nolumia.com:5000/builder/ci-docker@sha256:3c209dec0f83cd89ad7ea0ea7acad5d71897265d80cef562fd978ccf9f8bbbd5
+      image: hub.nolumia.com:5000/builder/ci-docker@sha256:a8e07945d5d3c90ff1c0c612e01c22379396de756f76fd2bfdd4193332323619
     # ⚠ **`docker compose config` resolves values, so the secrets need a "shape".**
     #   On GitHub one job did everything and the env placed on the `test` side
     #   applied here as well — **once split, if this is missing here it fails with
