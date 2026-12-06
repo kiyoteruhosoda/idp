@@ -1,9 +1,8 @@
 //! `RevocationService`: how the calling client is checked and what a revocation audits (task #1207 item 8).
 //!
-//! These pin today's behaviour, which differs from `TokenClientVerifier` (the `/token` side): an unknown and a
-//! disabled client get different descriptions and are not audited, a repository failure while loading the client
-//! is `server_error` carrying the raw error text, and every accepted request is audited as
-//! `refresh_token.used` with the fixed reason `revocation`, whatever was (or was not) revoked.
+//! The client is checked the same way as at `/token` (`TokenClientVerifier`): an unknown and a disabled client
+//! get the same answer and are audited, a repository failure is `server_error` without the error text, and an
+//! accepted request is audited as `token.revoked` with what was revoked.
 
 use super::*;
 use crate::application::client_check_fakes::{
@@ -87,10 +86,10 @@ fn basic(client_id: &str) -> PresentedClientCredentials {
     }
 }
 
-/// An unknown and a disabled client are both `invalid_client`, but with different descriptions, and neither is
-/// audited (task #1207 item 8; `/token` audits both as `client.authentication_failed` and answers the same text).
+/// An unknown and a disabled client get the same answer as at `/token` and are audited as
+/// `client.authentication_failed` with the reason (task #1207 item 8).
 #[tokio::test]
-async fn unknown_and_disabled_clients_get_different_descriptions_and_no_audit() {
+async fn unknown_and_disabled_clients_get_the_same_answer_and_are_audited() {
     let clients = FakeClients::default();
     clients
         .rows
@@ -101,39 +100,38 @@ async fn unknown_and_disabled_clients_get_different_descriptions_and_no_audit() 
 
     let unknown = w.revoke(&basic("no-such-app")).await.unwrap_err();
     assert_eq!(unknown.code, OAuthErrorCode::InvalidClient);
-    assert_eq!(unknown.description, "unknown client");
+    assert_eq!(unknown.description, "client authentication failed");
 
     let disabled = w.revoke(&basic("disabled-app")).await.unwrap_err();
     assert_eq!(disabled.code, OAuthErrorCode::InvalidClient);
-    assert_eq!(disabled.description, "client is disabled");
+    assert_eq!(disabled.description, "client authentication failed");
 
-    assert!(w.trail().is_empty(), "{:?}", w.trail());
+    assert_eq!(
+        w.trail(),
+        [
+            "client.authentication_failed unknown_client no-such-app",
+            "client.authentication_failed client_not_active disabled-app"
+        ]
+    );
 }
 
-/// A repository failure while loading the client is `server_error` with the raw error text as the description
-/// (task #1207 item 8).
+/// A repository failure while loading the client is `server_error` without the error text (task #1207 item 8).
 #[tokio::test]
-async fn a_client_lookup_failure_is_server_error_with_the_raw_error_text() {
+async fn a_client_lookup_failure_is_server_error_without_the_error_text() {
     let w = world(FakeClients {
         fail: true,
         ..FakeClients::default()
     });
     let error = w.revoke(&basic("any-app")).await.unwrap_err();
     assert_eq!(error.code, OAuthErrorCode::ServerError);
-    assert!(
-        error
-            .description
-            .contains("pool timed out while waiting for an open connection"),
-        "description: {}",
-        error.description
-    );
+    assert_eq!(error.description, "internal server error");
     assert!(w.trail().is_empty(), "{:?}", w.trail());
 }
 
-/// An accepted request is audited as `refresh_token.used` with the fixed reason `revocation`, even when the
-/// token matched nothing (task #1207 item 8).
+/// An accepted request is audited as `token.revoked` with what was revoked (`none` when the token matched
+/// nothing), not as a used refresh token (task #1207 item 8).
 #[tokio::test]
-async fn an_accepted_revocation_is_audited_as_refresh_token_used() {
+async fn an_accepted_revocation_is_audited_with_what_was_revoked() {
     let clients = FakeClients::default();
     let mut public = client("public-app", ClientStatus::Active);
     public.client_type = ClientType::Public;
@@ -147,5 +145,5 @@ async fn an_accepted_revocation_is_audited_as_refresh_token_used() {
         ..PresentedClientCredentials::default()
     };
     w.revoke(&credentials).await.expect("revocation accepted");
-    assert_eq!(w.trail(), ["refresh_token.used revocation public-app"]);
+    assert_eq!(w.trail(), ["token.revoked type=none public-app"]);
 }
