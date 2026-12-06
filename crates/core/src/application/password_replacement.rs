@@ -2,8 +2,9 @@
 //! hash is still the one that was read, and record the retired hash in the history (AP7).
 //!
 //! Five paths replace a password (self-service change, the OIDC forced change, the portal and admin forced
-//! changes, the reset link). They differ in what comes before (how the person proved who they are) and
-//! after (signing in, signing out elsewhere, audit), not in the replacement itself, so the replacement is
+//! changes, the reset link), and an admin's reissue sets one the user must change. They differ in what
+//! comes before (how the person proved who they are) and after (signing in, signing out elsewhere, audit),
+//! not in the replacement itself, so the replacement is
 //! here once. The outcome of a lost race stays with each caller: what the person is told differs (retry
 //! with the current password, or ask for a new link).
 
@@ -130,5 +131,24 @@ impl PasswordReplacement {
             .record_change(user.tenant_id, user.id, &user.password_hash)
             .await;
         Ok(())
+    }
+
+    /// An admin's reissue: replaces `user`'s password with `new_password` without the policy checks and
+    /// marks it as one the user must change (`reset_password_forced`). The write is conditioned on
+    /// `user.password_hash`, and the retired hash goes into the history, as in [`Self::replace`].
+    /// `false` means another request changed the password first (nothing was written).
+    pub async fn replace_by_admin(&self, user: &User, new_password: &str) -> Result<bool> {
+        let new_hash = self.hasher.hash(new_password)?;
+        if !self
+            .users
+            .reset_password_forced(user.id, &user.password_hash, &new_hash)
+            .await?
+        {
+            return Ok(false);
+        }
+        self.password_policy
+            .record_change(user.tenant_id, user.id, &user.password_hash)
+            .await;
+        Ok(true)
     }
 }
