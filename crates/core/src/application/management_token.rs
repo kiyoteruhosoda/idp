@@ -359,6 +359,9 @@ fn decode_signed_claims(
 }
 
 #[cfg(test)]
+mod authentication_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::jwt::{generate_ec_keypair, generate_rsa_keypair};
