@@ -1,6 +1,7 @@
 use super::*;
 use crate::application::admin_request::AdminRequest;
 use crate::domain::audit::AuditEvent;
+use crate::domain::clock::Clock;
 use crate::domain::repositories::AuditLogSink;
 use crate::domain::tenant_context::TenantContext;
 use std::sync::Mutex;
@@ -95,7 +96,6 @@ async fn fixture() -> Fixture {
         KEY,
         DeploymentState::default(),
         Arc::new(AuditService::new(Arc::new(NullSink), Arc::new(FixedClock))),
-        Arc::new(FixedClock),
     );
     service
         .update_smtp(

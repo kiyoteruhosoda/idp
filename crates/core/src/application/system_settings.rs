@@ -11,7 +11,6 @@ use crate::application::admin_request::AdminRequest;
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::admin_actor::AdminActor;
 use crate::domain::audit::{AuditEventType, AuditResult};
-use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::error::{DomainError, Result};
 use crate::domain::mailer::{SmtpRoute, SmtpServerConfig};
@@ -64,19 +63,15 @@ pub struct SystemSettingsService {
     /// "can the next startup succeed with that value".
     deployment_state: DeploymentState,
     audit: Arc<AuditService>,
-    #[allow(dead_code)]
-    clock: Arc<dyn Clock>,
 }
 
 impl SystemSettingsService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         repo: Arc<dyn SystemSettingsRepository>,
         tenant_settings: Arc<dyn TenantSettingsRepository>,
         key_encryption_key: [u8; 32],
         deployment_state: DeploymentState,
         audit: Arc<AuditService>,
-        clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             repo,
@@ -84,7 +79,6 @@ impl SystemSettingsService {
             key_encryption_key,
             deployment_state,
             audit,
-            clock,
         }
     }
 

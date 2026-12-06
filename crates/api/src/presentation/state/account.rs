@@ -233,8 +233,7 @@ pub(super) fn account_security(base: &Base, ground: &Groundwork) -> AccountSecur
     // task #885: SSH public keys registered by users (the notice sender is the same as for devices).
     let ssh_keys = Arc::new(SshKeyRegistryService::new(
         Arc::new(SqlxUserSshKeyRepository::new(pool.clone())),
-        sso_sessions.clone(),
-        users.clone(),
+        Arc::new(SignedInSessions::new(sso_sessions.clone(), users.clone())),
         tenant_settings.clone(),
         security_alerts.clone(),
         audit.clone(),

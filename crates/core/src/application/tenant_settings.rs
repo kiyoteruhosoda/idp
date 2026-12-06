@@ -105,34 +105,79 @@ pub struct TenantSettingAdoption {
     pub overriding: Vec<TenantOverrideEntry>,
 }
 
-pub struct TenantSettingsService {
-    tenant_settings: Arc<dyn TenantSettingsRepository>,
+/// The global value of the keys tenants can override: the global row, else the environment variable, else the
+/// built-in default. The three parts are only ever read together.
+pub struct WholeIdpSettings {
     system_settings: Arc<dyn SystemSettingsRepository>,
     /// The global value excluding the DB (environment variable -> built-in default). Held only for keys tenants can override.
     /// Assembled by the wiring side with `Config::value_without_db` (this service does not depend on `Config`).
     fallback: HashMap<String, String>,
-    tenant_cache: Arc<dyn Cache<TenantId, SettingOverrides>>,
     /// Cache of global rows. There is only one key space, so `()` is the key.
-    global_cache: Arc<dyn Cache<(), SettingOverrides>>,
+    cache: Arc<dyn Cache<(), SettingOverrides>>,
+}
+
+impl WholeIdpSettings {
+    pub fn new(
+        system_settings: Arc<dyn SystemSettingsRepository>,
+        fallback: HashMap<String, String>,
+        cache: Arc<dyn Cache<(), SettingOverrides>>,
+    ) -> Self {
+        Self {
+            system_settings,
+            fallback,
+            cache,
+        }
+    }
+
+    /// The global value (global row -> environment variable -> built-in default). Tenant rows are not looked at.
+    async fn value(&self, def: &SettingDefinition) -> Result<String> {
+        Ok(match self.overrides().await?.get(def.key) {
+            Some(value) => value.clone(),
+            None => self.fallback.get(def.key).cloned().unwrap_or_default(),
+        })
+    }
+
+    /// Called after rewriting global settings.
+    fn invalidate(&self) {
+        self.cache.invalidate(&());
+    }
+
+    async fn overrides(&self) -> Result<SettingOverrides> {
+        if let Some(cached) = self.cache.get(&()) {
+            return Ok(cached);
+        }
+        let loaded: SettingOverrides = self
+            .system_settings
+            .load_all()
+            .await?
+            .into_iter()
+            // Do not mix secret ciphertext into tenant resolution (no key tenants can override is a secret).
+            .filter(|setting| !setting.is_secret && !setting.value.is_empty())
+            .map(|setting| (setting.key, setting.value))
+            .collect();
+        self.cache.insert((), loaded.clone());
+        Ok(loaded)
+    }
+}
+
+pub struct TenantSettingsService {
+    tenant_settings: Arc<dyn TenantSettingsRepository>,
+    whole_idp: WholeIdpSettings,
+    tenant_cache: Arc<dyn Cache<TenantId, SettingOverrides>>,
     audit: Arc<AuditService>,
 }
 
 impl TenantSettingsService {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
         tenant_settings: Arc<dyn TenantSettingsRepository>,
-        system_settings: Arc<dyn SystemSettingsRepository>,
-        fallback: HashMap<String, String>,
+        whole_idp: WholeIdpSettings,
         tenant_cache: Arc<dyn Cache<TenantId, SettingOverrides>>,
-        global_cache: Arc<dyn Cache<(), SettingOverrides>>,
         audit: Arc<AuditService>,
     ) -> Self {
         Self {
             tenant_settings,
-            system_settings,
-            fallback,
+            whole_idp,
             tenant_cache,
-            global_cache,
             audit,
         }
     }
@@ -154,10 +199,7 @@ impl TenantSettingsService {
 
     /// The global value (global row -> environment variable -> built-in default). Tenant rows are not looked at.
     async fn whole_idp_value(&self, def: &SettingDefinition) -> Result<String> {
-        Ok(match self.global_overrides().await?.get(def.key) {
-            Some(value) => value.clone(),
-            None => self.fallback.get(def.key).cloned().unwrap_or_default(),
-        })
+        self.whole_idp.value(def).await
     }
 
     /// Returns all items tenants can override, with origin and global value (in definition order).
@@ -327,24 +369,7 @@ impl TenantSettingsService {
 
     /// Called after rewriting global settings.
     pub fn invalidate_global(&self) {
-        self.global_cache.invalidate(&());
-    }
-
-    async fn global_overrides(&self) -> Result<SettingOverrides> {
-        if let Some(cached) = self.global_cache.get(&()) {
-            return Ok(cached);
-        }
-        let loaded: SettingOverrides = self
-            .system_settings
-            .load_all()
-            .await?
-            .into_iter()
-            // Do not mix secret ciphertext into tenant resolution (no key tenants can override is a secret).
-            .filter(|setting| !setting.is_secret && !setting.value.is_empty())
-            .map(|setting| (setting.key, setting.value))
-            .collect();
-        self.global_cache.insert((), loaded.clone());
-        Ok(loaded)
+        self.whole_idp.invalidate();
     }
 }
 
@@ -688,9 +713,7 @@ pub(crate) mod testing {
         let system = Arc::new(FakeSystemSettings::default());
         let service = Arc::new(TenantSettingsService::new(
             tenants.clone(),
-            system.clone(),
-            fallback,
-            Arc::new(NoCache),
+            WholeIdpSettings::new(system.clone(), fallback, Arc::new(NoCache)),
             Arc::new(NoCache),
             audit(Arc::new(CapturingSink::default())),
         ));

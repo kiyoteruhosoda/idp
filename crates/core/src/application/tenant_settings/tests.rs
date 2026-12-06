@@ -35,9 +35,11 @@ fn fixture() -> Fixture {
     ]);
     let service = TenantSettingsService::new(
         tenants.clone(),
-        system.clone(),
-        fallback,
-        Arc::new(InMemoryTtlCache::new(Duration::seconds(60), clock.clone())),
+        WholeIdpSettings::new(
+            system.clone(),
+            fallback,
+            Arc::new(InMemoryTtlCache::new(Duration::seconds(60), clock.clone())),
+        ),
         Arc::new(InMemoryTtlCache::new(Duration::seconds(60), clock)),
         super::testing::audit(audit.clone()),
     );

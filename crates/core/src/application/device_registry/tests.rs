@@ -2,6 +2,7 @@ use super::*;
 use crate::application::tenant_settings::testing::{audit, tenant_settings, CapturingSink};
 use crate::domain::error::Result as DomainResult;
 use crate::domain::refresh_token::RefreshToken;
+use crate::domain::sso_session::SsoSession;
 use crate::domain::values::{AuthenticationMethod, UserStatus};
 use async_trait::async_trait;
 use std::sync::Mutex;

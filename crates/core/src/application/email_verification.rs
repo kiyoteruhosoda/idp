@@ -485,7 +485,6 @@ mod tests {
             TEST_KEY,
             DeploymentState::default(),
             audit.clone(),
-            Arc::new(FixedClock),
         ));
         let svc = EmailVerificationService::new(
             users.clone(),
