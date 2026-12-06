@@ -118,7 +118,7 @@ AuthSession（集約ルート。フィールドは非公開）
 | 認証ポリシーの評価の材料集め（宛先の読み替え・既定の効果・有効なポリシー） | `authentication_policy_gate::AuthenticationPolicyGate` |
 | 認証の前半（回数制限 → 利用者を引く → ロックと無効 → パスワードの照合 → 失敗回数を数える・0 に戻す）。回数制限の監査と、入れない口座の断り方（時間をそろえる照合と監査）はどの入口でも同じ。入口ごとの違いは `Attempt::client_id` だけ | `credential_check::CredentialCheck` |
 | 直接のサインイン（ポータル・管理画面）の 2 段目（パスワードの後で渡す署名付きの札と、TOTP・回復コード・ワンタイムコードの照合）。札にはどちらの入口のものかが入り、片方の札はもう片方で通らない。間違いを数えるのは前半と同じ `CredentialCheck::count_failure` | `second_factor_check::SecondFactorCheck` |
-| 認証が成立した後（SSO の確立 → 認証の記録 → 同意 → code 発行） | `sign_in_completion::SignInCompletion` |
+| 認証が成立した後（SSO の確立 → 認証の記録 → 同意 → code 発行）。ポータルと管理画面は認可の流れを持たないので、SSO の確立（`establish_sso`）だけを使う | `sign_in_completion::SignInCompletion` |
 | 全端末からのサインアウト（SSO セッションを消す → リフレッシュトークンを失効 → 未使用の認可コードを失効。3 つとも必ず試す）。呼び出し元ごとの違いは `SessionToKeep`（本人のパスワード変更だけ今のセッションを残す）と `sign_out`／`sign_out_or_fail`（失敗を記録して進むか、最初の失敗を返すか）で表す。失効のあとで RP へ「止めた」と知らせる（`sign_out_or_fail` は全部失効できたときだけ）。監査は呼び出し元に残す | `sign_out_everywhere::SignOutEverywhere` |
 | code の発行と、アプリの利用可否の判定（ADR-0054） | `code_issuance::CodeIssuanceService` |
 | トークンの署名（今の署名鍵とそのアルゴリズム・種類ごとの `typ`・テナントごとの `iss`・種類ごとの有効期間 `TokenLifetimes`）。`/token` の 3 つのグラントと、SSO から換える管理トークンが使う。時計は持たない（呼び出し元が 1 回取った「今」を使う） | `token_signer::TokenSigner` |

@@ -131,11 +131,12 @@ impl AdminLoginService {
         }
     }
 
-    /// Issues the SSO session and records it in the audit (session_id in the cookie, SHA-256 hash in the DB;
-    /// same mechanism as `login.rs`). Shared by the three paths: password, forced password change, passkey.
+    /// Issues the SSO session through the shared tail (`SignInCompletion::establish_sso`). Shared by the four
+    /// paths: password, forced password change, second step, passkey.
     ///
     /// The lifetime is decided by the user's **home** tenant (`home_tenant_id`). The SSO session is shared across
-    /// tenants, so it is not decided by the tenant of the screen logged in from (ADR-0058).
+    /// tenants, so it is not decided by the tenant of the screen logged in from (ADR-0058). The admin console
+    /// has no client context, so the audit carries no client.
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub(super) async fn issue_sso(
         &self,
@@ -146,67 +147,24 @@ impl AdminLoginService {
         ctx: &RequestContext,
         now: time::OffsetDateTime,
     ) -> Result<AdminSso, String> {
-        if let Some(gate) = &self.device_gate {
-            let admission = gate
-                .admit(
-                    AdmissionAttempt {
-                        tenant_id,
-                        user_id,
-                        home_tenant_id,
-                        methods: &methods,
-                        client_id: None,
-                        app_approved: false,
-                    },
-                    ctx,
-                    now,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-            if let Admission::EnrollmentRequired { ticket } = admission {
-                return Ok(AdminSso::EnrollmentRequired(ticket));
-            }
-        }
-        let lifetime = self
-            .settings
-            .sso_session_lifetime(home_tenant_id)
-            .await
-            .map_err(|e| e.to_string())?;
-        let sso_session_id = crypto::random_hex(32);
-        let sso = SsoSession::establish(
-            crypto::sha256_hex(&sso_session_id),
+        let sign_in = SignIn {
+            tenant_id,
             user_id,
-            now,
-            lifetime.idle,
-            lifetime.absolute,
+            home_tenant_id,
             methods,
-            ctx.user_agent.clone(),
-            ctx.ip_address.clone(),
-        );
-        if let Err(e) = self.sso_sessions.create(&sso).await {
-            return Err(e.to_string());
+            client_id: None,
+            success_event: AuditEventType::LoginSucceeded,
+            success_detail: None,
+        };
+        match self.sign_in.establish_sso(sign_in, ctx, now).await {
+            Ok(Establishment::Established(sso)) => Ok(AdminSso::Issued(
+                sso.session_id().to_string(),
+                sso.absolute_ttl_secs(),
+            )),
+            Ok(Establishment::DeviceEnrollmentRequired { ticket }) => {
+                Ok(AdminSso::EnrollmentRequired(ticket))
+            }
+            Err(e) => Err(e.to_string()),
         }
-        self.audit
-            .record(
-                AuditEventType::SsoSessionCreated,
-                AuditResult::Success,
-                Some(tenant_id),
-                Some(user_id),
-                None,
-                None,
-                ctx,
-            )
-            .await;
-        self.audit
-            .record(
-                AuditEventType::LoginSucceeded,
-                AuditResult::Success,
-                Some(tenant_id),
-                Some(user_id),
-                None,
-                None,
-                ctx,
-            )
-            .await;
-        Ok(AdminSso::Issued(sso_session_id, sso.absolute_ttl_secs()))
     }
 }

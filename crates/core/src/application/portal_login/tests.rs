@@ -9,15 +9,18 @@ const SECRET: [u8; 32] = [7u8; 32];
 // `verify_totp_code` reads the real clock, so only the success test generates a current code;
 // failure tests use a value that is never a TOTP code.
 
+use crate::application::sign_in_fakes::direct_sign_in;
 use crate::domain::authentication_policy::AuthenticationPolicy;
+use crate::domain::crypto;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::passkey_challenge::PasskeyChallenge;
 use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
-    AuditLogSink, AuthenticationPolicyRepository, PasskeyChallengeRepository,
+    AuditLogSink, AuthenticationPolicyRepository, PasskeyChallengeRepository, SsoSessionRepository,
     TenantDomainRepository, TenantMembershipRepository, TotpSecretRepository,
     UserAuthenticatorRepository, WebAuthnCredentialRepository,
 };
+use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant_membership::TenantMembership;
 use crate::domain::totp_secret::TotpSecret;
 use crate::domain::values::{MembershipStatus, UserStatus};
@@ -447,7 +450,12 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
     let service = PortalLoginService::new(
         users.clone(),
         passkey_assertion,
-        Arc::new(AcceptingSsoSessions),
+        direct_sign_in(
+            Arc::new(AcceptingSsoSessions),
+            audit.clone(),
+            clock.clone(),
+            settings.clone(),
+        ),
         second_factor,
         crate::application::authentication_policy_gate::test_support::gate(
             Arc::new(NoPolicies),
@@ -470,7 +478,6 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
         )),
         audit,
         clock,
-        settings,
     );
     Harness {
         service,

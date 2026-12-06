@@ -7,24 +7,29 @@
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::AuthenticationPolicyGate;
+use crate::application::code_issuance::CodeIssuanceService;
 use crate::application::passkey_assertion::PasskeyAssertionService;
 use crate::application::password_policy::PasswordPolicyService;
 use crate::application::second_factor_check::SecondFactorCheck;
+use crate::application::sign_in_completion::SignInCompletion;
 use crate::application::tenant_settings::testing::{tenant_settings, CapturingSink};
 use crate::application::tenant_settings::TenantSettingsService;
 use crate::domain::authentication_policy::{
     AuthenticationPolicy, LockoutPolicy, PolicyConditions, PolicyEffect, RequiredMethods,
 };
+use crate::domain::authorization_code::{AuthorizationCode, AuthorizationCodeHash};
 use crate::domain::clock::Clock;
+use crate::domain::consent::ClientConsent;
 use crate::domain::crypto;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::passkey_challenge::PasskeyChallenge;
 use crate::domain::password::PasswordHasher;
 use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
-    AuthenticationPolicyRepository, PasskeyChallengeRepository, SsoSessionRepository,
-    TenantDomainRepository, TenantMembershipRepository, TotpSecretRepository,
-    UserAuthenticatorRepository, UserRepository, WebAuthnCredentialRepository,
+    AuthenticationPolicyRepository, AuthorizationCodeRepository, ClientConsentRepository,
+    PasskeyChallengeRepository, SsoSessionRepository, TenantDomainRepository,
+    TenantMembershipRepository, TotpSecretRepository, UserAuthenticatorRepository, UserRepository,
+    WebAuthnCredentialRepository,
 };
 use crate::domain::sso_session::SsoSession;
 use crate::domain::tenant::TenantId;
@@ -38,6 +43,7 @@ use crate::domain::user_authenticator::{
 use crate::domain::values::{AuthenticationMethod, MembershipStatus, UserStatus};
 use crate::domain::webauthn_credential::WebAuthnCredential;
 use crate::domain::webauthn_port::WebAuthnPort;
+use crate::infrastructure::repositories::in_memory_auth_session::InMemoryAuthSessions;
 use async_trait::async_trait;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -477,6 +483,76 @@ impl WebAuthnPort for UnreachableWebAuthn {
     }
 }
 
+/// Consent store a direct sign-in (portal, admin console) never reaches: it continues no authorization flow.
+pub struct UnreachableConsents;
+#[async_trait]
+impl ClientConsentRepository for UnreachableConsents {
+    async fn find(&self, _t: TenantId, _u: Uuid, _c: &str) -> DomainResult<Option<ClientConsent>> {
+        unreachable!()
+    }
+    async fn upsert(&self, _c: &ClientConsent) -> DomainResult<()> {
+        unreachable!()
+    }
+    async fn revoke(&self, _t: TenantId, _u: Uuid, _c: &str) -> DomainResult<()> {
+        unreachable!()
+    }
+    async fn list_for_user(&self, _t: TenantId, _u: Uuid) -> DomainResult<Vec<ClientConsent>> {
+        unreachable!()
+    }
+}
+
+/// Code store a direct sign-in never reaches (no authorization code is issued).
+pub struct UnreachableCodes;
+#[async_trait]
+impl AuthorizationCodeRepository for UnreachableCodes {
+    async fn create(&self, _c: &AuthorizationCode) -> DomainResult<()> {
+        unreachable!()
+    }
+    async fn consume(
+        &self,
+        _t: TenantId,
+        _h: &AuthorizationCodeHash,
+        _u: OffsetDateTime,
+    ) -> DomainResult<Option<AuthorizationCode>> {
+        unreachable!()
+    }
+    async fn find_used(
+        &self,
+        _t: TenantId,
+        _h: &AuthorizationCodeHash,
+    ) -> DomainResult<Option<AuthorizationCode>> {
+        unreachable!()
+    }
+    async fn revoke_all_active_for_user(&self, _u: Uuid, _n: OffsetDateTime) -> DomainResult<()> {
+        unreachable!()
+    }
+}
+
+/// The shared tail of a sign-in (`SignInCompletion`) for a direct sign-in: SSO sessions go to `sso_sessions`,
+/// the authorization-flow half is never reached. No registered-device gate is attached.
+pub fn direct_sign_in(
+    sso_sessions: Arc<dyn SsoSessionRepository>,
+    audit: Arc<AuditService>,
+    clock: Arc<dyn Clock>,
+    settings: Arc<TenantSettingsService>,
+) -> Arc<SignInCompletion> {
+    let code_issuance = Arc::new(CodeIssuanceService::new(
+        Arc::new(UnreachableCodes),
+        crate::application::application_access::test_support::allow_everything(audit.clone()),
+        audit.clone(),
+        clock,
+        std::time::Duration::from_secs(60),
+    ));
+    Arc::new(SignInCompletion::new(
+        sso_sessions,
+        Arc::new(InMemoryAuthSessions::with(Vec::new())),
+        Arc::new(UnreachableConsents),
+        code_issuance,
+        audit,
+        settings,
+    ))
+}
+
 /// Every fake a sign-in service needs, with one active user (`USERNAME` / `PASSWORD`, email verified,
 /// no TOTP, no policies, rate limit open).
 pub struct SignInWorld {
@@ -498,6 +574,16 @@ pub struct SignInWorld {
 }
 
 impl SignInWorld {
+    /// The shared tail of a direct sign-in wired to these fakes (sessions land in [`Self::sso_sessions`]).
+    pub fn sign_in(&self) -> Arc<SignInCompletion> {
+        direct_sign_in(
+            self.sso_sessions.clone(),
+            self.audit.clone(),
+            self.clock.clone(),
+            self.settings.clone(),
+        )
+    }
+
     /// The shared second step (`SecondFactorCheck`) wired to these fakes (ticket key [`TICKET_SECRET`]).
     pub fn second_factor(&self) -> Arc<SecondFactorCheck> {
         Arc::new(SecondFactorCheck::new(

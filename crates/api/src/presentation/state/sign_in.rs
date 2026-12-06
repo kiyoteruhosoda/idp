@@ -283,19 +283,14 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         ..
     } = ground.foundation.repos.identity.clone();
     let SessionRepositories { sso_sessions, .. } = ground.foundation.repos.sessions.clone();
-    let CoreParts {
-        hasher,
-        audit,
-        tenant_settings,
-        ..
-    } = ground.foundation.core_parts.clone();
+    let CoreParts { hasher, audit, .. } = ground.foundation.core_parts.clone();
     let PasswordRules {
         password_policy, ..
     } = ground.password_rules.clone();
     let AccessPolicies { policy_gate, .. } = ground.access_policies.clone();
     let SignInGates {
         credential_check,
-        device_gate,
+        sign_in,
         ..
     } = ground.sign_in_gates.clone();
     let TenantAndPasskeyGates {
@@ -311,41 +306,35 @@ pub(super) fn console_sign_in(base: &Base, ground: &Groundwork) -> ConsoleSignIn
         *config.csrf_secret(),
     ));
     // Admin console login (ADR-0006 §6). The first half (and with it the IP rate limiter) is shared with normal login.
-    let admin_login = Arc::new(
-        AdminLoginService::new(
-            users.clone(),
-            passkey_assertion.clone(),
-            sso_sessions.clone(),
-            user_permissions.clone(),
-            second_factor.clone(),
-            policy_gate.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            credential_check.clone(),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-        )
-        .with_device_gate(device_gate.clone()),
-    );
+    // The SSO session is created by the shared tail (`sign_in`), which carries the registered-device gate.
+    let admin_login = Arc::new(AdminLoginService::new(
+        users.clone(),
+        passkey_assertion.clone(),
+        sso_sessions.clone(),
+        sign_in.clone(),
+        user_permissions.clone(),
+        second_factor.clone(),
+        policy_gate.clone(),
+        hasher.clone(),
+        password_policy.clone(),
+        credential_check.clone(),
+        audit.clone(),
+        clock.clone(),
+    ));
     // Direct login to the end-user portal. Same mechanism as admin_login (client-independent direct SSO issuance)
     // but it does not require admin permission.
-    let portal_login = Arc::new(
-        PortalLoginService::new(
-            users.clone(),
-            passkey_assertion.clone(),
-            sso_sessions.clone(),
-            second_factor,
-            policy_gate.clone(),
-            hasher.clone(),
-            password_policy.clone(),
-            credential_check.clone(),
-            audit.clone(),
-            clock.clone(),
-            tenant_settings.clone(),
-        )
-        .with_device_gate(device_gate.clone()),
-    );
+    let portal_login = Arc::new(PortalLoginService::new(
+        users.clone(),
+        passkey_assertion.clone(),
+        sign_in,
+        second_factor,
+        policy_gate.clone(),
+        hasher.clone(),
+        password_policy.clone(),
+        credential_check.clone(),
+        audit.clone(),
+        clock.clone(),
+    ));
     ConsoleSignIn {
         admin_login,
         portal_login,
