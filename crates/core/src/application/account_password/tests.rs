@@ -398,3 +398,26 @@ async fn a_wrong_current_password_signs_nobody_out() {
     assert!(h.steps.lock().unwrap().is_empty());
     assert!(h.sink.events.lock().unwrap().is_empty());
 }
+
+/// Another request changed the password between this one's read and its conditional write: the change is
+/// refused as a wrong current password (so the person retries), nobody is signed out and nothing is audited.
+#[tokio::test]
+async fn a_change_that_loses_a_concurrent_update_signs_nobody_out() {
+    let h = harness();
+    h.users
+        .password_changed_elsewhere
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let outcome = h.svc.change(command(CURRENT_PASSWORD), &ctx()).await;
+
+    assert!(matches!(
+        outcome,
+        AccountPasswordOutcome::InvalidCurrentPassword
+    ));
+    assert_eq!(
+        h.users.rows.lock().unwrap()[0].password_hash,
+        crate::application::sign_in_fakes::OTHER_REQUEST_HASH
+    );
+    assert!(h.steps.lock().unwrap().is_empty());
+    assert!(h.sink.events.lock().unwrap().is_empty());
+}

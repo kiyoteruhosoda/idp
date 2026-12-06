@@ -444,3 +444,6 @@ impl ChangePasswordService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

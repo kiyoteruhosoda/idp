@@ -209,3 +209,20 @@ async fn totp_user_goes_to_the_second_step_after_the_change() {
     assert!(password_was_changed(&a));
     assert_eq!(a.w.sso_sessions_created(), 0);
 }
+
+/// Another request changed the password between this one's read and its conditional write: the save loses,
+/// nothing is audited, no SSO is created and the failure counter does not move (a race, not a guess).
+#[tokio::test]
+async fn change_that_loses_a_concurrent_update_is_refused_without_saving() {
+    let a = AdminWorld::setup();
+    must_change(&a, 2);
+    a.w.change_password_elsewhere();
+    assert_eq!(
+        a.change_password(PASSWORD, NEW_PASSWORD).await,
+        "InvalidCredentials"
+    );
+    assert!(a.w.trail().is_empty(), "{:?}", a.w.trail());
+    assert_eq!(a.w.user().password_hash, OTHER_REQUEST_HASH);
+    assert_eq!(a.w.sso_sessions_created(), 0);
+    assert_eq!(a.w.failed_count(), 2);
+}

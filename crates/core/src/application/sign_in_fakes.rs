@@ -58,6 +58,8 @@ use webauthn_rs::prelude::{
 
 /// The password stored for [`SignInWorld::user`].
 pub const PASSWORD: &str = "correct-password";
+/// The hash another request saved in the race that [`FakeUsers::password_changed_elsewhere`] stages.
+pub const OTHER_REQUEST_HASH: &str = "hash:changed-by-another-request";
 /// The login identifier of [`SignInWorld::user`].
 pub const USERNAME: &str = "user";
 /// The recovery code [`FakeAuthenticators`] accepts once (a valid second factor for the portal).
@@ -120,6 +122,9 @@ impl LoginRateLimiter for SwitchableRateLimiter {
 #[derive(Default)]
 pub struct FakeUsers {
     pub rows: Mutex<Vec<User>>,
+    /// When set, another request changes the password just before the next conditional replacement, so
+    /// that replacement finds a different hash and loses (`update_password` answers `false`).
+    pub password_changed_elsewhere: AtomicBool,
 }
 #[async_trait]
 impl UserRepository for FakeUsers {
@@ -189,6 +194,14 @@ impl UserRepository for FakeUsers {
         password_hash: &str,
     ) -> DomainResult<bool> {
         let mut rows = self.rows.lock().unwrap();
+        if self
+            .password_changed_elsewhere
+            .swap(false, Ordering::SeqCst)
+        {
+            if let Some(row) = rows.iter_mut().find(|u| u.id == id) {
+                row.password_hash = OTHER_REQUEST_HASH.to_string();
+            }
+        }
         let Some(row) = rows
             .iter_mut()
             .find(|u| u.id == id && u.password_hash == expected)
@@ -682,6 +695,13 @@ impl SignInWorld {
 
     pub fn user(&self) -> User {
         self.users.rows.lock().unwrap()[0].clone()
+    }
+
+    /// Makes the next conditional password replacement lose to a concurrent change.
+    pub fn change_password_elsewhere(&self) {
+        self.users
+            .password_changed_elsewhere
+            .store(true, Ordering::SeqCst);
     }
 
     pub fn failed_count(&self) -> i32 {

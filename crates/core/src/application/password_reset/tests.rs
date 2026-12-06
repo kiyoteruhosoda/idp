@@ -58,7 +58,12 @@ impl AuditLogSink for CapturingSink {
 #[derive(Default)]
 struct FakeUsers {
     rows: Mutex<Vec<User>>,
+    /// When set, another request changes the password just before the next conditional replacement.
+    password_changed_elsewhere: std::sync::atomic::AtomicBool,
 }
+
+/// The hash another request saved in the race staged by `FakeUsers::password_changed_elsewhere`.
+const OTHER_REQUEST_HASH: &str = "hash:changed-by-another-request";
 #[async_trait]
 impl UserRepository for FakeUsers {
     /// The production sqlx implementation increments in a single UPDATE (SEC13). The fake only runs in
@@ -127,6 +132,14 @@ impl UserRepository for FakeUsers {
         password_hash: &str,
     ) -> DomainResult<bool> {
         let mut rows = self.rows.lock().unwrap();
+        if self
+            .password_changed_elsewhere
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            if let Some(user) = rows.iter_mut().find(|u| u.id == id) {
+                user.password_hash = OTHER_REQUEST_HASH.to_string();
+            }
+        }
         // Same compare-and-swap as the production implementation (rewrite only when the current hash matches).
         match rows
             .iter_mut()
@@ -1088,4 +1101,41 @@ async fn a_reset_completes_even_when_sessions_cannot_be_revoked() {
         .find(|e| e.event_type == AuditEventType::PasswordResetCompleted)
         .expect("completion is audited");
     assert_eq!(completed.result, AuditResult::Success);
+}
+
+/// Another request changed the password between this one's read and its conditional write: the reset is
+/// refused (the link is used up, so a new one is needed), nobody is signed out and completion is not audited.
+#[tokio::test]
+async fn a_reset_that_loses_a_concurrent_update_signs_nobody_out() {
+    let tenant: TenantId = Uuid::now_v7().into();
+    let user = Uuid::new_v4();
+    let h = harness(true, 100);
+    let token = requested_reset(&h, tenant, user).await;
+    h.users
+        .password_changed_elsewhere
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    assert!(matches!(
+        h.svc
+            .reset_password(
+                TenantContext::new(tenant),
+                &token,
+                "new-password-123",
+                &ctx()
+            )
+            .await,
+        ResetPasswordOutcome::InvalidOrExpired
+    ));
+    assert_eq!(
+        h.users.rows.lock().unwrap()[0].password_hash,
+        OTHER_REQUEST_HASH
+    );
+    assert!(h.steps.lock().unwrap().is_empty());
+    assert!(!h
+        .sink
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e.event_type == AuditEventType::PasswordResetCompleted));
 }
