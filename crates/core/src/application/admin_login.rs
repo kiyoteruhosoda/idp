@@ -24,14 +24,15 @@ use crate::application::credential_check::{Attempt, CredentialCheck, FailureCoun
 use crate::application::passkey_assertion::{
     PasskeyAssertionError, PasskeyAssertionService, PasskeyFlow,
 };
-use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::{
+    PasswordReplacement, PolicyChecks, ReplacementRefused,
+};
 use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
 use crate::application::sign_in_completion::{Establishment, SignIn, SignInCompletion};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
-use crate::domain::password::PasswordHasher;
 use crate::domain::password_policy::{password_change_required, PasswordRejection};
 use crate::domain::permission;
 use crate::domain::repositories::{SsoSessionRepository, UserPermissionRepository, UserRepository};
@@ -171,8 +172,8 @@ pub struct AdminLoginService {
     /// Authentication policy evaluation (fetching inputs and evaluating; `authentication_policy_gate`).
     policy_gate: Arc<AuthenticationPolicyGate>,
     /// Hashes the new password on a forced change.
-    hasher: Arc<dyn PasswordHasher>,
-    password_policy: Arc<PasswordPolicyService>,
+    /// Checks and replaces the password (policy, hash, conditional write, history).
+    passwords: Arc<PasswordReplacement>,
     /// Shared first half of a sign-in (rate limit, user lookup, password check, failure counter).
     credentials: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
@@ -196,8 +197,7 @@ impl AdminLoginService {
         permissions: Arc<dyn UserPermissionRepository>,
         second_factor: Arc<SecondFactorCheck>,
         policy_gate: Arc<AuthenticationPolicyGate>,
-        hasher: Arc<dyn PasswordHasher>,
-        password_policy: Arc<PasswordPolicyService>,
+        passwords: Arc<PasswordReplacement>,
         credentials: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
@@ -210,8 +210,7 @@ impl AdminLoginService {
             permissions,
             second_factor,
             policy_gate,
-            hasher,
-            password_policy,
+            passwords,
             credentials,
             audit,
             clock,
@@ -424,7 +423,7 @@ impl AdminLoginService {
 
         // 6.5. Forced password change (ADR-0009 §5). SSO is not issued yet; lead to the change screen.
         //      Expiry is measured by the policy of the user's home tenant (ADR-0058).
-        let password_policy = match self.password_policy.policy(user.tenant_id).await {
+        let password_policy = match self.passwords.policy(user.tenant_id).await {
             Ok(policy) => policy,
             Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
         };

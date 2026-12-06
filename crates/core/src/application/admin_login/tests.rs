@@ -83,8 +83,7 @@ impl AdminWorld {
             self.permissions.clone(),
             w.second_factor(),
             w.policy_gate.clone(),
-            w.hasher.clone(),
-            w.password_policy.clone(),
+            w.passwords(),
             Arc::new(CredentialCheck::new(
                 w.users.clone(),
                 Arc::new(NoTenantDomains),

@@ -26,18 +26,15 @@ pub(super) fn account_settings(base: &Base, ground: &Groundwork) -> AccountSetti
         sign_out_everywhere,
         ..
     } = ground.logout_and_external_gates.clone();
-    let CoreParts { hasher, audit, .. } = ground.foundation.core_parts.clone();
-    let PasswordRules {
-        password_policy, ..
-    } = ground.password_rules.clone();
+    let CoreParts { audit, .. } = ground.foundation.core_parts.clone();
+    let PasswordRules { passwords, .. } = ground.password_rules.clone();
     // Self-service password change (signed-in user; MT15).
     let account_password = Arc::new(AccountPasswordService::new(
         sso_sessions.clone(),
         users.clone(),
         // After the change, signs the other devices out (ADR-0045).
         sign_out_everywhere.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        passwords,
         audit.clone(),
         clock.clone(),
     ));
@@ -97,7 +94,6 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         ..
     } = ground.logout_and_external_gates.clone();
     let CoreParts {
-        hasher,
         audit,
         tenant_settings,
         ..
@@ -106,7 +102,7 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         system_settings, ..
     } = ground.foundation.settings_and_keys.clone();
     let PasswordRules {
-        password_policy,
+        passwords,
         authenticators,
         ..
     } = ground.password_rules.clone();
@@ -114,8 +110,7 @@ pub(super) fn password_reset_and_totp(base: &Base, ground: &Groundwork) -> Passw
         users.clone(),
         reset_tokens.clone(),
         sign_out_everywhere.clone(),
-        hasher.clone(),
-        password_policy.clone(),
+        passwords,
         system_settings.clone(),
         Arc::new(LettreSmtpMailer::with_trust(config.outbound_trust())),
         Arc::new(InMemoryLoginRateLimiter::new(

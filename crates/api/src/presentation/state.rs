@@ -80,6 +80,7 @@ use crate::application::passkey_assertion::PasskeyAssertionService;
 use crate::application::passkey_authentication::PasskeyAuthenticationService;
 use crate::application::passkey_registration::PasskeyRegistrationService;
 use crate::application::password_policy::PasswordPolicyService;
+use crate::application::password_replacement::PasswordReplacement;
 use crate::application::password_reset::PasswordResetService;
 use crate::application::permission_management::PermissionManagementService;
 use crate::application::portal_login::PortalLoginService;

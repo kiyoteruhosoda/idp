@@ -9,11 +9,13 @@ const SECRET: [u8; 32] = [7u8; 32];
 // `verify_totp_code` reads the real clock, so only the success test generates a current code;
 // failure tests use a value that is never a TOTP code.
 
+use crate::application::password_policy::PasswordPolicyService;
 use crate::application::sign_in_fakes::direct_sign_in;
 use crate::domain::authentication_policy::AuthenticationPolicy;
 use crate::domain::crypto;
 use crate::domain::error::{DomainError, Result as DomainResult};
 use crate::domain::passkey_challenge::PasskeyChallenge;
+use crate::domain::password::PasswordHasher;
 use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{
     AuditLogSink, AuthenticationPolicyRepository, PasskeyChallengeRepository, SsoSessionRepository,
@@ -462,11 +464,14 @@ fn harness(has_totp: bool, initial_failures: i32) -> Harness {
             settings.clone(),
             audit.clone(),
         ),
-        hasher.clone(),
-        Arc::new(PasswordPolicyService::without_history(
-            settings.clone(),
+        Arc::new(PasswordReplacement::new(
+            users.clone(),
             hasher.clone(),
-            clock.clone(),
+            Arc::new(PasswordPolicyService::without_history(
+                settings.clone(),
+                hasher.clone(),
+                clock.clone(),
+            )),
         )),
         Arc::new(CredentialCheck::new(
             users.clone(),

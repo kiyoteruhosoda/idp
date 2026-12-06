@@ -2,10 +2,11 @@
 
 use super::*;
 
-/// The password policy, authenticators and account setup links.
+/// The password policy, replacing a password, authenticators and account setup links.
 #[derive(Clone)]
 pub(super) struct PasswordRules {
     pub(super) password_policy: Arc<PasswordPolicyService>,
+    pub(super) passwords: Arc<PasswordReplacement>,
     pub(super) authenticators: Arc<AuthenticatorManagementService>,
     pub(super) account_setup_links: Arc<AccountSetupLinkIssuer>,
 }
@@ -56,6 +57,13 @@ pub(super) fn password_rules(base: &Base, foundation: &Foundation) -> PasswordRu
         hasher.clone(),
         clock.clone(),
     ));
+    // Replacing a password (policy, hash, conditional write, history), shared by the five paths that do it:
+    // self-service change, the OIDC / portal / admin forced changes and the reset link (task #1194).
+    let passwords = Arc::new(PasswordReplacement::new(
+        users.clone(),
+        hasher.clone(),
+        password_policy.clone(),
+    ));
     let authenticators = Arc::new(AuthenticatorManagementService::new(
         authenticator_repository.clone(),
         users.clone(),
@@ -77,6 +85,7 @@ pub(super) fn password_rules(base: &Base, foundation: &Foundation) -> PasswordRu
     ));
     PasswordRules {
         password_policy,
+        passwords,
         authenticators,
         account_setup_links,
     }

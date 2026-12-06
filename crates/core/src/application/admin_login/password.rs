@@ -37,7 +37,7 @@ impl AdminLoginService {
         // proceed to the same follow-up as on success (admin permission check -> SSO issuance) (the match is a full verification
         // of the current password, so authentication strength equals normal login).
         // Whether a change is required (forced flag, or expired; AP7).
-        let password_policy = match self.password_policy.policy(user.tenant_id).await {
+        let password_policy = match self.passwords.policy(user.tenant_id).await {
             Ok(policy) => policy,
             Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
         };
@@ -129,42 +129,24 @@ impl AdminLoginService {
         // For duplicate submissions (change already applied), skip saving and auditing and proceed to the same follow-up as on success.
         if !duplicate_submit {
             match self
-                .password_policy
-                .validate(
-                    user.tenant_id,
-                    Some(user.id),
-                    Some(&user.password_hash),
-                    &cmd.new_password,
-                )
+                .passwords
+                .replace(&user, &cmd.new_password, PolicyChecks::All)
                 .await
             {
-                Ok(Ok(())) => {}
-                Ok(Err(rejection)) => return AdminLoginOutcome::WeakPassword(rejection),
-                Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
-            }
-            let new_hash = match self.hasher.hash(&cmd.new_password) {
-                Ok(h) => h,
-                Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
-            };
-            // Replacement conditioned on the current hash (AP7). The failure counter is not incremented
-            // (credentials are correct; what lost was a race, not a guess).
-            match self
-                .users
-                .update_password(user.id, &user.password_hash, &new_hash)
-                .await
-            {
-                Ok(true) => {}
-                Ok(false) => {
+                Ok(()) => {}
+                Err(ReplacementRefused::Weak(rejection)) => {
+                    return AdminLoginOutcome::WeakPassword(rejection)
+                }
+                // Replacement conditioned on the current hash (AP7). The failure counter is not incremented
+                // (credentials are correct; what lost was a race, not a guess).
+                Err(ReplacementRefused::LostRace) => {
                     tracing::warn!(
                         "admin password change lost a concurrent update; asking to retry"
                     );
                     return AdminLoginOutcome::InvalidCredentials;
                 }
-                Err(e) => return AdminLoginOutcome::Internal(e.to_string()),
+                Err(ReplacementRefused::Failed(e)) => return AdminLoginOutcome::Internal(e),
             }
-            self.password_policy
-                .record_change(user.tenant_id, user.id, &user.password_hash)
-                .await;
             self.audit
                 .record(
                     AuditEventType::PasswordChanged,
