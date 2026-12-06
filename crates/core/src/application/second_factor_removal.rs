@@ -1,7 +1,8 @@
 //! Removing every second factor of a user (an admin's "reset MFA").
 //!
 //! The second factors live in three places: the TOTP secret, the passkeys (WebAuthn credentials) and the
-//! authenticator registry (AP9), which also holds the recovery codes and the email one-time codes. Removing
+//! authenticator registry (AP9), which also holds the recovery codes and the email and SMS one-time codes
+//! (the SMS row is the registered phone number). Removing
 //! only some of them would leave a factor usable (an old batch of recovery codes, for example), so they are
 //! removed together here.
 
@@ -68,6 +69,7 @@ impl SecondFactorRemoval {
             AuthenticatorType::WebAuthn,
             AuthenticatorType::RecoveryCode,
             AuthenticatorType::EmailOtp,
+            AuthenticatorType::SmsOtp,
         ] {
             self.authenticators
                 .revoke_all_of_type(user_id, authenticator_type, now)
