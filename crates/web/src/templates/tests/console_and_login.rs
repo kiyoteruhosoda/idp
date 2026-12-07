@@ -1199,3 +1199,68 @@ fn the_passkey_register_screen_can_be_left_after_a_failure() {
         .1;
     assert!(html_has_link(error_step, "/t/account/passkey"), "{html}");
 }
+
+/// **Every second-step screen takes a recovery code** (task #1219). The portal's and the admin console's second step
+/// (`portal_mfa.html`) once limited the field to six digits, so a browser refused a recovery code (20 hex
+/// characters) and users who lost their authenticator could only get in through the OIDC flow. Pin the field of
+/// both screens to the same shape: no digits-only pattern or keyboard, room for a recovery code, and the help text
+/// that says a recovery code goes here.
+#[test]
+fn every_second_step_screen_accepts_a_recovery_code() {
+    let messages = Messages::new(Locale::Ja);
+    let portal = render(&PortalMfa {
+        messages: &messages,
+        action: "/t/login/mfa",
+        csrf: "csrf-token",
+        error_key: None,
+    });
+    let oidc = render(&TotpVerifyTemplate {
+        messages: &messages,
+        csrf: "csrf-token",
+        error_key: None,
+        email_otp_available: false,
+        email_otp_action: "/t/mfa/email",
+        sms_otp_action: "/t/mfa/sms",
+    });
+
+    /// Extracts only the code field's `<input>` tag.
+    fn code_input(html: &str) -> String {
+        let start = html.find(r#"id="totp_code""#).expect("code input");
+        let end = html[start..].find('>').expect("tag end");
+        html[start..start + end].to_string()
+    }
+
+    // A recovery code is 10 random bytes in hex (`RECOVERY_CODE_BYTES` in the core).
+    let recovery_code_length = 20;
+    let help = messages.get("mfa-verify-code-help");
+    for (screen, html) in [("portal_mfa", &portal), ("mfa_totp_verify", &oidc)] {
+        let tag = code_input(html);
+        assert!(
+            !tag.contains("pattern="),
+            "{screen}: a pattern would refuse a recovery code: {tag}"
+        );
+        assert!(
+            !tag.contains(r#"inputmode="numeric""#),
+            "{screen}: a digits-only keyboard cannot type a recovery code: {tag}"
+        );
+        let maxlength: usize = tag
+            .split_once(r#"maxlength=""#)
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(value, _)| value.parse().expect("numeric maxlength"))
+            .unwrap_or_else(|| panic!("{screen}: the field has a length limit: {tag}"));
+        assert_eq!(
+            maxlength, 64,
+            "{screen}: same limit as the other screen: {tag}"
+        );
+        assert!(maxlength >= recovery_code_length, "{screen}: {tag}");
+        assert!(
+            html.contains(&*help),
+            "{screen}: the help text names the recovery code: {html}"
+        );
+    }
+    assert_eq!(
+        code_input(&portal),
+        code_input(&oidc),
+        "both second steps offer the same field"
+    );
+}
