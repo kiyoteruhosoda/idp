@@ -143,7 +143,7 @@ async fn a_change_that_loses_a_concurrent_update_is_refused_without_saving() {
     assert_eq!(w.failed_count(), 2);
 }
 
-// ---- Current behaviour pinned for task #1207 (not decided yet whether it stays) ----
+// ---- Behaviour pinned for task #1207 (items fixed or kept by the owner's decision of 2026-12-07) ----
 
 /// The change-password service wired to a sign-in tail that ends at the consent screen, with a request that
 /// asks for `openid email` (so no authorization code is issued and the RP is never reached).
