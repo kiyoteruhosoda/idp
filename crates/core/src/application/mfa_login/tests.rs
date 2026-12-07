@@ -16,6 +16,7 @@ use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{AuditLogSink, ClientConsentRepository, SsoSessionRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
+use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::user_authenticator::{AuthenticatorStatus, UserAuthenticator};
 use crate::domain::values::UserStatus;
 use crate::domain::{auth_session, authorization_request};
@@ -710,8 +711,8 @@ async fn task_1207_item_10_an_inactive_user_gets_an_internal_error_without_audit
     assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
 }
 
-/// Task #1207 item 11: the OIDC second step audits a used recovery code (the portal and admin second
-/// steps do not).
+/// Task #1207 item 11: the OIDC second step audits a used recovery code (as the portal and admin second
+/// steps do).
 #[tokio::test]
 async fn task_1207_item_11_a_used_recovery_code_is_audited() {
     let h = Harness::new(100, 10);

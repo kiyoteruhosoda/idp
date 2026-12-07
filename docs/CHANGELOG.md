@@ -1,3 +1,8 @@
+## 2026-12-07（ポータル・管理画面の 2 段目でも回復コードの使用を監査に残す。task #1207 の 11）
+
+- ポータルと管理画面の 2 段目で、回復コード（とメール・SMS の使い捨ての番号）が通ったら `recovery_code.used` を監査に残すようにした（今までは OIDC だけ）。
+  残す処理は `second_factor_check::audit_consumed_code` の 1 か所で、3 つの入口が呼ぶ。
+
 ## 2026-12-07（ログアウトの通知の jti を UUIDv4 にする。task #1207 の 12）
 
 - back-channel ログアウトの通知（Logout Token）の `jti` を、`id_generator.rs` の決まりどおりランダムな UUIDv4 にした（今までは時刻順の UUIDv7）。

@@ -7,11 +7,13 @@
 //! password. OIDC sign-in carries its second step on the `auth_session` instead of a ticket
 //! ([`crate::application::mfa_login`]).
 
+use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authenticator_management::{
     consume_single_use_code, is_blocked_in_registry,
 };
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::totp_registration::verify_totp_code;
+use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::repositories::{TotpSecretRepository, UserAuthenticatorRepository};
@@ -187,6 +189,37 @@ impl SecondFactorCheck {
         }
         Ok(None)
     }
+}
+
+/// Audits a second factor that was consumed by passing (a recovery code, or an email or SMS one-time code)
+/// as `recovery_code.used type=<authenticator>`. A TOTP or a passkey is not consumed, so nothing is recorded.
+///
+/// Every second step calls this once the factor passed (OIDC, the portal and the admin console; task
+/// #1207 item 11), before the policy is re-evaluated: the code is gone either way.
+pub async fn audit_consumed_code(
+    audit: &AuditService,
+    tenant_id: TenantId,
+    user_id: Uuid,
+    method: AuthenticationMethod,
+    ctx: &RequestContext,
+) {
+    let consumed = match method {
+        AuthenticationMethod::RecoveryCode => AuthenticatorType::RecoveryCode,
+        AuthenticationMethod::EmailOtp => AuthenticatorType::EmailOtp,
+        AuthenticationMethod::SmsOtp => AuthenticatorType::SmsOtp,
+        _ => return,
+    };
+    audit
+        .record(
+            AuditEventType::RecoveryCodeUsed,
+            AuditResult::Success,
+            Some(tenant_id),
+            Some(user_id),
+            None,
+            Some(&format!("type={consumed}")),
+            ctx,
+        )
+        .await;
 }
 
 /// Builds a signed ticket. Format: `{tenant}.{user}.{exp}.{hmac_hex}`.

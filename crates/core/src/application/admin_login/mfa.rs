@@ -53,6 +53,8 @@ impl AdminLoginService {
             Err(e) => return AdminLoginOutcome::Internal(e),
         };
 
+        audit_consumed_code(&self.audit, tenant_id, user.id, second_factor, ctx).await;
+
         // 6. Re-evaluate the authentication policy against the final methods (AP2/AP3; a `deny` added after the
         //    ticket was issued, or a method requirement the second factor used does not meet).
         let used = [AuthenticationMethod::Password, second_factor];
