@@ -210,6 +210,19 @@ impl CredentialCheck {
             .await;
     }
 
+    /// Audits a sign-in refused by an authentication policy as `login.policy_denied` (`reason` names the
+    /// policy and, for a method requirement, what was required). The failure counter is not touched: the
+    /// credentials were right.
+    pub async fn record_policy_denied(&self, attempt: &Attempt<'_>, user_id: Uuid, reason: &str) {
+        self.record(
+            attempt,
+            AuditEventType::LoginPolicyDenied,
+            Some(user_id),
+            reason,
+        )
+        .await;
+    }
+
     /// Counts one failed sign-in (`reason` goes to the audit) and locks the account at the limit.
     pub async fn count_failure(
         &self,

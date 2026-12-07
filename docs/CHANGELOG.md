@@ -1,3 +1,9 @@
+## 2026-12-07（OIDC の 2 段目の監査をほかの入口にそろえる。task #1207 の 10）
+
+- OIDC のサインインの 2 段目で、方針に断られたときの監査を `login.failed policy_denied` から、ほかの入口と同じ
+  `login.policy_denied policy=<コード>`（方式の指定なら `reason=method_required required=…` も）にした。本人のサインイン履歴で「失敗」に見えなくなる。
+- 2 段目の途中で止められた利用者は、内部エラー（監査なし）ではなく `login.failed account_not_active` を残して断り、サインインからやり直させる。
+
 ## 2026-12-07（SAML のサインインで認証の方針を評価する。task #1207 の 1）
 
 - SAML の SP へ応答を作る前に、戻した SSO の認証方式で認証の方針を評価するようにした（OIDC の SSO を戻すときと同じ判定）。
