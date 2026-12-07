@@ -128,3 +128,140 @@ async fn a_change_that_loses_a_concurrent_update_is_refused_without_saving() {
     assert_eq!(w.sso_sessions_created(), 0);
     assert_eq!(w.failed_count(), 2);
 }
+
+// ---- Current behaviour pinned for task #1207 (not decided yet whether it stays) ----
+
+/// The change-password service wired to a sign-in tail that ends at the consent screen, with a request that
+/// asks for `openid email` (so no authorization code is issued and the RP is never reached).
+fn service_to_consent_screen(w: &SignInWorld) -> ChangePasswordService {
+    use crate::domain::authorization_request::{AuthorizationRequest, AuthorizationRequestParts};
+    use crate::domain::response_mode::ResponseMode;
+    use crate::domain::values::{CodeChallengeMethod, PromptSet};
+    let request = AuthorizationRequest::reconstitute(AuthorizationRequestParts {
+        client_id: "client-1".to_string(),
+        redirect_uri: "https://rp.example.com/cb".to_string(),
+        scope: vec!["openid".to_string(), "email".to_string()],
+        state: "state-1".to_string(),
+        nonce: "nonce-1".to_string(),
+        code_challenge: "challenge".to_string(),
+        code_challenge_method: CodeChallengeMethod::S256,
+        prompt: PromptSet::default(),
+        response_mode: ResponseMode::Query,
+        max_age: None,
+        acr_values: None,
+        login_hint: None,
+        ui_locales: None,
+    });
+    let auth_sessions = Arc::new(InMemoryAuthSessions::with(vec![awaiting_second_step(
+        w.tenant.tenant_id(),
+        SESSION_ID,
+        request,
+        w.user().id,
+        now(),
+    )]));
+    ChangePasswordService::new(
+        auth_sessions,
+        w.users.clone(),
+        w.totp_secrets.clone(),
+        w.policy_gate.clone(),
+        w.sign_in_to_consent_screen(),
+        w.passwords(),
+        w.audit.clone(),
+        w.clock.clone(),
+        CSRF_SECRET,
+    )
+}
+
+async fn change_to_consent_screen(w: &SignInWorld, current_password: &str) -> String {
+    let outcome = service_to_consent_screen(w)
+        .change(
+            w.tenant,
+            ChangePasswordCommand {
+                auth_session_id: Some(SESSION_ID.to_string()),
+                current_password: current_password.to_string(),
+                new_password: NEW_PASSWORD.to_string(),
+                csrf_token: assay_contracts::csrf::login_csrf_token(SESSION_ID, &CSRF_SECRET),
+            },
+            &w.ctx(),
+        )
+        .await;
+    match outcome {
+        ChangePasswordOutcome::ConsentRequired { .. } => "ConsentRequired".into(),
+        ChangePasswordOutcome::MfaRequired { .. } => "MfaRequired".into(),
+        ChangePasswordOutcome::InvalidCurrentPassword => "InvalidCurrentPassword".into(),
+        ChangePasswordOutcome::Internal(e) => format!("Internal({e})"),
+        _ => "Other".into(),
+    }
+}
+
+/// Task #1207 item 2: when the policy allows the sign-in, a user with a confirmed TOTP finishes the forced
+/// change with the password alone. An SSO session is created with only `pwd`; the second step is skipped.
+/// (The portal and the admin console send a TOTP user to their second step after the change.)
+#[tokio::test]
+async fn task_1207_item_2_a_totp_user_skips_the_second_step_when_the_policy_allows() {
+    let w = must_change();
+    w.give_totp();
+    assert_eq!(
+        change_to_consent_screen(&w, PASSWORD).await,
+        "ConsentRequired"
+    );
+    assert!(password_was_changed(&w));
+    assert_eq!(w.sso_sessions_created(), 1);
+    assert_eq!(w.last_sso_methods(), [AuthenticationMethod::Password]);
+    assert_eq!(
+        w.trail(),
+        ["password.changed", "sso_session.created", "login.succeeded"]
+    );
+}
+
+/// Task #1207 items 5 and 13: a successful forced change does not reset the failure counter
+/// (the portal and the admin console reset it when the sign-in completes).
+#[tokio::test]
+async fn task_1207_item_13_a_successful_change_keeps_the_failure_counter() {
+    let w = must_change();
+    assert_eq!(
+        change_to_consent_screen(&w, PASSWORD).await,
+        "ConsentRequired"
+    );
+    assert_eq!(w.sso_sessions_created(), 1);
+    assert_eq!(w.failed_count(), 2);
+}
+
+/// Task #1207 item 5: wrong current passwords are not counted, so the account never locks here
+/// (the portal and the admin console count them toward the lock). Ten wrong tries leave the counter as is.
+#[tokio::test]
+async fn task_1207_item_5_wrong_current_passwords_never_lock_the_account() {
+    let w = must_change();
+    for _ in 0..crate::application::sign_in_fakes::MAX_FAILED_ATTEMPTS {
+        assert_eq!(
+            change(&w, "wrong", NEW_PASSWORD).await,
+            "InvalidCurrentPassword"
+        );
+    }
+    assert_eq!(w.failed_count(), 2);
+    assert_eq!(w.user().locked_until, None);
+}
+
+/// Task #1207 item 5: a CSRF mismatch on the forced change is audited as a failed sign-in with the user
+/// attached (the OIDC password step audits it without a user; the OIDC second step does not audit it).
+#[tokio::test]
+async fn task_1207_item_5_a_csrf_mismatch_is_audited_with_the_user() {
+    let w = must_change();
+    let outcome = service(&w)
+        .change(
+            w.tenant,
+            ChangePasswordCommand {
+                auth_session_id: Some(SESSION_ID.to_string()),
+                current_password: PASSWORD.to_string(),
+                new_password: NEW_PASSWORD.to_string(),
+                csrf_token: "not-the-token".to_string(),
+            },
+            &w.ctx(),
+        )
+        .await;
+    assert!(matches!(outcome, ChangePasswordOutcome::CsrfMismatch));
+    assert_eq!(w.trail(), ["login.failed password_change_csrf_mismatch"]);
+    let events = w.sink.events.lock().unwrap();
+    assert_eq!(events[0].user_id, Some(w.user().id));
+    assert!(!password_was_changed(&w));
+}

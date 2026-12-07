@@ -500,3 +500,25 @@ async fn membership_repository_error_maps_to_internal() {
         .expect_err("repository failure must not authorize");
     assert!(matches!(outcome, PasskeyAssertionError::Internal(_)));
 }
+
+/// Task #1207 item 7 (current behaviour): the passkey ceremony does not refuse a **locked** user (`locked_until`
+/// in the future). ADR-0040 decision 3: the lock counters password guessing and is not checked on passkey paths.
+/// SSO restore (`sso_restore.rs`) and app approval (`app_approval.rs`) do refuse locked users.
+#[tokio::test]
+async fn a_locked_user_still_passes_the_passkey_membership_check() {
+    let (uid, tid) = ids();
+    let mut user = active_user(uid, tid);
+    user.failed_login_count = 10;
+    user.locked_until = Some(datetime!(2999-01-01 00:00:00 UTC));
+    let users = FakeUsers(Some(user));
+    let memberships = FakeMemberships {
+        tenant_id: tid,
+        is_member: Ok(true),
+    };
+    assert_eq!(
+        ensure_active_member(&users, &memberships, tid, uid)
+            .await
+            .expect("a locked user is not refused on the passkey path"),
+        tid
+    );
+}

@@ -565,6 +565,41 @@ pub fn direct_sign_in(
     clock: Arc<dyn Clock>,
     settings: Arc<TenantSettingsService>,
 ) -> Arc<SignInCompletion> {
+    sign_in_completion(
+        sso_sessions,
+        Arc::new(UnreachableConsents),
+        audit,
+        clock,
+        settings,
+    )
+}
+
+/// Consent store with no consent at all: an authorization flow that asks for more than `openid` stops at the
+/// consent screen (so no authorization code is issued).
+pub struct NoConsents;
+#[async_trait]
+impl ClientConsentRepository for NoConsents {
+    async fn find(&self, _t: TenantId, _u: Uuid, _c: &str) -> DomainResult<Option<ClientConsent>> {
+        Ok(None)
+    }
+    async fn upsert(&self, _c: &ClientConsent) -> DomainResult<()> {
+        unreachable!()
+    }
+    async fn revoke(&self, _t: TenantId, _u: Uuid, _c: &str) -> DomainResult<()> {
+        unreachable!()
+    }
+    async fn list_for_user(&self, _t: TenantId, _u: Uuid) -> DomainResult<Vec<ClientConsent>> {
+        unreachable!()
+    }
+}
+
+fn sign_in_completion(
+    sso_sessions: Arc<dyn SsoSessionRepository>,
+    consents: Arc<dyn ClientConsentRepository>,
+    audit: Arc<AuditService>,
+    clock: Arc<dyn Clock>,
+    settings: Arc<TenantSettingsService>,
+) -> Arc<SignInCompletion> {
     let code_issuance = Arc::new(CodeIssuanceService::new(
         Arc::new(UnreachableCodes),
         crate::application::application_access::test_support::allow_everything(audit.clone()),
@@ -575,7 +610,7 @@ pub fn direct_sign_in(
     Arc::new(SignInCompletion::new(
         sso_sessions,
         Arc::new(InMemoryAuthSessions::with(Vec::new())),
-        Arc::new(UnreachableConsents),
+        consents,
         code_issuance,
         audit,
         settings,
@@ -607,6 +642,18 @@ impl SignInWorld {
     pub fn sign_in(&self) -> Arc<SignInCompletion> {
         direct_sign_in(
             self.sso_sessions.clone(),
+            self.audit.clone(),
+            self.clock.clone(),
+            self.settings.clone(),
+        )
+    }
+
+    /// The shared tail of an OIDC sign-in that ends at the consent screen ([`NoConsents`]): SSO sessions go
+    /// to [`Self::sso_sessions`], and a request asking for more than `openid` is never sent back to the RP.
+    pub fn sign_in_to_consent_screen(&self) -> Arc<SignInCompletion> {
+        sign_in_completion(
+            self.sso_sessions.clone(),
+            Arc::new(NoConsents),
             self.audit.clone(),
             self.clock.clone(),
             self.settings.clone(),

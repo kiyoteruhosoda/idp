@@ -898,6 +898,38 @@ async fn resetting_mfa_is_idempotent_when_nothing_is_configured() {
     assert!(f.totp.deleted.lock().unwrap().is_empty());
 }
 
+/// Task #1207 item 3 (current behaviour): the admin's "reset MFA" revokes the TOTP, passkey, recovery-code and
+/// email-code rows of the registry, but **not the SMS one-time-code row**, which stays usable.
+#[tokio::test]
+async fn resetting_mfa_leaves_the_sms_registry_row_in_place() {
+    let authenticators = Arc::new(FakeAuthenticators::default());
+    let removal = SecondFactorRemoval::new(
+        Arc::new(FakeTotpSecrets::default()),
+        Arc::new(FakeWebAuthnCredentials::default()),
+        authenticators.clone(),
+    );
+
+    removal
+        .remove_all(Uuid::now_v7(), now())
+        .await
+        .expect("remove all");
+
+    let revoked = authenticators.revoked_types.lock().unwrap().clone();
+    assert_eq!(
+        revoked,
+        vec![
+            AuthenticatorType::Totp,
+            AuthenticatorType::WebAuthn,
+            AuthenticatorType::RecoveryCode,
+            AuthenticatorType::EmailOtp,
+        ]
+    );
+    assert!(
+        !revoked.contains(&AuthenticatorType::SmsOtp),
+        "the SMS row is not revoked today"
+    );
+}
+
 /// MT21: if revocation fails, MFA removal does not return success (fail-closed).
 ///
 /// Prevents the mix-up of telling the admin "the stolen device's session was cut" while it is actually alive.

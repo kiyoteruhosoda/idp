@@ -262,3 +262,17 @@ async fn required_method_is_left_to_the_second_step_when_totp_is_set_up() {
     assert_eq!(login_name(&login(&w, PASSWORD).await), "MfaRequired");
     assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
 }
+
+/// Task #1207 item 4 (current behaviour, not decided): the portal goes to the forced password change before
+/// `require_mfa` (the admin console checks `require_mfa` first).
+#[tokio::test]
+async fn task_1207_item_4_the_forced_password_change_comes_before_required_mfa() {
+    let w = SignInWorld::setup();
+    w.edit_user(|u| u.must_change_password = true);
+    w.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
+    assert_eq!(
+        login_name(&login(&w, PASSWORD).await),
+        "PasswordChangeRequired"
+    );
+    assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
+}

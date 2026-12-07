@@ -359,3 +359,6 @@ impl IntrospectionService {
         Ok(client)
     }
 }
+
+#[cfg(test)]
+mod tests;

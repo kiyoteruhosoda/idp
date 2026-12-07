@@ -123,3 +123,6 @@ impl AccountProfileService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

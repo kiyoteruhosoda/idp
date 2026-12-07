@@ -685,3 +685,64 @@ async fn completed_login_audits_the_session_before_the_success() {
         "sso_session.created then login.succeeded: {trail:?}"
     );
 }
+
+// ── Current behaviour pinned for task #1207 (not decided yet whether it stays) ─────────────────────────
+
+impl Harness {
+    fn must_change_password(&self) {
+        self.users.rows.lock().unwrap()[0].must_change_password = true;
+    }
+}
+
+/// Task #1207 item 4: OIDC goes to the forced password change before `require_mfa` (the admin console checks
+/// `require_mfa` first).
+#[tokio::test]
+async fn task_1207_item_4_the_forced_password_change_comes_before_required_mfa() {
+    let h = harness(false, 0);
+    h.must_change_password();
+    h.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
+    assert!(matches!(
+        h.login().await,
+        LoginOutcome::PasswordChangeRequired { .. }
+    ));
+    assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
+}
+
+/// Task #1207 item 2: a TOTP user who must change the password is sent to the change before TOTP; the
+/// second factor is left to `ChangePasswordService` (which skips it when the policy allows).
+#[tokio::test]
+async fn task_1207_item_2_a_totp_user_goes_to_the_forced_change_before_totp() {
+    let h = harness(true, 0);
+    h.must_change_password();
+    assert!(matches!(
+        h.login().await,
+        LoginOutcome::PasswordChangeRequired { .. }
+    ));
+}
+
+/// Task #1207 item 5: a CSRF mismatch on the OIDC password step is audited without a user.
+#[tokio::test]
+async fn task_1207_item_5_a_csrf_mismatch_is_audited_without_a_user() {
+    let h = harness(false, 0);
+    let ctx = RequestContext {
+        correlation_id: "test-correlation".to_string(),
+        ip_address: None,
+        user_agent: None,
+    };
+    let outcome = h
+        .service
+        .login(
+            h.tenant,
+            LoginCommand {
+                auth_session_id: Some(SESSION_ID.to_string()),
+                username: "user".to_string(),
+                password: "correct-password".to_string(),
+                csrf_token: "not-the-token".to_string(),
+            },
+            &ctx,
+        )
+        .await;
+    assert!(matches!(outcome, LoginOutcome::CsrfMismatch));
+    assert_eq!(h.trail(), ["login.failed csrf_mismatch"]);
+    assert_eq!(h.sink.events.lock().unwrap()[0].user_id, None);
+}
