@@ -82,6 +82,9 @@ pub enum AuditEventType {
     /// A DPoP-bound refresh token came with a proof from a different key (ADR-0075 decision 7).
     /// A sign that a stolen token was about to be used on another device. Nothing is revoked.
     RefreshTokenKeyMismatch,
+    /// A client revoked a token at `/revoke` (RFC 7009). `reason` says what was revoked:
+    /// `type=refresh_token`, `type=access_token` or `type=none` (the token matched nothing, still 200).
+    TokenRevoked,
     /// Granting and revoking consent (F3: Consent). `ConsentRevoked` is unlinking by the user themselves (G10).
     ConsentGranted,
     ConsentDenied,
@@ -246,6 +249,7 @@ impl AuditEventType {
             Self::RefreshTokenReuseDetected => "refresh_token.reuse_detected",
             Self::RefreshTokenRevoked => "refresh_token.revoked",
             Self::RefreshTokenKeyMismatch => "refresh_token.dpop_key_mismatch",
+            Self::TokenRevoked => "token.revoked",
             Self::ConsentGranted => "consent.granted",
             Self::ConsentDenied => "consent.denied",
             Self::ConsentRevoked => "consent.revoked",

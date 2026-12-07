@@ -7,6 +7,7 @@
 //! - RFC 7009 §2.2: returns 200 even if the token doesn't exist or is already revoked (errors only on client auth failure).
 
 use crate::application::revocation::RevocationError;
+use crate::application::token::PresentedToken;
 use crate::domain::error::OAuthErrorCode;
 use crate::presentation::client_auth::{
     presented_credentials, unauthorized, BodyClientCredentials,
@@ -84,8 +85,10 @@ pub async fn revoke(
         .revocation
         .revoke(
             tenant.context(),
-            &token,
-            body.token_type_hint.as_deref(),
+            PresentedToken {
+                value: &token,
+                type_hint: body.token_type_hint.as_deref(),
+            },
             &credentials,
             &ctx,
         )

@@ -17,8 +17,8 @@ core で印の残るコンストラクタは 2026-12-06 時点で 43 個で、�
 | `DeviceGate` | 8 | 「要求の端末」と「要求の国」はいつも一緒だが、画面側の別々の口で、まとめても 1 減るだけ |
 | `DeviceEnrollmentService` | 8 | 登録の後半が `device_registry` に似るが、衝突を無視・知らせを必ず送る・監査の組織が違う、とわざと違う |
 | `DeviceRegistryService` | 8 | 「今のセッションと本人」は `SignedInSessions` に寄せたが、セッションと利用者はほかのメソッドでも直接使う |
-| `IntrospectionService` | 7 | クライアントの確かめが `TokenClientVerifier` と違う（監査なし・公開クライアントを断る・DB の失敗を 401 で返す）。寄せると動きが変わる |
-| `RevocationService` | 7 | 同上（監査の理由が固定の `revocation`） |
+| `IntrospectionService` | 7 | クライアントの確かめは `TokenClientVerifier` に寄せた（task #1207 の 8）。残りの 6 個（クライアント・リフレッシュトークン・アクセストークン・利用者・時計・発行者）は、どれもトークンが今使えるかの判定に要る |
+| `RevocationService` | 6 | クライアントの確かめは `TokenClientVerifier` に寄せた（task #1207 の 8）。2 種類のトークンを消す先・確かめ・監査・時計で、どれも 1 つの流れ |
 | `LogoutService` | 9 | `id_token_hint` の検証はアクセストークンの検証に似るが、`typ` が任意・期限を見ない・失効を見ない、とわざと違う |
 | `BackchannelLogoutDeliveryService` | 8 | 積む側と配る側に分けられるが、配る側は 7 のまま。並べ替えにしかならない |
 | `PasskeyAssertionService` | 8 | 「有効な所属か」が `sso_restore` に似るが、ロックを見ない点が違う |

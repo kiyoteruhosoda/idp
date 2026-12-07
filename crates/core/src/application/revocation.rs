@@ -3,23 +3,19 @@
 //! - `refresh_token`: revoked by setting `revoked_at` in the DB.
 //! - `access_token`: immediate revocation by adding the JWT's jti to the `revoked_access_tokens` table.
 //! - RFC 7009 §2.2: returns 200 even if already revoked or missing (callers always treat it as success).
-//! - Confidential clients require authentication (method is the client's registered value: `client_secret_basic` /
-//!   `client_secret_post`). Public clients have no authentication.
+//! - The calling client is checked exactly as at `/token` (`TokenClientVerifier`): confidential clients authenticate
+//!   with their registered method, public clients need none, and every refusal is audited the same way.
 
 use crate::application::access_token_verification::{AccessTokenRejection, AccessTokenVerifier};
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::client_authentication::{
-    ClientAuthError, ClientAuthFailure, ClientAuthOutcome, ClientAuthenticator,
-    PresentedClientCredentials,
-};
+use crate::application::client_authentication::PresentedClientCredentials;
+use crate::application::token::{PresentedToken, TokenClientVerifier};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::client::Client;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::error::OAuthErrorCode;
-use crate::domain::repositories::{
-    ClientRepository, RefreshTokenRepository, RevokedAccessTokenRepository,
-};
+use crate::domain::repositories::{RefreshTokenRepository, RevokedAccessTokenRepository};
 use crate::domain::revoked_access_token::RevokedAccessToken;
 use crate::domain::tenant_context::TenantContext;
 use std::sync::Arc;
@@ -41,12 +37,12 @@ impl RevocationError {
 }
 
 pub struct RevocationService {
-    clients: Arc<dyn ClientRepository>,
     refresh_tokens: Arc<dyn RefreshTokenRepository>,
     revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,
     /// Before revoking, checks "is this an access token issued by this tenant" (T41).
     access_tokens: Arc<AccessTokenVerifier>,
-    client_auth: Arc<ClientAuthenticator>,
+    /// Checks the calling client the same way as `/token` (task #1207 item 8).
+    client_verifier: Arc<TokenClientVerifier>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
 }
@@ -54,82 +50,94 @@ pub struct RevocationService {
 impl RevocationService {
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn new(
-        clients: Arc<dyn ClientRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
         revoked_access_tokens: Arc<dyn RevokedAccessTokenRepository>,
         access_tokens: Arc<AccessTokenVerifier>,
-        client_auth: Arc<ClientAuthenticator>,
+        client_verifier: Arc<TokenClientVerifier>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            clients,
             refresh_tokens,
             revoked_access_tokens,
             access_tokens,
-            client_auth,
+            client_verifier,
             audit,
             clock,
         }
     }
 
     /// Revokes a token. RFC 7009 §2.2: always expected to return 200 (the only error is client authentication failure).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke(
         &self,
         tenant: TenantContext,
-        token: &str,
-        token_type_hint: Option<&str>,
+        presented: PresentedToken<'_>,
         credentials: &PresentedClientCredentials,
         ctx: &RequestContext,
     ) -> Result<(), RevocationError> {
+        let PresentedToken {
+            value: token,
+            type_hint: token_type_hint,
+        } = presented;
         if token.is_empty() {
             return Ok(());
         }
 
-        // Client authentication (resolves only clients belonging to the flow's tenant).
-        let client = match self.load_client(tenant, credentials, ctx).await {
-            Ok(c) => c,
-            Err(e) => return Err(e),
-        };
-
+        // Client authentication, same as `/token` (resolves only clients belonging to the flow's tenant).
+        let (_, client) = self
+            .client_verifier
+            .verify(tenant, credentials, ctx)
+            .await
+            .map_err(|e| RevocationError {
+                code: e.code,
+                description: e.description,
+            })?;
         let now = self.clock.now();
-
         // Tries according to token_type_hint, but tries both kinds (RFC 7009 §2.1).
-        match token_type_hint {
+        let revoked = match token_type_hint {
             Some("access_token") => {
-                if !self
+                if self
                     .try_revoke_access_token(tenant, token, now, &client)
                     .await?
                 {
-                    self.try_revoke_refresh_token(tenant, token, now, &client)
-                        .await?;
-                }
-            }
-            _ => {
-                // No hint or "refresh_token": try refresh_token first.
-                if !self
+                    "access_token"
+                } else if self
                     .try_revoke_refresh_token(tenant, token, now, &client)
                     .await?
                 {
-                    self.try_revoke_access_token(tenant, token, now, &client)
-                        .await?;
+                    "refresh_token"
+                } else {
+                    "none"
                 }
             }
-        }
-
+            // No hint or "refresh_token": try refresh_token first.
+            _ => {
+                if self
+                    .try_revoke_refresh_token(tenant, token, now, &client)
+                    .await?
+                {
+                    "refresh_token"
+                } else if self
+                    .try_revoke_access_token(tenant, token, now, &client)
+                    .await?
+                {
+                    "access_token"
+                } else {
+                    "none"
+                }
+            }
+        };
         self.audit
             .record(
-                AuditEventType::RefreshTokenUsed,
+                AuditEventType::TokenRevoked,
                 AuditResult::Success,
                 Some(tenant.tenant_id()),
                 None,
                 Some(&client.client_id),
-                Some("revocation"),
+                Some(&format!("type={revoked}")),
                 ctx,
             )
             .await;
-
         Ok(())
     }
 
@@ -240,94 +248,6 @@ impl RevocationService {
                 Ok(false)
             }
         }
-    }
-
-    /// Looks up the client, and verifies the secret for confidential clients.
-    ///
-    /// Which secret to check (Basic or body) follows the registered `token_endpoint_auth_method`
-    /// (consolidated in `client_authentication`. G3).
-    async fn load_client(
-        &self,
-        tenant: TenantContext,
-        credentials: &PresentedClientCredentials,
-        ctx: &RequestContext,
-    ) -> Result<Client, RevocationError> {
-        credentials.ensure_single_method().map_err(|_| {
-            RevocationError::new(
-                OAuthErrorCode::InvalidRequest,
-                "client credentials must be presented with a single authentication method",
-            )
-        })?;
-        let client_id = credentials.resolve_client_id().map_err(|failure| {
-            RevocationError::new(
-                match failure {
-                    ClientAuthFailure::ClientIdMismatch => OAuthErrorCode::InvalidRequest,
-                    _ => OAuthErrorCode::InvalidClient,
-                },
-                "client_id is required",
-            )
-        })?;
-
-        let client = self
-            .clients
-            .find_by_client_id(tenant.tenant_id(), &client_id)
-            .await
-            .map_err(|e| RevocationError::new(OAuthErrorCode::ServerError, &e.to_string()))?
-            .ok_or_else(|| RevocationError::new(OAuthErrorCode::InvalidClient, "unknown client"))?;
-
-        if !client.is_active() {
-            return Err(RevocationError::new(
-                OAuthErrorCode::InvalidClient,
-                "client is disabled",
-            ));
-        }
-
-        // Credential checking is consolidated in `client_authentication` (G3, ADR-0030).
-        match self
-            .client_auth
-            .authenticate(tenant, &client, credentials)
-            .await
-        {
-            // Public clients pass without authentication (RFC 7009 §2.1).
-            Ok(ClientAuthOutcome::NotRequired | ClientAuthOutcome::Authenticated) => {}
-            Err(ClientAuthError::Failed(_)) => {
-                self.record_auth_failure(tenant, &client.client_id, ctx)
-                    .await;
-                return Err(RevocationError::new(
-                    OAuthErrorCode::InvalidClient,
-                    "client authentication failed",
-                ));
-            }
-            Err(ClientAuthError::Internal(message)) => {
-                // Internal error details are not shown to the client (outside the translation scope of `CLAUDE.md` "i18n").
-                tracing::error!(error = %message, "client authentication internal error");
-                return Err(RevocationError::new(
-                    OAuthErrorCode::ServerError,
-                    "internal server error",
-                ));
-            }
-        }
-
-        Ok(client)
-    }
-
-    async fn record_auth_failure(
-        &self,
-        tenant: TenantContext,
-        client_id: &str,
-        ctx: &RequestContext,
-    ) {
-        self.audit
-            .record(
-                AuditEventType::ClientAuthenticationFailed,
-                AuditResult::Failure,
-                Some(tenant.tenant_id()),
-                None,
-                Some(client_id),
-                Some("revocation"),
-                ctx,
-            )
-            .await;
     }
 }
 

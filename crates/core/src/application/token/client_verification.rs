@@ -6,6 +6,14 @@
 
 use super::*;
 
+/// The token a client presents at `/revoke` or `/introspect`, with its optional `token_type_hint`
+/// (RFC 7009 §2.1, RFC 7662 §2.1). An empty `value` means the request carried no token.
+#[derive(Debug, Clone, Copy)]
+pub struct PresentedToken<'a> {
+    pub value: &'a str,
+    pub type_hint: Option<&'a str>,
+}
+
 pub struct TokenClientVerifier {
     clients: Arc<dyn ClientRepository>,
     /// Client authentication (secret matching, assertion verification). Per-method branching is
@@ -31,7 +39,7 @@ impl TokenClientVerifier {
     ///
     /// The presented spelling is what the grants put in claims and audit records. The client lookup's collation
     /// ignores case, so `client.client_id` may be spelled differently.
-    pub(super) async fn verify(
+    pub(crate) async fn verify(
         &self,
         tenant: TenantContext,
         credentials: &PresentedClientCredentials,

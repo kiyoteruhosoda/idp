@@ -1,16 +1,15 @@
 //! Token introspection endpoint use case (F5: RFC 7662).
 //!
-//! - Confidential client authentication is required (public clients cannot use it). The method follows the
-//!   client's registered value (`client_secret_basic` / `client_secret_post`), same as `/token`.
+//! - Confidential client authentication is required (public clients cannot use it). The client is checked exactly
+//!   as at `/token` (`TokenClientVerifier`): same method choice, same answers, same audit.
 //! - access_token: verify the JWT (signature, iss, aud, exp) and check jti against the revocation list.
 //! - refresh_token: check validity in the DB (not revoked, not expired).
 //! - Invalid or unknown tokens return `{ "active": false }` (not an error).
 
 use crate::application::access_token_verification::{AccessTokenRejection, AccessTokenVerifier};
-use crate::application::client_authentication::{
-    ClientAuthError, ClientAuthOutcome, ClientAuthenticator, PresentedClientCredentials,
-};
-use crate::application::token::KeyConfirmation;
+use crate::application::audit::RequestContext;
+use crate::application::client_authentication::PresentedClientCredentials;
+use crate::application::token::{KeyConfirmation, PresentedToken, TokenClientVerifier};
 use crate::domain::client::Client;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -18,6 +17,7 @@ use crate::domain::error::OAuthErrorCode;
 use crate::domain::issuer::tenant_issuer;
 use crate::domain::repositories::{ClientRepository, RefreshTokenRepository, UserRepository};
 use crate::domain::tenant_context::TenantContext;
+use crate::domain::values::ClientType;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -88,7 +88,8 @@ pub struct IntrospectionService {
     /// Access token verification (signature, typ, iss, aud, exp, revocation. `access_token_verification`).
     access_tokens: Arc<AccessTokenVerifier>,
     users: Arc<dyn UserRepository>,
-    client_auth: Arc<ClientAuthenticator>,
+    /// Checks the calling client the same way as `/token` (task #1207 item 8).
+    client_verifier: Arc<TokenClientVerifier>,
     clock: Arc<dyn Clock>,
     /// Base issuer. The `iss` for verification and response is composed per tenant as `<base>/<tenant_id>` (ADR-0009 §6).
     base_issuer: String,
@@ -101,7 +102,7 @@ impl IntrospectionService {
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
         access_tokens: Arc<AccessTokenVerifier>,
         users: Arc<dyn UserRepository>,
-        client_auth: Arc<ClientAuthenticator>,
+        client_verifier: Arc<TokenClientVerifier>,
         clock: Arc<dyn Clock>,
         base_issuer: String,
     ) -> Self {
@@ -110,7 +111,7 @@ impl IntrospectionService {
             refresh_tokens,
             access_tokens,
             users,
-            client_auth,
+            client_verifier,
             clock,
             base_issuer,
         }
@@ -119,15 +120,19 @@ impl IntrospectionService {
     pub async fn introspect(
         &self,
         tenant: TenantContext,
-        token: &str,
-        token_type_hint: Option<&str>,
+        presented: PresentedToken<'_>,
         credentials: &PresentedClientCredentials,
+        ctx: &RequestContext,
     ) -> Result<IntrospectionResponse, IntrospectionError> {
+        let PresentedToken {
+            value: token,
+            type_hint: token_type_hint,
+        } = presented;
         // Confidential client authentication (required; only resolves clients belonging to the flow's tenant).
         // Authenticate first regardless of whether a token is present (there is no point answering an unauthenticated
         // party with a different response just for "is the token empty", and RFC 7662 §2.1 requires authentication).
         let client = self
-            .authenticate_confidential_client(tenant, credentials)
+            .authenticate_confidential_client(tenant, credentials, ctx)
             .await?;
 
         if token.is_empty() {
@@ -295,67 +300,24 @@ impl IntrospectionService {
         &self,
         tenant: TenantContext,
         credentials: &PresentedClientCredentials,
+        ctx: &RequestContext,
     ) -> Result<Client, IntrospectionError> {
-        credentials.ensure_single_method().map_err(|_| {
-            IntrospectionError::new(
-                OAuthErrorCode::InvalidRequest,
-                "client credentials must be presented with a single authentication method",
-            )
-        })?;
-        let client_id = credentials.resolve_client_id().map_err(|_| {
-            IntrospectionError::new(
-                OAuthErrorCode::InvalidClient,
-                "client authentication is required for introspection",
-            )
-        })?;
-
-        let client = self
-            .clients
-            .find_by_client_id(tenant.tenant_id(), &client_id)
+        let (_, client) = self
+            .client_verifier
+            .verify(tenant, credentials, ctx)
             .await
-            .map_err(|e| IntrospectionError::new(OAuthErrorCode::InvalidClient, &e.to_string()))?
-            .ok_or_else(|| {
-                IntrospectionError::new(OAuthErrorCode::InvalidClient, "unknown client")
+            .map_err(|e| IntrospectionError {
+                code: e.code,
+                description: e.description,
             })?;
-
-        if !client.is_active() {
+        // Public clients cannot use this (RFC 7662 §2.1). The verifier lets them through without credentials,
+        // as `/token` must, so they are refused here.
+        if client.client_type == ClientType::Public {
             return Err(IntrospectionError::new(
                 OAuthErrorCode::InvalidClient,
-                "client is disabled",
+                "introspection requires a confidential client",
             ));
         }
-
-        // Credential checking is centralized in `client_authentication` (G3, ADR-0030).
-        // Public clients cannot use this (RFC 7662 §2.1). The authenticator passes public clients through as
-        // `NotRequired`, so they are rejected separately here.
-        match self
-            .client_auth
-            .authenticate(tenant, &client, credentials)
-            .await
-        {
-            Ok(ClientAuthOutcome::Authenticated) => {}
-            Ok(ClientAuthOutcome::NotRequired) => {
-                return Err(IntrospectionError::new(
-                    OAuthErrorCode::InvalidClient,
-                    "introspection requires a confidential client",
-                ))
-            }
-            Err(ClientAuthError::Failed(_)) => {
-                return Err(IntrospectionError::new(
-                    OAuthErrorCode::InvalidClient,
-                    "client authentication failed",
-                ))
-            }
-            Err(ClientAuthError::Internal(message)) => {
-                // Internal error details are not shown to the client (not subject to translation under `CLAUDE.md` "i18n").
-                tracing::error!(error = %message, "client authentication internal error");
-                return Err(IntrospectionError::new(
-                    OAuthErrorCode::ServerError,
-                    "internal server error",
-                ));
-            }
-        }
-
         Ok(client)
     }
 }
