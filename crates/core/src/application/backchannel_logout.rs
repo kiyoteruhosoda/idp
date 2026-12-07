@@ -146,7 +146,8 @@ impl BackchannelLogoutDeliveryService {
                 BackchannelLogoutDelivery::new(
                     NewBackchannelLogoutDelivery {
                         id: self.ids.new_id(),
-                        jti: self.ids.new_id(),
+                        // A volatile token: random v4, not the time-ordered entity id (id_generator.rs).
+                        jti: Uuid::new_v4(),
                         tenant_id,
                         client_id: n.client_id.clone(),
                         target_uri: n.backchannel_logout_uri.clone(),
@@ -279,12 +280,6 @@ impl LogoutTokenSigner for KeyServiceLogoutTokenSigner {
             claims,
         )
     }
-}
-
-/// Helper for places that want v4 for `jti` among ID generators returning `Uuid`.
-/// (`IdGenerator` returns UUIDv7. For `jti`, v4 is preferable as it leaves no room to guess the time.)
-pub fn new_jti() -> Uuid {
-    Uuid::new_v4()
 }
 
 #[cfg(test)]

@@ -1,3 +1,8 @@
+## 2026-12-07（ログアウトの通知の jti を UUIDv4 にする。task #1207 の 12）
+
+- back-channel ログアウトの通知（Logout Token）の `jti` を、`id_generator.rs` の決まりどおりランダムな UUIDv4 にした（今までは時刻順の UUIDv7）。
+  使っていなかった `backchannel_logout::new_jti()` は消した。
+
 ## 2026-12-07（SAML のサインインで認証の方針を評価する。task #1207 の 1）
 
 - SAML の SP へ応答を作る前に、戻した SSO の認証方式で認証の方針を評価するようにした（OIDC の SSO を戻すときと同じ判定）。
