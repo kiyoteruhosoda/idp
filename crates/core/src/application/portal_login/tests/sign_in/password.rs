@@ -263,8 +263,9 @@ async fn required_method_is_left_to_the_second_step_when_totp_is_set_up() {
     assert!(w.trail().is_empty(), "no audit event: {:?}", w.trail());
 }
 
-/// Task #1207 item 4 (current behaviour, not decided): the portal goes to the forced password change before
-/// `require_mfa` (the admin console checks `require_mfa` first).
+/// Task #1207 item 4: the portal goes to the forced password change before `require_mfa` (the admin console
+/// checks `require_mfa` first). Kept on purpose (owner's decision 2026-12-07): the order only changes which screen comes first. The
+/// policy is evaluated again once the change is done, so no order lets a sign-in skip MFA.
 #[tokio::test]
 async fn task_1207_item_4_the_forced_password_change_comes_before_required_mfa() {
     let w = SignInWorld::setup();
