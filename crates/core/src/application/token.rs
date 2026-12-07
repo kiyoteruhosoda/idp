@@ -46,7 +46,7 @@ mod client_verification;
 mod code;
 mod refresh;
 
-pub use client_verification::TokenClientVerifier;
+pub use client_verification::{PresentedToken, TokenClientVerifier};
 
 /// ID Token claims (design spec §5.1). Optional claims are added according to scope.
 #[derive(Debug, Serialize, Deserialize)]

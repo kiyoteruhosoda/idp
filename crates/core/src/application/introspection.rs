@@ -9,7 +9,7 @@
 use crate::application::access_token_verification::{AccessTokenRejection, AccessTokenVerifier};
 use crate::application::audit::RequestContext;
 use crate::application::client_authentication::PresentedClientCredentials;
-use crate::application::token::{KeyConfirmation, TokenClientVerifier};
+use crate::application::token::{KeyConfirmation, PresentedToken, TokenClientVerifier};
 use crate::domain::client::Client;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
@@ -120,11 +120,14 @@ impl IntrospectionService {
     pub async fn introspect(
         &self,
         tenant: TenantContext,
-        token: &str,
-        token_type_hint: Option<&str>,
+        presented: PresentedToken<'_>,
         credentials: &PresentedClientCredentials,
         ctx: &RequestContext,
     ) -> Result<IntrospectionResponse, IntrospectionError> {
+        let PresentedToken {
+            value: token,
+            type_hint: token_type_hint,
+        } = presented;
         // Confidential client authentication (required; only resolves clients belonging to the flow's tenant).
         // Authenticate first regardless of whether a token is present (there is no point answering an unauthenticated
         // party with a different response just for "is the token empty", and RFC 7662 §2.1 requires authentication).

@@ -60,7 +60,15 @@ impl World {
             user_agent: None,
         };
         self.service
-            .revoke(tenant, "some-token", None, credentials, &ctx)
+            .revoke(
+                tenant,
+                PresentedToken {
+                    value: "some-token",
+                    type_hint: None,
+                },
+                credentials,
+                &ctx,
+            )
             .await
     }
 

@@ -7,6 +7,7 @@
 //! - Invalid or revoked tokens return `{"active": false}`.
 
 use crate::application::introspection::IntrospectionError;
+use crate::application::token::PresentedToken;
 use crate::domain::error::OAuthErrorCode;
 use crate::presentation::client_auth::{
     presented_credentials, unauthorized, BodyClientCredentials,
@@ -79,8 +80,10 @@ pub async fn introspect(
         .introspection
         .introspect(
             tenant.context(),
-            &token,
-            body.token_type_hint.as_deref(),
+            PresentedToken {
+                value: &token,
+                type_hint: body.token_type_hint.as_deref(),
+            },
             &credentials,
             &ctx,
         )

@@ -9,7 +9,7 @@
 use crate::application::access_token_verification::{AccessTokenRejection, AccessTokenVerifier};
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::client_authentication::PresentedClientCredentials;
-use crate::application::token::TokenClientVerifier;
+use crate::application::token::{PresentedToken, TokenClientVerifier};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::client::Client;
 use crate::domain::clock::Clock;
@@ -68,15 +68,17 @@ impl RevocationService {
     }
 
     /// Revokes a token. RFC 7009 §2.2: always expected to return 200 (the only error is client authentication failure).
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn revoke(
         &self,
         tenant: TenantContext,
-        token: &str,
-        token_type_hint: Option<&str>,
+        presented: PresentedToken<'_>,
         credentials: &PresentedClientCredentials,
         ctx: &RequestContext,
     ) -> Result<(), RevocationError> {
+        let PresentedToken {
+            value: token,
+            type_hint: token_type_hint,
+        } = presented;
         if token.is_empty() {
             return Ok(());
         }

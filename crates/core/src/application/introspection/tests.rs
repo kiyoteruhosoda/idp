@@ -60,7 +60,15 @@ fn ctx() -> RequestContext {
 async fn refused(service: &IntrospectionService, client_id: &str) -> IntrospectionError {
     let tenant = TenantContext::new(Uuid::now_v7().into());
     match service
-        .introspect(tenant, "some-token", None, &basic(client_id), &ctx())
+        .introspect(
+            tenant,
+            PresentedToken {
+                value: "some-token",
+                type_hint: None,
+            },
+            &basic(client_id),
+            &ctx(),
+        )
         .await
     {
         Ok(response) => panic!("expected a refusal, got active={}", response.active),
