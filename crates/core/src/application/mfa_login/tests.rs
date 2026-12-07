@@ -6,7 +6,9 @@
 use super::*;
 use crate::application::code_issuance::CodeIssuanceService;
 use crate::application::sign_in_fakes::{FakeAuthenticators, FakePolicies, RECOVERY_CODE};
-use crate::domain::authentication_policy::{AuthenticationPolicy, PolicyConditions, PolicyEffect};
+use crate::domain::authentication_policy::{
+    AuthenticationPolicy, PolicyConditions, PolicyEffect, RequiredMethods,
+};
 use crate::domain::authorization_code::AuthorizationCode;
 use crate::domain::clock::Clock as ClockTrait;
 use crate::domain::consent::ClientConsent;
@@ -683,32 +685,54 @@ impl Harness {
     }
 }
 
-/// Task #1207 item 10: a policy deny on the OIDC second step is audited as `login.failed policy_denied`
-/// (the password step audits it as `login.policy_denied policy=<code>`), and the counter is not touched.
+/// Task #1207 item 10: a policy deny on the OIDC second step is audited as `login.policy_denied
+/// policy=<code>`, the same as the password step and the other second steps, and the counter is not touched.
 #[tokio::test]
-async fn task_1207_item_10_a_policy_deny_is_audited_as_a_failed_sign_in() {
+async fn task_1207_item_10_a_policy_deny_is_audited_as_policy_denied() {
     let h = Harness::new(100, 10);
     h.add_policy("block-all", PolicyEffect::Deny);
     assert!(matches!(
         h.verify(&current_totp_code()).await,
         MfaLoginOutcome::PolicyDenied
     ));
-    assert_eq!(h.trail(), ["login.failed policy_denied"]);
+    assert_eq!(h.trail(), ["login.policy_denied policy=block-all"]);
     assert_eq!(h.user().failed_login_count, 0);
     assert!(h.sso_sessions.created.lock().unwrap().is_empty());
 }
 
-/// Task #1207 item 10: a user who is no longer active gets an internal error and nothing is audited
-/// (the portal and admin second steps refuse with `account_not_active`).
+/// Task #1207 item 10: a second factor the used method does not meet is audited as `login.policy_denied`
+/// with the requirement, the same as the portal and admin second steps.
 #[tokio::test]
-async fn task_1207_item_10_an_inactive_user_gets_an_internal_error_without_audit() {
+async fn task_1207_item_10_an_unmet_method_requirement_is_audited_as_policy_denied() {
+    let h = Harness::new(100, 10);
+    h.add_policy("need-key", PolicyEffect::RequireSpecificMethod);
+    h.policies.rows.lock().unwrap()[0].effect_params = Some(RequiredMethods {
+        methods: vec![AuthenticationMethod::WebAuthn],
+        user_verification: false,
+    });
+    assert!(matches!(
+        h.verify(&current_totp_code()).await,
+        MfaLoginOutcome::PolicyDenied
+    ));
+    assert_eq!(
+        h.trail(),
+        ["login.policy_denied policy=need-key reason=method_required required=webauthn"]
+    );
+    assert_eq!(h.user().failed_login_count, 0);
+}
+
+/// Task #1207 item 10: a user who is no longer active is refused and audited as `account_not_active`
+/// (start over from the sign-in), the same as the portal and admin second steps.
+#[tokio::test]
+async fn task_1207_item_10_an_inactive_user_is_refused_and_audited() {
     let h = Harness::new(100, 10);
     h.users.rows.lock().unwrap()[0].status = UserStatus::Disabled;
     assert!(matches!(
         h.verify(&current_totp_code()).await,
-        MfaLoginOutcome::Internal(_)
+        MfaLoginOutcome::SessionExpired
     ));
-    assert!(h.trail().is_empty(), "no audit event: {:?}", h.trail());
+    assert_eq!(h.trail(), ["login.failed account_not_active"]);
+    assert!(h.sso_sessions.created.lock().unwrap().is_empty());
 }
 
 /// Task #1207 item 11: the OIDC second step audits a used recovery code (as the portal and admin second
