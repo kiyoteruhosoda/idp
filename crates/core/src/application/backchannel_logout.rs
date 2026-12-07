@@ -541,11 +541,10 @@ mod tests {
         assert!(failed[0].1 > now() + time::Duration::days(3_000));
     }
 
-    /// Pins today's behaviour (task #1207 item 12): the logout token's `jti` comes from the injected
-    /// `IdGenerator`, which in production is UUIDv7, although `id_generator.rs` says volatile tokens such as
-    /// `jti` should be v4 (and `new_jti` above exists for that, unused).
+    /// The logout token's `jti` is a volatile token, so it is a random UUIDv4 as `id_generator.rs` says,
+    /// even with the production `IdGenerator` (UUIDv7) injected (task #1207 item 12).
     #[tokio::test]
-    async fn enqueued_jti_is_a_uuid_v7_from_the_production_id_generator() {
+    async fn enqueued_jti_is_a_random_uuid_v4_even_with_the_production_id_generator() {
         let repo = Arc::new(RecordingRepo::default());
         let svc = BackchannelLogoutDeliveryService::new(
             repo.clone(),
@@ -576,8 +575,8 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(
             rows[0].jti.get_version_num(),
-            7,
-            "today the jti is a UUIDv7 (time-ordered)"
+            4,
+            "the jti is a random UUIDv4, not time-ordered"
         );
     }
 }
