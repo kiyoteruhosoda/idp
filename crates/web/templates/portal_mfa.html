@@ -12,8 +12,12 @@
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
       <div class="mb-3">
         <label class="form-label" for="totp_code">{{ messages.get("mfa-verify-code-label") }}{% include "required_mark.html" %}</label>
-        <input id="totp_code" type="text" class="form-control form-control-lg text-center" name="totp_code" inputmode="numeric" pattern="[0-9]{6}"
-               maxlength="6" autocomplete="one-time-code" required placeholder="000000" autofocus>
+        {#- Besides the authenticator app's 6 digits, a recovery code (20 hex characters) goes in the same field, as on
+            the OIDC second step (mfa_totp_verify.html). Restricting length or digits only would keep users who lost
+            their authenticator out of the portal and the admin console (task #1219). -#}
+        <input id="totp_code" type="text" class="form-control form-control-lg text-center" name="totp_code"
+               maxlength="64" autocomplete="one-time-code" required placeholder="000000" autofocus>
+        <div class="form-text">{{ messages.get("mfa-verify-code-help") }}</div>
       </div>
       <button type="submit" class="btn btn-primary w-100">{{ messages.get("mfa-verify-submit") }}</button>
     </form>
