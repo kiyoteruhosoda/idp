@@ -4,10 +4,10 @@
 //! The SSO session is shared per host (ADR-0009 §8), so switching only needs a move to the target
 //! tenant's admin console; no re-login. Display names are resolved from the tenant row.
 
+use crate::application::session_user::active_session_user;
 use crate::domain::clock::Clock;
-use crate::domain::crypto;
 use crate::domain::repositories::{
-    SsoSessionRepository, TenantMembershipRepository, TenantRepository,
+    SsoSessionRepository, TenantMembershipRepository, TenantRepository, UserRepository,
 };
 use std::sync::Arc;
 
@@ -21,13 +21,14 @@ pub struct AccountTenant {
 
 pub enum ListTenantsOutcome {
     Ok(Vec<AccountTenant>),
-    /// No SSO session, or it has expired.
+    /// No SSO session, it has expired, or the user is no longer active.
     SessionExpired,
     Internal(String),
 }
 
 pub struct AccountTenantsService {
     sso_sessions: Arc<dyn SsoSessionRepository>,
+    users: Arc<dyn UserRepository>,
     memberships: Arc<dyn TenantMembershipRepository>,
     tenants: Arc<dyn TenantRepository>,
     clock: Arc<dyn Clock>,
@@ -36,12 +37,14 @@ pub struct AccountTenantsService {
 impl AccountTenantsService {
     pub fn new(
         sso_sessions: Arc<dyn SsoSessionRepository>,
+        users: Arc<dyn UserRepository>,
         memberships: Arc<dyn TenantMembershipRepository>,
         tenants: Arc<dyn TenantRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             sso_sessions,
+            users,
             memberships,
             tenants,
             clock,
@@ -51,11 +54,17 @@ impl AccountTenantsService {
     pub async fn list(&self, sso_session_id: &str) -> ListTenantsOutcome {
         let now = self.clock.now();
 
-        // Resolve the user from the SSO session.
-        let session_hash = crypto::sha256_hex(sso_session_id);
-        let user_id = match self.sso_sessions.find_by_hash(&session_hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s.user_id,
-            Ok(_) => return ListTenantsOutcome::SessionExpired,
+        // Resolve the active user from the SSO session.
+        let user_id = match active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            sso_session_id,
+            now,
+        )
+        .await
+        {
+            Ok(Some(user)) => user.id,
+            Ok(None) => return ListTenantsOutcome::SessionExpired,
             Err(e) => return ListTenantsOutcome::Internal(e.to_string()),
         };
 

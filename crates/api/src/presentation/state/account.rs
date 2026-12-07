@@ -59,6 +59,7 @@ pub(super) fn account_settings(base: &Base, ground: &Groundwork) -> AccountSetti
     // Lists the tenants of the signed-in user (tenant switcher UI).
     let account_tenants = Arc::new(AccountTenantsService::new(
         sso_sessions.clone(),
+        users.clone(),
         tenant_memberships.clone(),
         tenants.clone(),
         clock.clone(),
@@ -161,6 +162,7 @@ pub(super) fn passkey_setup(base: &Base, ground: &Groundwork) -> PasskeySetup {
         webauthn_credentials.clone(),
         passkey_challenges.clone(),
         sso_sessions.clone(),
+        users.clone(),
         webauthn.clone(),
         clock.clone(),
         ids.clone(),

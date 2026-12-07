@@ -10,6 +10,7 @@ use crate::application::account_tenants::{AccountTenantsService, ListTenantsOutc
 use crate::application::account_theme::{
     AccountThemeService, UpdateThemeCommand, UpdateThemeOutcome,
 };
+use crate::domain::crypto;
 use crate::domain::error::Result as DomainResult;
 use crate::domain::repositories::{TenantMembershipRepository, TenantRepository};
 use crate::domain::sso_session::SsoSession;
@@ -261,6 +262,7 @@ async fn the_language_refuses_a_disabled_user_with_a_live_session() {
 async fn the_tenant_list_refuses_a_disabled_user_with_a_live_session() {
     let svc = AccountTenantsService::new(
         Arc::new(FakeSessions),
+        Arc::new(DisabledUser::default()),
         Arc::new(NoMemberships),
         Arc::new(UnreachableTenants),
         Arc::new(FixedClock),

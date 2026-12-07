@@ -22,8 +22,8 @@ core で印の残るコンストラクタは 2026-12-06 時点で 43 個で、�
 | `LogoutService` | 9 | `id_token_hint` の検証はアクセストークンの検証に似るが、`typ` が任意・期限を見ない・失効を見ない、とわざと違う |
 | `BackchannelLogoutDeliveryService` | 8 | 積む側と配る側に分けられるが、配る側は 7 のまま。並べ替えにしかならない |
 | `PasskeyAssertionService` | 8 | 「有効な所属か」が `sso_restore` に似るが、ロックを見ない点が違う |
-| `PasskeyRegistrationService` | 7 | セッションから本人を引く写しが `totp_registration` と同じだが、ほかの入口は「有効な利用者か」も見ていて揃っていない。揃え方が決まるまで寄せない |
-| `TotpRegistrationService` | 7 | 同上。どの依存にも使う理由がある |
+| `PasskeyRegistrationService` | 8 | セッションから本人を引くのは `session_user::active_session_user`（「有効な利用者か」まで見る。task #1207 の 9）に寄せた。そのために利用者が 1 つ増えた。残りは登録の流れに要る |
+| `TotpRegistrationService` | 7 | 本人を引くのは同じく `active_session_user`。どの依存にも使う理由がある |
 | `SsoRestorer` | 6 | 1 つの口が 6 個とも使う |
 | `ConsentService` | 6 | 同意の画面・承認・拒否。どれも認可セッションと時計を使う |
 | `SignInCompletion` | 6 | SSO の確立と認可の続きは型で順番を守る対（`EstablishedSso`）。分けても写しは減らない |

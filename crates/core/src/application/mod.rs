@@ -75,6 +75,7 @@ pub mod second_factor_removal;
 pub mod security_status;
 pub mod service_restart;
 pub mod session_key_binding;
+pub mod session_user;
 pub mod sign_in_completion;
 #[cfg(test)]
 pub(crate) mod sign_in_fakes;
