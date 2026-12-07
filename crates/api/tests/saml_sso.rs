@@ -604,14 +604,58 @@ async fn policy_denied_count(pool: &MySqlPool, tenant: &str) -> i64 {
     .expect("count policy denials")
 }
 
-/// Pins today's behaviour (task #1207 item 1): the SAML sign-in never evaluates the authentication policies.
+/// Inserts an SSO session that recorded these authentication methods (`sso_sessions.authentication_methods`).
+async fn create_sso_session_with_methods(
+    pool: &MySqlPool,
+    user_id: &str,
+    methods: &[&str],
+) -> String {
+    let session_id = assay_api::domain::crypto::random_hex(32);
+    sqlx::query(
+        "INSERT INTO sso_sessions \
+         (session_hash, user_id, auth_time, idle_expires_at, absolute_expires_at, authentication_methods) \
+         VALUES (?, ?, UTC_TIMESTAMP(6), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 HOUR), \
+                 DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 8 HOUR), ?)",
+    )
+    .bind(assay_api::domain::crypto::sha256_hex(&session_id))
+    .bind(user_id)
+    .bind(json!(methods).to_string())
+    .execute(pool)
+    .await
+    .expect("insert sso session");
+    session_id
+}
+
+/// Like [`sign_in_to_sp`], with an SSO session that recorded `methods`.
+async fn sign_in_to_sp_with_methods(
+    env: &support::TestEnv,
+    tenant: &str,
+    entity_id: &str,
+    user_id: &str,
+    methods: &[&str],
+) -> Value {
+    let xml = authn_request_xml(entity_id, &format!("_it-{}", unique()), None);
+    let uri = format!("/{tenant}/saml/sso?{}", redirect_binding_query(&xml, None));
+    let response = send(
+        &env.app,
+        Request::builder().uri(&uri).body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FOUND, "handoff to web");
+    let handle = query_param(&location(&response), "handle").expect("handle");
+    let sso = create_sso_session_with_methods(&env.pool, user_id, methods).await;
+    resume_saml(&env.app, tenant, Some(&handle), None, Some(&sso)).await
+}
+
+/// The SAML sign-in evaluates the authentication policies against the restored SSO session, as OIDC does
+/// (task #1207 item 1).
 ///
-/// A `deny` policy aimed at the SAML application (`application_ids`, ADR-0054 decision 5) and a `require_mfa`
-/// policy for everybody both still let a password-only SSO session get an assertion, and nothing is audited
-/// as a policy denial.
+/// A `deny` policy aimed at the SAML application (`application_ids`, ADR-0054 decision 5) refuses, and a
+/// `require_mfa` policy refuses a password-only SSO session; neither sends anything to the SP, and both are
+/// audited as `login.policy_denied`. A session that already has a second factor gets its assertion.
 #[tokio::test]
-async fn saml_assertions_are_issued_without_evaluating_authentication_policies() {
-    let Some(env) = support::setup("saml sso ignores policies").await else {
+async fn saml_assertions_follow_the_authentication_policies() {
+    let Some(env) = support::setup("saml sso follows policies").await else {
         return;
     };
     let persistent = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent";
@@ -636,13 +680,11 @@ async fn saml_assertions_are_issued_without_evaluating_authentication_policies()
     .await;
     let user = support::create_plain_user(&env.pool, &denying).await;
     let body = sign_in_to_sp(&env, &denying, &entity_id, &user).await;
-    assert_eq!(
-        body["result"], "completed",
-        "today a deny policy on the SAML application does not stop the assertion: {body}"
-    );
-    assert_eq!(policy_denied_count(&env.pool, &denying).await, 0);
+    assert_eq!(body["result"], "policy_denied", "{body}");
+    assert!(body.get("saml_response").is_none(), "{body}");
+    assert_eq!(policy_denied_count(&env.pool, &denying).await, 1);
 
-    // 2. A require_mfa policy for everybody (the SSO session was made with a password only).
+    // 2. A require_mfa policy for everybody, and an SSO session made with a password only.
     let requiring = tenant_with_enforcement(&env.pool, &env.root_tenant_id, "record_only").await;
     let entity_id = insert_service_provider(&env.pool, &requiring, persistent).await;
     open_service_provider_as_individual_application(
@@ -654,10 +696,19 @@ async fn saml_assertions_are_issued_without_evaluating_authentication_policies()
     .await;
     insert_policy(&env.pool, &requiring, "mfa-for-all", "require_mfa", "{}").await;
     let user = support::create_plain_user(&env.pool, &requiring).await;
-    let body = sign_in_to_sp(&env, &requiring, &entity_id, &user).await;
-    assert_eq!(
-        body["result"], "completed",
-        "today a require_mfa policy does not stop the assertion: {body}"
-    );
-    assert_eq!(policy_denied_count(&env.pool, &requiring).await, 0);
+    let body = sign_in_to_sp_with_methods(&env, &requiring, &entity_id, &user, &["password"]).await;
+    assert_eq!(body["result"], "stronger_sign_in_required", "{body}");
+    assert!(body.get("saml_response").is_none(), "{body}");
+    assert_eq!(policy_denied_count(&env.pool, &requiring).await, 1);
+
+    // 3. The same policy, and an SSO session that already passed a second factor.
+    let body =
+        sign_in_to_sp_with_methods(&env, &requiring, &entity_id, &user, &["password", "totp"])
+            .await;
+    assert_eq!(body["result"], "completed", "{body}");
+    assert_eq!(policy_denied_count(&env.pool, &requiring).await, 1);
+
+    // 4. A passkey session also satisfies it.
+    let body = sign_in_to_sp_with_methods(&env, &requiring, &entity_id, &user, &["webauthn"]).await;
+    assert_eq!(body["result"], "completed", "{body}");
 }

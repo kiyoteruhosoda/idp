@@ -31,6 +31,7 @@ saml-continue-title = Signing in to the application
 saml-continue-message = Returning you to the application…
 saml-continue-submit = Continue
 saml-error-expired = The sign-in request has expired. Please start over from the application.
+saml-error-stronger-sign-in-required = Your organization requires a stronger sign-in for this application, such as an authenticator app or a passkey. Please sign out, sign in again with one of them, and then open the application again.
 
 # RP-initiated logout (OIDC end_session_endpoint served by web. ADR-0018).
 logout-title = Sign out

@@ -117,6 +117,7 @@ pub(super) fn authorization(base: &Base, ground: &Groundwork) -> Authorization {
         users.clone(),
         sso_restorer.clone(),
         application_access.clone(),
+        policy_gate.clone(),
         keys.clone(),
         audit.clone(),
         clock.clone(),

@@ -31,6 +31,7 @@ saml-continue-title = アプリケーションへサインイン
 saml-continue-message = アプリケーションへ戻っています…
 saml-continue-submit = 続行
 saml-error-expired = サインイン要求の有効期限が切れました。アプリケーションからやり直してください。
+saml-error-stronger-sign-in-required = このアプリケーションには、組織の決まりで認証アプリやパスキーを使ったサインインが必要です。一度サインアウトし、そのどれかでサインインし直してから、もう一度アプリケーションを開いてください。
 
 # RP-initiated logout（OIDC end_session_endpoint。web が受ける。ADR-0018）。
 logout-title = サインアウト

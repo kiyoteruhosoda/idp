@@ -199,6 +199,10 @@ pub async fn saml_resume(
         SamlResumeOutcome::ApplicationNotPermitted { application_name } => {
             InternalSamlResumeResponse::ApplicationNotPermitted { application_name }
         }
+        SamlResumeOutcome::PolicyDenied => InternalSamlResumeResponse::PolicyDenied,
+        SamlResumeOutcome::StrongerSignInRequired => {
+            InternalSamlResumeResponse::StrongerSignInRequired
+        }
         SamlResumeOutcome::Expired => InternalSamlResumeResponse::Expired,
         SamlResumeOutcome::Internal(e) => {
             tracing::error!(error = %e, "SAML resume failed with internal error");
