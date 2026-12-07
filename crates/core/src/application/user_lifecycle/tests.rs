@@ -898,10 +898,10 @@ async fn resetting_mfa_is_idempotent_when_nothing_is_configured() {
     assert!(f.totp.deleted.lock().unwrap().is_empty());
 }
 
-/// Task #1207 item 3 (current behaviour): the admin's "reset MFA" revokes the TOTP, passkey, recovery-code and
-/// email-code rows of the registry, but **not the SMS one-time-code row**, which stays usable.
+/// Task #1207 item 3: the admin's "reset MFA" revokes every kind of row in the registry, the SMS one-time
+/// code row (the registered phone number) included, so no second factor stays usable.
 #[tokio::test]
-async fn resetting_mfa_leaves_the_sms_registry_row_in_place() {
+async fn resetting_mfa_revokes_every_registry_row_including_sms() {
     let authenticators = Arc::new(FakeAuthenticators::default());
     let removal = SecondFactorRemoval::new(
         Arc::new(FakeTotpSecrets::default()),
@@ -922,11 +922,8 @@ async fn resetting_mfa_leaves_the_sms_registry_row_in_place() {
             AuthenticatorType::WebAuthn,
             AuthenticatorType::RecoveryCode,
             AuthenticatorType::EmailOtp,
+            AuthenticatorType::SmsOtp,
         ]
-    );
-    assert!(
-        !revoked.contains(&AuthenticatorType::SmsOtp),
-        "the SMS row is not revoked today"
     );
 }
 
