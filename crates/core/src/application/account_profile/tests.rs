@@ -1,9 +1,6 @@
-//! Task #1207 item 9 (current behaviour): which self-service paths that resolve the user from the SSO session
-//! also require the user to be **active**.
-//!
-//! The profile does (`resolve_active_user`). The theme, the language and the account's tenant list do not:
-//! they use the session's `user_id` without reading the user row, so a disabled user whose SSO session is
-//! still alive gets through. (Disabling a user normally ends their sessions; see `UserLifecycleService::set_status`.)
+//! Task #1207 item 9: every self-service path that resolves the user from the SSO session also requires the
+//! user to be **active**, so a disabled user whose SSO session is still alive is treated as signed out.
+//! (Disabling a user normally ends their sessions too; see `UserLifecycleService::set_status`.)
 
 use super::*;
 use crate::application::account_language::{
@@ -231,7 +228,7 @@ async fn the_profile_refuses_a_disabled_user_with_a_live_session() {
 }
 
 #[tokio::test]
-async fn the_theme_is_saved_for_a_disabled_user_with_a_live_session() {
+async fn the_theme_refuses_a_disabled_user_with_a_live_session() {
     let users = Arc::new(DisabledUser::default());
     let svc = AccountThemeService::new(Arc::new(FakeSessions), users.clone(), Arc::new(FixedClock));
     let outcome = svc
@@ -240,12 +237,12 @@ async fn the_theme_is_saved_for_a_disabled_user_with_a_live_session() {
             theme: "dark".to_string(),
         })
         .await;
-    assert!(matches!(outcome, UpdateThemeOutcome::Ok));
-    assert_eq!(*users.themes.lock().unwrap(), vec!["dark".to_string()]);
+    assert!(matches!(outcome, UpdateThemeOutcome::SessionExpired));
+    assert!(users.themes.lock().unwrap().is_empty(), "nothing saved");
 }
 
 #[tokio::test]
-async fn the_language_is_saved_for_a_disabled_user_with_a_live_session() {
+async fn the_language_refuses_a_disabled_user_with_a_live_session() {
     let users = Arc::new(DisabledUser::default());
     let svc =
         AccountLanguageService::new(Arc::new(FakeSessions), users.clone(), Arc::new(FixedClock));
@@ -255,22 +252,21 @@ async fn the_language_is_saved_for_a_disabled_user_with_a_live_session() {
             language: "en".to_string(),
         })
         .await;
-    assert!(matches!(outcome, UpdateLanguageOutcome::Ok));
-    assert_eq!(*users.languages.lock().unwrap(), vec!["en".to_string()]);
+    assert!(matches!(outcome, UpdateLanguageOutcome::SessionExpired));
+    assert!(users.languages.lock().unwrap().is_empty(), "nothing saved");
 }
 
-/// The tenant list never reads the user row (a disabled user gets the list, here empty, instead of
-/// "session expired").
+/// The tenant list reads the user row too: a disabled user gets "session expired", not the list.
 #[tokio::test]
-async fn the_tenant_list_answers_a_live_session_without_reading_the_user() {
+async fn the_tenant_list_refuses_a_disabled_user_with_a_live_session() {
     let svc = AccountTenantsService::new(
         Arc::new(FakeSessions),
         Arc::new(NoMemberships),
         Arc::new(UnreachableTenants),
         Arc::new(FixedClock),
     );
-    let ListTenantsOutcome::Ok(tenants) = svc.list(COOKIE).await else {
-        panic!("expected the list");
-    };
-    assert!(tenants.is_empty());
+    assert!(matches!(
+        svc.list(COOKIE).await,
+        ListTenantsOutcome::SessionExpired
+    ));
 }
