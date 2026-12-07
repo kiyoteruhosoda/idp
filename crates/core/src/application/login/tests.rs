@@ -686,7 +686,7 @@ async fn completed_login_audits_the_session_before_the_success() {
     );
 }
 
-// ── Current behaviour pinned for task #1207 (not decided yet whether it stays) ─────────────────────────
+// ── Behaviour pinned for task #1207 (items fixed or kept by the owner's decision of 2026-12-07) ──────────
 
 impl Harness {
     fn must_change_password(&self) {
@@ -695,7 +695,8 @@ impl Harness {
 }
 
 /// Task #1207 item 4: OIDC goes to the forced password change before `require_mfa` (the admin console checks
-/// `require_mfa` first).
+/// `require_mfa` first). Kept on purpose (owner's decision 2026-12-07): the order only changes which screen comes first. The
+/// policy is evaluated again once the change is done, so no order lets a sign-in skip MFA.
 #[tokio::test]
 async fn task_1207_item_4_the_forced_password_change_comes_before_required_mfa() {
     let h = harness(false, 0);

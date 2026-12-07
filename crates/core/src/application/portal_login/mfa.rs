@@ -66,6 +66,8 @@ impl PortalLoginService {
             Err(e) => return PortalMfaOutcome::Internal(e),
         };
 
+        audit_consumed_code(&self.audit, tenant_id, user_id, second_factor, ctx).await;
+
         // 4.5. Re-evaluate the authentication policy (AP2/AP3). Even if the policy changed to `deny` after the ticket was issued,
         //      SSO is not issued (so a stale decision isn't honored for the ticket's 5-minute lifetime).
         //      `require_mfa` is satisfied at this point (the second factor is verified), but

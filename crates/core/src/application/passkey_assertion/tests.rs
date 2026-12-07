@@ -501,8 +501,9 @@ async fn membership_repository_error_maps_to_internal() {
     assert!(matches!(outcome, PasskeyAssertionError::Internal(_)));
 }
 
-/// Task #1207 item 7 (current behaviour): the passkey ceremony does not refuse a **locked** user (`locked_until`
-/// in the future). ADR-0040 decision 3: the lock counters password guessing and is not checked on passkey paths.
+/// Task #1207 item 7: the passkey ceremony does not refuse a **locked** user (`locked_until` in the future).
+/// Kept on purpose (owner's decision 2026-12-07) per ADR-0040 decision 3: the lock counters password guessing,
+/// which a passkey cannot be, so it is not checked on passkey paths.
 /// SSO restore (`sso_restore.rs`) and app approval (`app_approval.rs`) do refuse locked users.
 #[tokio::test]
 async fn a_locked_user_still_passes_the_passkey_membership_check() {

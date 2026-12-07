@@ -27,7 +27,9 @@ use crate::application::passkey_assertion::{
 use crate::application::password_replacement::{
     PasswordReplacement, PolicyChecks, ReplacementRefused,
 };
-use crate::application::second_factor_check::{SecondFactorCheck, TicketPurpose};
+use crate::application::second_factor_check::{
+    audit_consumed_code, SecondFactorCheck, TicketPurpose,
+};
 use crate::application::sign_in_completion::{Establishment, SignIn, SignInCompletion};
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;

@@ -21,11 +21,11 @@ use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
 use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
-use crate::application::second_factor_check::SecondFactorCheck;
+use crate::application::second_factor_check::{audit_consumed_code, SecondFactorCheck};
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
 };
-use crate::domain::audit::{AuditEventType, AuditResult};
+use crate::domain::audit::AuditEventType;
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
@@ -33,7 +33,6 @@ use crate::domain::repositories::{AuthSessionRepository, TotpSecretRepository, U
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
-use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::values::AuthenticationMethod;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -379,24 +378,8 @@ impl MfaLoginService {
             .second_factor
             .verify(user_id, code, self.clock.now())
             .await?;
-        let consumed = match method {
-            Some(AuthenticationMethod::RecoveryCode) => Some(AuthenticatorType::RecoveryCode),
-            Some(AuthenticationMethod::EmailOtp) => Some(AuthenticatorType::EmailOtp),
-            Some(AuthenticationMethod::SmsOtp) => Some(AuthenticatorType::SmsOtp),
-            _ => None,
-        };
-        if let Some(authenticator_type) = consumed {
-            self.audit
-                .record(
-                    AuditEventType::RecoveryCodeUsed,
-                    AuditResult::Success,
-                    Some(tenant_id),
-                    Some(user_id),
-                    None,
-                    Some(&format!("type={authenticator_type}")),
-                    ctx,
-                )
-                .await;
+        if let Some(method) = method {
+            audit_consumed_code(&self.audit, tenant_id, user_id, method, ctx).await;
         }
         Ok(method)
     }

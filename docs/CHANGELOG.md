@@ -4,6 +4,16 @@
   `login.policy_denied policy=<コード>`（方式の指定なら `reason=method_required required=…` も）にした。本人のサインイン履歴で「失敗」に見えなくなる。
 - 2 段目の途中で止められた利用者は、内部エラー（監査なし）ではなく `login.failed account_not_active` を残して断り、サインインからやり直させる。
 
+## 2026-12-07（ポータル・管理画面の 2 段目でも回復コードの使用を監査に残す。task #1207 の 11）
+
+- ポータルと管理画面の 2 段目で、回復コード（とメール・SMS の使い捨ての番号）が通ったら `recovery_code.used` を監査に残すようにした（今までは OIDC だけ）。
+  残す処理は `second_factor_check::audit_consumed_code` の 1 か所で、3 つの入口が呼ぶ。
+
+## 2026-12-07（ログアウトの通知の jti を UUIDv4 にする。task #1207 の 12）
+
+- back-channel ログアウトの通知（Logout Token）の `jti` を、`id_generator.rs` の決まりどおりランダムな UUIDv4 にした（今までは時刻順の UUIDv7）。
+  使っていなかった `backchannel_logout::new_jti()` は消した。
+
 ## 2026-12-07（SAML のサインインで認証の方針を評価する。task #1207 の 1）
 
 - SAML の SP へ応答を作る前に、戻した SSO の認証方式で認証の方針を評価するようにした（OIDC の SSO を戻すときと同じ判定）。
