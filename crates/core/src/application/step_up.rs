@@ -32,7 +32,8 @@
 //! sign-in (with a separate budget, an attacker locked out of sign-in could keep trying via step-up).
 
 use crate::application::audit::{AuditService, RequestContext};
-use crate::application::authenticator_management::has_usable_passkey;
+use crate::application::authenticator_management::{has_usable_passkey, is_blocked_in_registry};
+use crate::application::credential_check::{Attempt, CredentialCheck};
 use crate::application::mfa_login::user_has_confirmed_totp;
 use crate::application::passkey_assertion::{PasskeyAssertionError, PasskeyStepUpCeremony};
 use crate::application::totp_registration::verify_totp_code;
@@ -49,6 +50,8 @@ use crate::domain::step_up::{
     evaluate_step_up, SensitiveOperation, StepUpDecision, StepUpRequirement,
 };
 use crate::domain::tenant_context::TenantContext;
+use crate::domain::user::User;
+use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::user_device::passkey_verified_recently;
 use crate::domain::values::{AuthenticationMethod, AuthenticationStrength};
 use std::sync::Arc;
@@ -116,6 +119,8 @@ pub struct StepUpService {
     authenticators: Arc<dyn UserAuthenticatorRepository>,
     hasher: Arc<dyn PasswordHasher>,
     rate_limiter: Arc<dyn LoginRateLimiter>,
+    /// The sign-in failure counter: wrong passwords and codes here count toward the same lock (task #1207).
+    credential_check: Arc<CredentialCheck>,
     audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
     key_encryption_key: [u8; 32],
@@ -133,6 +138,7 @@ impl StepUpService {
         authenticators: Arc<dyn UserAuthenticatorRepository>,
         hasher: Arc<dyn PasswordHasher>,
         rate_limiter: Arc<dyn LoginRateLimiter>,
+        credential_check: Arc<CredentialCheck>,
         audit: Arc<AuditService>,
         clock: Arc<dyn Clock>,
         key_encryption_key: [u8; 32],
@@ -146,6 +152,7 @@ impl StepUpService {
             authenticators,
             hasher,
             rate_limiter,
+            credential_check,
             audit,
             clock,
             key_encryption_key,
@@ -275,10 +282,16 @@ impl StepUpService {
             Ok(v) => v,
             Err(e) => return StepUpVerifyOutcome::Internal(e.to_string()),
         };
+        let attempt = Attempt {
+            tenant_id,
+            client_id: None,
+            now,
+            ctx,
+        };
         if !password_ok {
-            self.record_failure(tenant, cmd.operation, user.id, "invalid_password", ctx)
+            return self
+                .refuse(&attempt, cmd.operation, &user, "invalid_password")
                 .await;
-            return StepUpVerifyOutcome::InvalidCredentials;
         }
 
         // 4. Verify the second factor too, depending on the requirement.
@@ -300,6 +313,24 @@ impl StepUpService {
             let Some(code) = cmd.totp_code.as_deref().filter(|c| !c.is_empty()) else {
                 return StepUpVerifyOutcome::SecondFactorRequired;
             };
+            // A TOTP stopped in the registry does not pass even if the secret remains (same as the sign-in
+            // second step; suspension is only written to the registry).
+            let blocked = match is_blocked_in_registry(
+                self.authenticators.as_ref(),
+                user.id,
+                AuthenticatorType::Totp,
+                None,
+            )
+            .await
+            {
+                Ok(v) => v,
+                Err(e) => return StepUpVerifyOutcome::Internal(e.to_string()),
+            };
+            if blocked {
+                return self
+                    .refuse(&attempt, cmd.operation, &user, "invalid_totp")
+                    .await;
+            }
             let record = match self.totp_secrets.find_by_user_id(user.id).await {
                 Ok(Some(r)) if r.is_confirmed() => r,
                 // Do not pass when the requirement is multi-factor but the authenticator has disappeared (deleted concurrently).
@@ -327,9 +358,9 @@ impl StepUpService {
                 None => false,
             };
             if !accepted {
-                self.record_failure(tenant, cmd.operation, user.id, "invalid_totp", ctx)
+                return self
+                    .refuse(&attempt, cmd.operation, &user, "invalid_totp")
                     .await;
-                return StepUpVerifyOutcome::InvalidCredentials;
             }
             methods.push(AuthenticationMethod::Totp);
         }
@@ -451,6 +482,33 @@ impl StepUpService {
             )
             .await;
         StepUpVerifyOutcome::Ok
+    }
+
+    /// Refuses a wrong password or code: audits it as a step-up failure and counts it toward the lock like a
+    /// wrong password at sign-in (the next step-up of a locked account is refused).
+    async fn refuse(
+        &self,
+        attempt: &Attempt<'_>,
+        operation: SensitiveOperation,
+        user: &User,
+        reason: &str,
+    ) -> StepUpVerifyOutcome {
+        self.record_failure(
+            TenantContext::new(attempt.tenant_id),
+            operation,
+            user.id,
+            reason,
+            attempt.ctx,
+        )
+        .await;
+        match self
+            .credential_check
+            .count_failure_outside_sign_in(attempt, user)
+            .await
+        {
+            Ok(_) => StepUpVerifyOutcome::InvalidCredentials,
+            Err(e) => StepUpVerifyOutcome::Internal(e),
+        }
     }
 
     #[expect(clippy::too_many_arguments, reason = "legacy")]
