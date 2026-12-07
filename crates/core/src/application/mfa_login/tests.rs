@@ -16,6 +16,7 @@ use crate::domain::rate_limit::LoginRateLimiter;
 use crate::domain::repositories::{AuditLogSink, ClientConsentRepository, SsoSessionRepository};
 use crate::domain::sso_session::SsoSession;
 use crate::domain::totp_secret::TotpSecret;
+use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::user_authenticator::{AuthenticatorStatus, UserAuthenticator};
 use crate::domain::values::UserStatus;
 use crate::domain::{auth_session, authorization_request};
