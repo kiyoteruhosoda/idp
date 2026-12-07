@@ -7,6 +7,10 @@ use crate::domain::user_authenticator::AuthenticatorStatus;
 /// A code that is neither the TOTP code nor a stored one-time code.
 const WRONG_CODE: &str = "not-a-code";
 
+/// The audit of a consumed recovery code, recorded as soon as the code is accepted (task #1207 item 11,
+/// the same as the OIDC second step).
+const RECOVERY_CODE_USED: &str = "recovery_code.used type=recovery_code";
+
 #[tokio::test]
 async fn recovery_code_completes_the_sign_in() {
     let a = AdminWorld::setup();
@@ -20,7 +24,10 @@ async fn recovery_code_completes_the_sign_in() {
         "not cleared before the second factor"
     );
     assert_eq!(a.verify_mfa(&mfa_ticket, RECOVERY_CODE).await, "Success");
-    assert_eq!(a.w.trail(), SIGNED_IN);
+    assert_eq!(
+        a.w.trail(),
+        [RECOVERY_CODE_USED, SIGNED_IN[0], SIGNED_IN[1]]
+    );
     assert_eq!(a.w.failed_count(), 0, "cleared once the sign-in completes");
     assert_eq!(
         a.w.last_sso_methods(),
@@ -140,7 +147,10 @@ async fn policy_deny_added_after_the_ticket_refuses() {
         a.verify_mfa(&mfa_ticket, RECOVERY_CODE).await,
         "PolicyDenied"
     );
-    assert_eq!(a.w.trail(), ["login.policy_denied policy=block-all"]);
+    assert_eq!(
+        a.w.trail(),
+        [RECOVERY_CODE_USED, "login.policy_denied policy=block-all"]
+    );
 }
 
 #[tokio::test]
@@ -151,7 +161,10 @@ async fn required_mfa_is_met_by_the_second_step() {
     a.w.add_policy("need-mfa", PolicyEffect::RequireMfa, None);
     let mfa_ticket = a.ticket().await;
     assert_eq!(a.verify_mfa(&mfa_ticket, RECOVERY_CODE).await, "Success");
-    assert_eq!(a.w.trail(), SIGNED_IN);
+    assert_eq!(
+        a.w.trail(),
+        [RECOVERY_CODE_USED, SIGNED_IN[0], SIGNED_IN[1]]
+    );
 }
 
 #[tokio::test]
@@ -167,7 +180,10 @@ async fn required_method_is_checked_against_the_second_factor_used() {
     );
     assert_eq!(
         a.w.trail(),
-        ["login.policy_denied policy=need-totp reason=method_required required=totp"]
+        [
+            RECOVERY_CODE_USED,
+            "login.policy_denied policy=need-totp reason=method_required required=totp"
+        ]
     );
 }
 

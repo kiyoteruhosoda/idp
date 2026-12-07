@@ -271,9 +271,10 @@ async fn required_totp_without_totp_is_refused() {
     );
 }
 
-/// Task #1207 item 4 (current behaviour, not decided): the admin console looks at the whole policy
-/// (`require_mfa` included) before the forced password change, so a user without TOTP who must change the
-/// password is told to enroll MFA and never reaches the change. The portal and OIDC go to the change first.
+/// Task #1207 item 4: the admin console looks at the whole policy (`require_mfa` included) before the
+/// forced password change, so a user without TOTP who must change the password is told to enroll MFA and
+/// never reaches the change. The portal and OIDC go to the change first. Kept on purpose (owner's decision 2026-12-07): the order only changes which screen comes first. The
+/// policy is evaluated again once the change is done, so no order lets a sign-in skip MFA.
 #[tokio::test]
 async fn task_1207_item_4_required_mfa_is_checked_before_the_forced_password_change() {
     let a = AdminWorld::setup();

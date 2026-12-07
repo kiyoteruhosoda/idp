@@ -20,12 +20,12 @@ use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
-use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount};
-use crate::application::second_factor_check::SecondFactorCheck;
+use crate::application::credential_check::{Attempt, CredentialCheck, FailureCount, Refusal};
+use crate::application::second_factor_check::{audit_consumed_code, SecondFactorCheck};
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
 };
-use crate::domain::audit::{AuditEventType, AuditResult};
+use crate::domain::audit::AuditEventType;
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
@@ -33,7 +33,6 @@ use crate::domain::repositories::{AuthSessionRepository, TotpSecretRepository, U
 use crate::domain::tenant::TenantId;
 use crate::domain::tenant_context::TenantContext;
 use crate::domain::user::User;
-use crate::domain::user_authenticator::AuthenticatorType;
 use crate::domain::values::AuthenticationMethod;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -201,24 +200,20 @@ impl MfaLoginService {
             Ok(None) => return MfaLoginOutcome::SessionExpired,
             Err(e) => return MfaLoginOutcome::Internal(e.to_string()),
         };
-        // 5.1. Check the lock state (SEC3). It looks at the same `locked_until` as password authentication, so
-        //      accounts locked by consecutive password failures are also rejected on this path.
-        if user.is_locked_at(now) {
-            self.audit
-                .record(
-                    AuditEventType::LoginLocked,
-                    AuditResult::Failure,
-                    Some(tenant_id),
-                    Some(user.id),
-                    Some(&client_id),
-                    Some("account_locked"),
-                    ctx,
-                )
-                .await;
-            return MfaLoginOutcome::Locked;
-        }
-        if !user.is_active() {
-            return MfaLoginOutcome::Internal("user not active".to_string());
+        // 5.1. Check the lock state (SEC3) and that the user is still active, the same check and audit as the
+        //      password step and the other second steps. The same `locked_until` as password authentication, so
+        //      accounts locked by consecutive password failures are also rejected on this path. A user disabled
+        //      meanwhile starts over from the sign-in (task #1207 item 10).
+        match self
+            .credential_check
+            .ensure_can_sign_in(&attempt, &user)
+            .await
+        {
+            Ok(()) => {}
+            Err(Refusal::Locked) => return MfaLoginOutcome::Locked,
+            Err(Refusal::RateLimited) => return MfaLoginOutcome::RateLimited,
+            Err(Refusal::InvalidCredentials) => return MfaLoginOutcome::SessionExpired,
+            Err(Refusal::Internal(e)) => return MfaLoginOutcome::Internal(e),
         }
 
         // 6. Verify the second factor. There is one input field accepting TOTP, recovery codes or email OTP
@@ -260,22 +255,24 @@ impl MfaLoginService {
         };
         if let PolicyDecision::Deny { policy_code } = &decision {
             self.credential_check
-                .record_refusal(&attempt, Some(user_id), "policy_denied")
+                .record_policy_denied(&attempt, user_id, &format!("policy={policy_code}"))
                 .await;
-            tracing::info!(policy = %policy_code, "MFA login denied by authentication policy");
             return MfaLoginOutcome::PolicyDenied;
         }
         // WebAuthn doesn't go through this path (passkeys use `PasskeyAuthenticationService`), so
         // User Verification is always treated as not performed.
         if let Some(unmet) = decision.unmet_method_requirement(&used_methods, false) {
             self.credential_check
-                .record_refusal(&attempt, Some(user_id), "method_required")
+                .record_policy_denied(
+                    &attempt,
+                    user_id,
+                    &format!(
+                        "policy={} reason=method_required required={}",
+                        unmet.policy_code,
+                        unmet.requirement.describe()
+                    ),
+                )
                 .await;
-            tracing::info!(
-                policy = %unmet.policy_code,
-                required = %unmet.requirement.describe(),
-                "MFA login denied: required authentication method not used"
-            );
             return MfaLoginOutcome::PolicyDenied;
         }
 
@@ -381,24 +378,8 @@ impl MfaLoginService {
             .second_factor
             .verify(user_id, code, self.clock.now())
             .await?;
-        let consumed = match method {
-            Some(AuthenticationMethod::RecoveryCode) => Some(AuthenticatorType::RecoveryCode),
-            Some(AuthenticationMethod::EmailOtp) => Some(AuthenticatorType::EmailOtp),
-            Some(AuthenticationMethod::SmsOtp) => Some(AuthenticatorType::SmsOtp),
-            _ => None,
-        };
-        if let Some(authenticator_type) = consumed {
-            self.audit
-                .record(
-                    AuditEventType::RecoveryCodeUsed,
-                    AuditResult::Success,
-                    Some(tenant_id),
-                    Some(user_id),
-                    None,
-                    Some(&format!("type={authenticator_type}")),
-                    ctx,
-                )
-                .await;
+        if let Some(method) = method {
+            audit_consumed_code(&self.audit, tenant_id, user_id, method, ctx).await;
         }
         Ok(method)
     }

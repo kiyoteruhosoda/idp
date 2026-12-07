@@ -6,6 +6,10 @@ use crate::domain::user_authenticator::AuthenticatorStatus;
 /// A code that is neither the TOTP code nor a stored one-time code.
 const WRONG_CODE: &str = "not-a-code";
 
+/// The audit of a consumed recovery code, recorded as soon as the code is accepted (task #1207 item 11,
+/// the same as the OIDC second step).
+const RECOVERY_CODE_USED: &str = "recovery_code.used type=recovery_code";
+
 #[tokio::test]
 async fn recovery_code_completes_the_sign_in() {
     let w = SignInWorld::setup();
@@ -15,7 +19,7 @@ async fn recovery_code_completes_the_sign_in() {
     let mfa_ticket = ticket(&w).await;
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "Success");
-    assert_eq!(w.trail(), SIGNED_IN);
+    assert_eq!(w.trail(), [RECOVERY_CODE_USED, SIGNED_IN[0], SIGNED_IN[1]]);
     assert_eq!(w.failed_count(), 0, "cleared once the sign-in completes");
     assert_eq!(
         w.last_sso_methods(),
@@ -125,7 +129,10 @@ async fn policy_deny_added_after_the_ticket_refuses() {
     w.add_policy("block-all", PolicyEffect::Deny, None);
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "PolicyDenied");
-    assert_eq!(w.trail(), ["login.policy_denied policy=block-all"]);
+    assert_eq!(
+        w.trail(),
+        [RECOVERY_CODE_USED, "login.policy_denied policy=block-all"]
+    );
     assert_eq!(w.sso_sessions_created(), 0);
 }
 
@@ -138,7 +145,7 @@ async fn required_mfa_is_met_by_the_second_step() {
     let mfa_ticket = ticket(&w).await;
     let outcome = verify_mfa(&w, &mfa_ticket, RECOVERY_CODE).await;
     assert_eq!(mfa_name(&outcome), "Success");
-    assert_eq!(w.trail(), SIGNED_IN);
+    assert_eq!(w.trail(), [RECOVERY_CODE_USED, SIGNED_IN[0], SIGNED_IN[1]]);
 }
 
 #[tokio::test]
@@ -152,7 +159,10 @@ async fn required_method_is_checked_against_the_second_factor_used() {
     assert_eq!(mfa_name(&outcome), "PolicyDenied");
     assert_eq!(
         w.trail(),
-        ["login.policy_denied policy=need-key reason=method_required required=webauthn"]
+        [
+            RECOVERY_CODE_USED,
+            "login.policy_denied policy=need-key reason=method_required required=webauthn"
+        ]
     );
 }
 
