@@ -3,7 +3,7 @@
 //! A logged-in user updates their own `language` column (`ja` / `en` / `NULL`) via the SSO session.
 //! It only writes to the DB; i18n is applied per request from `Accept-Language`.
 
-use crate::domain::crypto;
+use crate::application::session_user::active_session_user;
 use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ pub struct UpdateLanguageCommand {
 
 pub enum UpdateLanguageOutcome {
     Ok,
-    /// No SSO session, or it has expired.
+    /// No SSO session, it has expired, or the user is no longer active.
     SessionExpired,
     /// Unsupported language code (anything other than `ja` and `en`).
     InvalidLanguage,
@@ -51,19 +51,21 @@ impl AccountLanguageService {
 
         let now = self.clock.now();
 
-        // Resolve the user from the SSO session.
-        let session_hash = crypto::sha256_hex(&cmd.sso_session_id);
-        let session = match self.sso_sessions.find_by_hash(&session_hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s,
-            Ok(_) => return UpdateLanguageOutcome::SessionExpired,
+        // Resolve the active user from the SSO session.
+        let user = match active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            &cmd.sso_session_id,
+            now,
+        )
+        .await
+        {
+            Ok(Some(user)) => user,
+            Ok(None) => return UpdateLanguageOutcome::SessionExpired,
             Err(e) => return UpdateLanguageOutcome::Internal(e.to_string()),
         };
 
-        if let Err(e) = self
-            .users
-            .update_language(session.user_id, Some(&lang))
-            .await
-        {
+        if let Err(e) = self.users.update_language(user.id, Some(&lang)).await {
             return UpdateLanguageOutcome::Internal(e.to_string());
         }
 

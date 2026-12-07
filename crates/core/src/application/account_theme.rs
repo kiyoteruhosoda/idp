@@ -7,7 +7,7 @@
 //! **the user's choice**. When unset, a cookie left on the device may be honored, but a user who chose
 //! `system` should get OS-following colors across devices; one shared value could not tell them apart.
 
-use crate::domain::crypto;
+use crate::application::session_user::active_session_user;
 use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ pub struct UpdateThemeCommand {
 
 pub enum UpdateThemeOutcome {
     Ok,
-    /// No SSO session, or it has expired.
+    /// No SSO session, it has expired, or the user is no longer active.
     SessionExpired,
     /// Unsupported color scheme value.
     InvalidTheme,
@@ -58,15 +58,21 @@ impl AccountThemeService {
 
         let now = self.clock.now();
 
-        // Resolve the user from the SSO session.
-        let session_hash = crypto::sha256_hex(&cmd.sso_session_id);
-        let session = match self.sso_sessions.find_by_hash(&session_hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s,
-            Ok(_) => return UpdateThemeOutcome::SessionExpired,
+        // Resolve the active user from the SSO session.
+        let user = match active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            &cmd.sso_session_id,
+            now,
+        )
+        .await
+        {
+            Ok(Some(user)) => user,
+            Ok(None) => return UpdateThemeOutcome::SessionExpired,
             Err(e) => return UpdateThemeOutcome::Internal(e.to_string()),
         };
 
-        if let Err(e) = self.users.update_theme(session.user_id, Some(&theme)).await {
+        if let Err(e) = self.users.update_theme(user.id, Some(&theme)).await {
             return UpdateThemeOutcome::Internal(e.to_string());
         }
 

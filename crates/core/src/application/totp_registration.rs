@@ -9,6 +9,7 @@
 //! and decrypted only for verification (same scheme as signing_keys).
 
 use crate::application::authenticator_management::AuthenticatorManagementService;
+use crate::application::session_user::active_session_user;
 use crate::domain::clock::Clock;
 use crate::domain::crypto;
 use crate::domain::error::DomainError;
@@ -192,19 +193,18 @@ impl TotpRegistrationService {
         Ok(())
     }
 
-    /// Resolves the user ID from the SSO session Cookie value.
+    /// Resolves the active user's ID from the SSO session Cookie value (a user who is no longer active is
+    /// treated as signed out, like every self-service path).
     async fn resolve_user(&self, sso_session_id: &str) -> Result<Uuid, TotpRegistrationError> {
-        let hash = crypto::sha256_hex(sso_session_id);
-        let session = self
-            .sso_sessions
-            .find_by_hash(&hash)
-            .await?
-            .ok_or(TotpRegistrationError::SessionExpired)?;
-        let now = self.clock.now();
-        if session.idle_expires_at <= now || session.absolute_expires_at <= now {
-            return Err(TotpRegistrationError::SessionExpired);
-        }
-        Ok(session.user_id)
+        active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            sso_session_id,
+            self.clock.now(),
+        )
+        .await?
+        .map(|user| user.id)
+        .ok_or(TotpRegistrationError::SessionExpired)
     }
 
     /// The label placed in the QR. Authenticator apps show it in their list, so use a value by which the user recognizes their own account.

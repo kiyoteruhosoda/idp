@@ -3,8 +3,8 @@
 //! A logged-in user reads and updates their own `users.name` (display name) via the SSO session.
 //! The display name is free input with no uniqueness or format constraint; empty or whitespace-only clears it (`NULL`).
 
+use crate::application::session_user::active_session_user;
 use crate::domain::clock::Clock;
-use crate::domain::crypto;
 use crate::domain::repositories::{SsoSessionRepository, UserRepository};
 use crate::domain::user::User;
 use crate::domain::values::validate_display_name;
@@ -109,18 +109,14 @@ impl AccountProfileService {
     /// Like the other authenticated paths (`AdminAccessService` / `AccountPasswordService`), `is_active()`
     /// is required, preventing actions by a disabled account whose session is still alive.
     async fn resolve_active_user(&self, sso_session_id: &str) -> Result<Option<User>, String> {
-        let now = self.clock.now();
-        let session_hash = crypto::sha256_hex(sso_session_id);
-        let user_id = match self.sso_sessions.find_by_hash(&session_hash).await {
-            Ok(Some(s)) if s.is_valid_at(now) => s.user_id,
-            Ok(_) => return Ok(None),
-            Err(e) => return Err(e.to_string()),
-        };
-        match self.users.find_by_id(user_id).await {
-            Ok(Some(user)) if user.is_active() => Ok(Some(user)),
-            Ok(_) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            sso_session_id,
+            self.clock.now(),
+        )
+        .await
+        .map_err(|e| e.to_string())
     }
 }
 

@@ -6,13 +6,13 @@
 //! 3. `delete()` — deletes a credential.
 //! 4. `list()` — returns the list of registered credentials (for the management screen).
 
+use crate::application::session_user::active_session_user;
 use crate::domain::clock::Clock;
-use crate::domain::crypto;
 use crate::domain::error::DomainError;
 use crate::domain::id_generator::IdGenerator;
 use crate::domain::passkey_challenge::{PasskeyChallenge, PasskeyChallengeType};
 use crate::domain::repositories::{
-    PasskeyChallengeRepository, SsoSessionRepository, WebAuthnCredentialRepository,
+    PasskeyChallengeRepository, SsoSessionRepository, UserRepository, WebAuthnCredentialRepository,
 };
 use crate::domain::webauthn_credential::WebAuthnCredential;
 use crate::domain::webauthn_port::WebAuthnPort;
@@ -65,6 +65,7 @@ pub struct PasskeyRegistrationService {
     webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
     passkey_challenges: Arc<dyn PasskeyChallengeRepository>,
     sso_sessions: Arc<dyn SsoSessionRepository>,
+    users: Arc<dyn UserRepository>,
     webauthn: Arc<dyn WebAuthnPort>,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
@@ -79,6 +80,7 @@ impl PasskeyRegistrationService {
         webauthn_credentials: Arc<dyn WebAuthnCredentialRepository>,
         passkey_challenges: Arc<dyn PasskeyChallengeRepository>,
         sso_sessions: Arc<dyn SsoSessionRepository>,
+        users: Arc<dyn UserRepository>,
         webauthn: Arc<dyn WebAuthnPort>,
         clock: Arc<dyn Clock>,
         ids: Arc<dyn IdGenerator>,
@@ -88,6 +90,7 @@ impl PasskeyRegistrationService {
             webauthn_credentials,
             passkey_challenges,
             sso_sessions,
+            users,
             webauthn,
             clock,
             ids,
@@ -103,7 +106,7 @@ impl PasskeyRegistrationService {
         sso_session_id: &str,
         user_name: &str,
     ) -> Result<(Uuid, serde_json::Value), PasskeyRegistrationError> {
-        let (user_id, _) = self.resolve_user(sso_session_id).await?;
+        let user_id = self.resolve_user(sso_session_id).await?;
         self.begin_for_user(user_id, user_name).await
     }
 
@@ -159,7 +162,7 @@ impl PasskeyRegistrationService {
         name: &str,
         credential_value: serde_json::Value,
     ) -> Result<Uuid, PasskeyRegistrationError> {
-        let (user_id, _) = self.resolve_user(sso_session_id).await?;
+        let user_id = self.resolve_user(sso_session_id).await?;
         self.complete_for_user(user_id, challenge_id, name, credential_value)
             .await
     }
@@ -266,7 +269,7 @@ impl PasskeyRegistrationService {
         sso_session_id: &str,
         credential_id: Uuid,
     ) -> Result<(), PasskeyRegistrationError> {
-        let (user_id, _) = self.resolve_user(sso_session_id).await?;
+        let user_id = self.resolve_user(sso_session_id).await?;
         match self.webauthn_credentials.find_by_id(credential_id).await? {
             Some(cred) if cred.user_id == user_id => {}
             _ => return Err(PasskeyRegistrationError::NotFound),
@@ -291,7 +294,7 @@ impl PasskeyRegistrationService {
         &self,
         sso_session_id: &str,
     ) -> Result<Vec<CredentialInfo>, PasskeyRegistrationError> {
-        let (user_id, _) = self.resolve_user(sso_session_id).await?;
+        let user_id = self.resolve_user(sso_session_id).await?;
         let creds = self.webauthn_credentials.list_by_user_id(user_id).await?;
         let suspended = self
             .authenticators
@@ -310,21 +313,17 @@ impl PasskeyRegistrationService {
             .collect())
     }
 
-    /// Resolves the user ID and session hash from the SSO cookie value.
-    async fn resolve_user(
-        &self,
-        sso_session_id: &str,
-    ) -> Result<(Uuid, String), PasskeyRegistrationError> {
-        let hash = crypto::sha256_hex(sso_session_id);
-        let session = self
-            .sso_sessions
-            .find_by_hash(&hash)
-            .await?
-            .ok_or(PasskeyRegistrationError::SessionExpired)?;
-        let now = self.clock.now();
-        if session.idle_expires_at <= now || session.absolute_expires_at <= now {
-            return Err(PasskeyRegistrationError::SessionExpired);
-        }
-        Ok((session.user_id, hash))
+    /// Resolves the active user's ID from the SSO cookie value (a user who is no longer active is treated
+    /// as signed out, like every self-service path).
+    async fn resolve_user(&self, sso_session_id: &str) -> Result<Uuid, PasskeyRegistrationError> {
+        active_session_user(
+            self.sso_sessions.as_ref(),
+            self.users.as_ref(),
+            sso_session_id,
+            self.clock.now(),
+        )
+        .await?
+        .map(|user| user.id)
+        .ok_or(PasskeyRegistrationError::SessionExpired)
     }
 }
