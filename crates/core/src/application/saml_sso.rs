@@ -386,7 +386,7 @@ impl SamlSsoService {
         // 5. Authentication policies for this SP, against the methods the SSO session recorded (task #1207 item 1).
         //    Placed after claiming so that concurrent resumes do not audit the same denial twice.
         match self
-            .refusal_by_policy(tenant, &provider, &request.sp_entity_id, &restored, ctx)
+            .refusal_by_policy(tenant, &provider, &restored, ctx)
             .await
         {
             Ok(Some(refusal)) => return refusal,
@@ -419,7 +419,6 @@ impl SamlSsoService {
         &self,
         tenant: TenantContext,
         provider: &SamlServiceProvider,
-        sp_entity_id: &str,
         restored: &crate::application::sso_restore::RestoredSso,
         ctx: &RequestContext,
     ) -> Result<Option<SamlResumeOutcome>, String> {
@@ -468,7 +467,7 @@ impl SamlSsoService {
                 AuditResult::Failure,
                 Some(tenant.tenant_id()),
                 Some(restored.user_id),
-                Some(sp_entity_id),
+                Some(&provider.entity_id),
                 Some(&reason),
                 ctx,
             )

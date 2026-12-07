@@ -16,7 +16,9 @@ use crate::dto::SamlContinueQuery;
 use crate::handler_context::HandlerContext;
 use crate::handlers::{forwarded_context, see_other};
 use crate::i18n::Messages;
+use crate::state::WebState;
 use crate::templates::{render, MessagePage, SamlPostPage};
+use crate::tenant::WebTenant;
 use assay_contracts::auth::{InternalSamlResumeRequest, InternalSamlResumeResponse};
 use axum::extract::{Extension, Query};
 use axum::http::header::CONTENT_SECURITY_POLICY;
@@ -63,6 +65,16 @@ pub async fn continue_sso(
 
     // FluentBundle is not Send, so create it after the api await.
     let messages = Messages::new(locale(&headers));
+    respond(&state, &tenant, &messages, outcome)
+}
+
+/// Turns the api's answer into the browser's response.
+fn respond(
+    state: &WebState,
+    tenant: &WebTenant,
+    messages: &Messages,
+    outcome: InternalSamlResumeResponse,
+) -> Response {
     match outcome {
         InternalSamlResumeResponse::Completed {
             acs_url,
@@ -70,21 +82,13 @@ pub async fn continue_sso(
             relay_state,
         } => {
             let body = render(&SamlPostPage {
-                messages: &messages,
+                messages,
                 acs_url: &acs_url,
                 saml_response: &saml_response,
                 relay_state: relay_state.as_deref(),
             });
-            (
-                StatusCode::OK,
-                [(CONTENT_SECURITY_POLICY, acs_form_action_csp(&acs_url))],
-                state
-                    .set_cookies()
-                    .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
-                    .into_headers(),
-                Html(body),
-            )
-                .into_response()
+            let csp = [(CONTENT_SECURITY_POLICY, acs_form_action_csp(&acs_url))];
+            ending_progress(state, (StatusCode::OK, csp, Html(body)))
         }
         InternalSamlResumeResponse::LoginRequired { saml_request_id } => {
             // Store the progress state id in a cookie and go to the portal login. The TTL matches the api-side
@@ -102,37 +106,21 @@ pub async fn continue_sso(
         }
         // SSO was restored, but use of this app is not permitted (ADR-0054). Do not send to the ACS.
         // Leave the SSO cookie alone: the user is signed in to assay, so other apps can proceed as is.
-        InternalSamlResumeResponse::ApplicationNotPermitted { application_name } => (
-            state
-                .set_cookies()
-                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
-                .into_headers(),
-            crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
-        )
-            .into_response(),
-        // An authentication policy refused (task #1207 item 1). Nothing goes to the ACS.
-        InternalSamlResumeResponse::PolicyDenied => (
-            state
-                .set_cookies()
-                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
-                .into_headers(),
-            refused_page(&messages, "login-error-policy-denied"),
-        )
-            .into_response(),
-        InternalSamlResumeResponse::StrongerSignInRequired => (
-            state
-                .set_cookies()
-                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
-                .into_headers(),
-            refused_page(&messages, "saml-error-stronger-sign-in-required"),
-        )
-            .into_response(),
-        InternalSamlResumeResponse::Expired => {
-            let set_cookies = state
-                .set_cookies()
-                .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE));
-            (set_cookies.into_headers(), expired_page(&messages)).into_response()
+        InternalSamlResumeResponse::ApplicationNotPermitted { application_name } => {
+            ending_progress(
+                state,
+                crate::application_denied::page(messages, &tenant.prefix(), &application_name),
+            )
         }
+        // An authentication policy refused (task #1207 item 1). Nothing goes to the ACS.
+        InternalSamlResumeResponse::PolicyDenied => {
+            ending_progress(state, refused_page(messages, "login-error-policy-denied"))
+        }
+        InternalSamlResumeResponse::StrongerSignInRequired => ending_progress(
+            state,
+            refused_page(messages, "saml-error-stronger-sign-in-required"),
+        ),
+        InternalSamlResumeResponse::Expired => ending_progress(state, expired_page(messages)),
         InternalSamlResumeResponse::Internal => api_internal_error("saml_resume"),
     }
 }
@@ -146,6 +134,18 @@ pub async fn continue_sso(
 /// external `/assets/auto-submit.js`; nothing inline is used).
 fn acs_form_action_csp(acs_url: &str) -> String {
     crate::security_headers::form_action_csp_for(acs_url)
+}
+
+/// Ends the SAML progress (expires the `saml_request_id` cookie) and answers with `response`.
+fn ending_progress(state: &WebState, response: impl IntoResponse) -> Response {
+    (
+        state
+            .set_cookies()
+            .expire_local(&state.origin_bound_cookie(cookies::SAML_REQUEST_COOKIE))
+            .into_headers(),
+        response,
+    )
+        .into_response()
 }
 
 /// The page shown when an authentication policy refuses the sign-in to the SP (403).
