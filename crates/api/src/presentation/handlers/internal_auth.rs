@@ -155,7 +155,12 @@ pub async fn authenticate(
             &ctx,
         )
         .await;
-    Ok(Json(match outcome {
+    Ok(Json(login_response(outcome)))
+}
+
+/// Maps the outcome of the password sign-in to the response for web.
+fn login_response(outcome: LoginOutcome) -> InternalAuthenticateResponse {
+    match outcome {
         LoginOutcome::Success {
             location,
             form_post,
@@ -212,7 +217,7 @@ pub async fn authenticate(
             tracing::error!(error = %e, "internal authenticate failed with internal error");
             InternalAuthenticateResponse::Internal
         }
-    }))
+    }
 }
 
 /// Password change (`POST /internal/change-password`, ADR-0009 §5). Following `must_change_password` detected by
@@ -288,7 +293,12 @@ pub async fn change_password(
             &ctx,
         )
         .await;
-    Ok(Json(match outcome {
+    Ok(Json(change_password_response(outcome)))
+}
+
+/// Maps the outcome of the forced password change to the response for web.
+fn change_password_response(outcome: ChangePasswordOutcome) -> InternalChangePasswordResponse {
+    match outcome {
         ChangePasswordOutcome::Success {
             location,
             form_post,
@@ -345,7 +355,7 @@ pub async fn change_password(
             tracing::error!(error = %e, "internal change-password failed with internal error");
             InternalChangePasswordResponse::Internal
         }
-    }))
+    }
 }
 
 /// Maps the domain's rejection reason to the contracts reason code (AP7).
