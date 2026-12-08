@@ -42,6 +42,7 @@ use support::{
 /// The created tenant and the SSO session of its HOME admin (`idp.tenant.admin`).
 struct CreatedTenant {
     id: String,
+    admin_id: String,
     admin_sso: String,
 }
 
@@ -70,6 +71,7 @@ async fn create_tenant(env: &TestEnv, root_sso: &str, name: &str) -> CreatedTena
     CreatedTenant {
         id,
         admin_sso: create_sso_session(&env.pool, &admin_id).await,
+        admin_id,
     }
 }
 
@@ -507,4 +509,82 @@ async fn a_value_that_can_lock_people_out_is_not_saved_without_confirmation() {
     .await;
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
     assert!(tenant_rows(&env, &tenant.id).await.is_empty());
+}
+
+/// **Enabling "registered devices only" (task #916) names the people it would lock out, and goes through once they
+/// have a registered device** (task #1246).
+///
+/// Runs the real query against the real schema: the lookup once read `users.preferred_username`, which migration 0039
+/// dropped, so every attempt to enable the setting failed with an internal error. The unit tests use a fake
+/// repository and could not see that.
+#[tokio::test]
+async fn enabling_registered_devices_only_names_who_would_be_locked_out() {
+    let Some(env) = support::setup("tenant settings registered device").await else {
+        return;
+    };
+    let root_sso = create_sso_session(&env.pool, &env.root_admin_id).await;
+    let a = create_tenant(&env, &root_sso, "SettingsDevice").await;
+    let uri = format!(
+        "/{}/admin/settings/tenant/keys/REGISTERED_DEVICE_REQUIRED",
+        a.id
+    );
+    let admin_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
+        .bind(&a.admin_id)
+        .fetch_one(&env.pool)
+        .await
+        .expect("admin email");
+
+    let res = send(
+        &env.app,
+        put(
+            &tok(&env, &a.admin_sso, &a.id).await,
+            &uri,
+            json!({ "value": "true" }),
+        ),
+    )
+    .await;
+    assert_eq!(
+        res.status(),
+        StatusCode::BAD_REQUEST,
+        "refused while the admin has no registered device"
+    );
+    let body = body_json(res).await.to_string();
+    assert!(
+        body.contains(&admin_email),
+        "the refusal names the person who would be locked out: {body}"
+    );
+    assert!(
+        tenant_rows(&env, &a.id).await.is_empty(),
+        "nothing is saved when refused"
+    );
+
+    sqlx::query(
+        "INSERT INTO user_devices (id, user_id, device_hash, name, registered_at, last_used_at) \
+         VALUES (?, ?, ?, 'test', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&a.admin_id)
+    .bind(format!("{:0>64}", unique()))
+    .execute(&env.pool)
+    .await
+    .expect("insert device");
+
+    let res = send(
+        &env.app,
+        put(
+            &tok(&env, &a.admin_sso, &a.id).await,
+            &uri,
+            json!({ "value": "true" }),
+        ),
+    )
+    .await;
+    assert_eq!(
+        res.status(),
+        StatusCode::OK,
+        "saved once everyone has a registered device"
+    );
+    assert_eq!(
+        tenant_rows(&env, &a.id).await,
+        vec![("REGISTERED_DEVICE_REQUIRED".to_string(), "true".to_string())]
+    );
 }
