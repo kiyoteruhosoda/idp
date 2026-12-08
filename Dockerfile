@@ -11,7 +11,7 @@
 # To match the glibc ABI with the runtime stage (debian:bookworm-slim), the Rust builder is also
 # pinned to bookworm. rust:slim may move to trixie etc. on tag updates, so this prevents
 # `GLIBC_2.39 not found` on deploy targets such as the NAS.
-FROM rust:slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS builder
+FROM rust:slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS builder
 WORKDIR /build
 
 RUN apt-get update \
@@ -66,7 +66,7 @@ RUN find crates -name '*.rs' -exec touch {} + \
 # Building sqlx-cli needs the Rust toolchain and C build deps, but bringing those into the migrate runtime image
 # would bloat assay-migrate.tar. Confine them to a build-only stage, and pass only the sqlx binary and
 # migrations to the runtime stage.
-FROM rust:slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS migrate-tool-builder
+FROM rust:slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS migrate-tool-builder
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential perl pkg-config \
     && rm -rf /var/lib/apt/lists/* \
