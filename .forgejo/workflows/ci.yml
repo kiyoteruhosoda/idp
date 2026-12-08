@@ -84,10 +84,14 @@ jobs:
       # ⚠ **Reduce the amount written** (2026-09-30). With the defaults, one run wrote about 63 GB to nolumialab's
       #   NVMe (no DRAM) and stalled k3s and deck on the same disk. Each test executable was
       #   around 450 MB, mostly debug info.
-      #   - Keep only line tables in debug info (panic/backtrace locations show; variables do not)
+      #   - No debug info at all (2026-12-08, task #1196). With line tables only, one run still wrote
+      #     16.8 GB: 122 linked executables of 130-200 MB, 39% of each being `.debug_*` sections. On 2026-12-05
+      #     this job ran 111 times, the NVMe's flushes took seconds, and k3s's datastore timed out.
+      #     A failing assert or panic still prints its file:line (that location is compiled into the
+      #     binary, not read from debug info); backtraces keep function names (symbols are kept)
       #   - Turn off incremental. It never hits in CI where contents change per PR, and `target/` had 19 GB of it
       #   ⚠ CI-only settings. Local builds are unchanged.
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
       # At least 32 characters (`assay_contracts::deployment::INTERNAL_SERVICE_TOKEN_MIN_LEN`). SEC11.
       INTERNAL_SERVICE_TOKEN: ci-internal-service-token-0123456789
