@@ -67,7 +67,10 @@ impl UserDeviceRepository for SqlxUserDeviceRepository {
         tenant_id: crate::domain::tenant::TenantId,
     ) -> Result<Vec<String>> {
         let rows = sqlx::query(
-            "SELECT COALESCE(NULLIF(u.preferred_username, ''), u.email) AS label FROM users u \
+            // `users.preferred_username` was dropped in migration 0039; the username lives in the primary
+            // identifier row of `user_login_identifiers` (same lookup as `user.rs`'s `SELECT_COLUMNS`).
+            "SELECT COALESCE(NULLIF((SELECT p.display_value FROM user_login_identifiers p \
+             WHERE p.primary_of_user = u.id), ''), u.email, u.id) AS label FROM users u \
              WHERE u.tenant_id = ? AND u.status = 'ACTIVE' AND u.pending_setup = FALSE \
              AND NOT EXISTS (SELECT 1 FROM user_devices d WHERE d.user_id = u.id) \
              AND NOT EXISTS (SELECT 1 FROM app_approver_keys k WHERE k.user_id = u.id) \
