@@ -165,6 +165,7 @@ pub async fn submit(
         // The change went through, but use of this app is not permitted (ADR-0054).
         InternalChangePasswordResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => (
@@ -177,7 +178,7 @@ pub async fn submit(
                 )
                 .expire_session(cookies::AUTH_SESSION_COOKIE)
                 .into_headers(),
-            crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
+            crate::application_denied::page(&messages, &tenant.prefix(), &application_name, reason),
         )
             .into_response(),
         // Organization limited to registered devices, and this device is not registered (task #916). Place the ticket and go to enrollment.

@@ -1,3 +1,11 @@
+## 2026-12-08（アプリ単位で「登録した端末からだけ」。task #1247・ADR-0083）
+
+- アプリに「登録した端末からだけ」（`applications.registered_device_required`、既定オフ。移行 0076）を足した。オンのアプリへは、
+  登録した端末か認証アプリの承認のときだけコード（SAML は応答）を出す。利用者の所属元の組織に関わらず効く（root の利用者にも）。
+- 断ったときは RP へ戻さず、assay の画面で「この端末を登録する」へ案内する（監査 `application.access_denied reason=unregistered_device`）。
+  内部の契約の `ApplicationNotPermitted` に `reason` を足した（`serde(default)` で古い側と食い違わない）。
+- 管理 API `PUT /{t}/admin/applications/{id}/registered-device-required` と、管理コンソールのアプリの詳細に切り替えの欄を足した。
+
 ## 2026-12-07（セッションから本人を引く所は、どこでも「有効な利用者か」を見る。task #1207 の 9）
 
 - 配色・言語・所属組織の一覧・パスキーの登録・TOTP の登録でも、SSO セッションの持ち主が止められていたらサインアウト扱いにした（今まではプロフィールなどだけ）。

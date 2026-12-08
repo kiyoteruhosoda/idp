@@ -16,6 +16,7 @@ login-error-rate-limited = 試行回数が多すぎます。しばらく待っ�
 login-error-policy-denied = 組織の認証ポリシーによりログインが拒否されました。管理者にお問い合わせください。
 login-error-mfa-enrollment-required = 組織のポリシーにより多要素認証が必須です。ログインの前にアカウント設定から認証アプリを設定してください。
 login-error-application-not-permitted = サインインはできましたが、このアプリの利用は許可されていません。管理者に利用の許可を依頼してください。
+login-error-registered-device-required = サインインはできましたが、このアプリは登録した端末からだけ使えます。「アカウント設定」→「端末とアプリ」→「自分の端末」でこの端末を登録してから、もう一度開いてください。
 login-error-passkey-invalid = このパスキーを検証できませんでした。もう一度試すか、パスワードでサインインしてください。
 login-error-passkey-retry = サインイン試行の有効期限が切れました。もう一度お試しください。
 
@@ -25,6 +26,10 @@ application-not-permitted-title = このアプリの利用が許可されてい�
 application-not-permitted-signed-in = サインインはできましたが、{ $application } の利用は許可されていません。
 application-not-permitted-next-step = { $application } を使うには、管理者に利用の許可を依頼してください。
 application-not-permitted-back = アカウントの画面へ
+application-registered-device-required-title = このアプリは登録した端末からだけ使えます
+application-registered-device-required-signed-in = サインインはできましたが、{ $application } は登録した端末からだけ使えます。この端末はまだ登録されていません。
+application-registered-device-required-next-step = 「アカウント設定」→「端末とアプリ」→「自分の端末」で、パスキーを使ってこの端末を登録してから、もう一度 { $application } を開いてください。
+application-registered-device-required-back = この端末を登録する
 
 # SAML SSO の継続画面（署名済み SAMLResponse を SP の ACS へ自動 POST する）。
 saml-continue-title = アプリケーションへサインイン
@@ -1480,6 +1485,13 @@ admin-applications-assign-self = 自分を割り当てる
 admin-applications-create-button = 登録する
 admin-applications-settings-heading = 設定
 admin-applications-save = 保存する
+admin-applications-device-heading = 登録した端末からだけ
+admin-applications-device-intro = オンにすると、このアプリへは、利用者が登録した端末か、認証アプリで承認したときだけ入れます。利用者の所属する組織の設定に関わらず効きます（root の利用者にも効きます）。登録していない端末から開いた人には、端末を登録する手順を案内します。
+admin-applications-device-on = オン
+admin-applications-device-off = オフ
+admin-applications-device-turn-on = オンにする
+admin-applications-device-turn-off = オフにする
+admin-applications-device-confirm-on = オンにすると、端末を登録していない人はこのアプリに入れなくなります（認証アプリで承認すれば入れます）。オンにしますか？
 admin-applications-confirm-empty = 割り当てられた利用者が 1 人もいません。このまま「個別」で保存すると、誰もこのアプリを使えなくなります。保存しますか？
 admin-applications-current-heading = いま入れている人
 admin-applications-current-intro = 「個別」へ切り替えると、ここに出ている人のうち割り当てた人だけが使えるようになります。切り替える前に名簿へ写してください。

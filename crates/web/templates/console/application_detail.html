@@ -67,6 +67,31 @@
   </div>
 </div>
 
+{# ── Only from registered devices (ADR-0083) ─────────────────────────────────── #}
+<div class="card mb-4">
+  <div class="card-body">
+    <h3 class="h5 mb-1">{{ messages.get("admin-applications-device-heading") }}</h3>
+    <p class="text-muted">{{ messages.get("admin-applications-device-intro") }}</p>
+    {% if application.registered_device_required %}
+    <p class="mb-3"><span class="badge text-bg-success">{{ messages.get("admin-applications-device-on") }}</span></p>
+    <form method="post" action="{{ tenant }}/admin/applications/{{ application.id }}/registered-device">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="required" value="false">
+      <button type="submit" class="btn btn-outline-secondary">{{ messages.get("admin-applications-device-turn-off") }}</button>
+    </form>
+    {% else %}
+    <p class="mb-3"><span class="badge text-bg-secondary">{{ messages.get("admin-applications-device-off") }}</span></p>
+    {#- Turning it on can lock people out of this app until they register a device, so confirm first. -#}
+    <form method="post" action="{{ tenant }}/admin/applications/{{ application.id }}/registered-device"
+          data-confirm="{{ messages.get("admin-applications-device-confirm-on") }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="required" value="true">
+      <button type="submit" class="btn btn-primary">{{ messages.get("admin-applications-device-turn-on") }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
 {% if !application.is_individual() %}
 {# ── Only for "everyone": people currently signing in ───────────────────────── #}
 <div class="card mb-4">

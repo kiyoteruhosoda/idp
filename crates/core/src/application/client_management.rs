@@ -328,6 +328,7 @@ impl ClientManagementService {
             status: ApplicationStatus::Active,
             // ⚠ The default is "individual" (ADR-0054 decision 3). So forgetting to restrict doesn't leave it open to everyone.
             assignment_mode: AssignmentMode::Individual,
+            registered_device_required: false,
             created_at: now,
             updated_at: now,
         };

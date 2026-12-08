@@ -19,13 +19,16 @@
 //! Error policy: errors before a verified ACS (registered SP) is settled have no trustworthy return destination, so
 //! they are returned to the caller as 400 without redirecting to the RP (protocol errors are not translated. CLAUDE.md).
 
-use crate::application::application_access::{ApplicationAccessService, ApplicationGate};
+use crate::application::application_access::{
+    ApplicationAccessService, ApplicationGate, SignInSubject,
+};
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authentication_policy_gate::{
     AuthenticationPolicyGate, PolicyAudience, PolicyQuery,
 };
 use crate::application::key_service::KeyService;
 use crate::application::sso_restore::SsoRestorer;
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::authentication_policy::PolicyDecision;
 use crate::domain::clock::Clock;
@@ -108,7 +111,10 @@ pub enum SamlResumeOutcome {
     LoginRequired { saml_request_id: String },
     /// Authenticated, but use of this app is not permitted (ADR-0054). ⚠ **Do not POST to the ACS.**
     /// The progress state is consumed (redoing from the SP gives the same answer until the assignment changes).
-    ApplicationNotPermitted { application_name: String },
+    ApplicationNotPermitted {
+        application_name: String,
+        reason: ApplicationRefusalReason,
+    },
     /// An authentication policy denies this sign-in to this app (task #1207 item 1). ⚠ **Do not POST to the ACS.**
     PolicyDenied,
     /// An authentication policy needs a second factor or a specific method that this SSO session did not use
@@ -126,7 +132,10 @@ enum SamlIssuance {
     /// Issued (the base64-encoded `SAMLResponse`).
     Issued(String),
     /// Use of this app is not permitted. ⚠ **Do not send to the ACS.**
-    ApplicationDenied { application_name: String },
+    ApplicationDenied {
+        application_name: String,
+        reason: ApplicationRefusalReason,
+    },
 }
 
 pub struct SamlSsoService {
@@ -402,9 +411,13 @@ impl SamlSsoService {
                 saml_response,
                 relay_state: request.relay_state,
             },
-            Ok(SamlIssuance::ApplicationDenied { application_name }) => {
-                SamlResumeOutcome::ApplicationNotPermitted { application_name }
-            }
+            Ok(SamlIssuance::ApplicationDenied {
+                application_name,
+                reason,
+            }) => SamlResumeOutcome::ApplicationNotPermitted {
+                application_name,
+                reason,
+            },
             // A failure after claiming cannot be resumed since the progress state is consumed (redo from the SP).
             Err(e) => SamlResumeOutcome::Internal(e),
         }
@@ -490,19 +503,26 @@ impl SamlSsoService {
         ctx: &RequestContext,
     ) -> Result<SamlIssuance, String> {
         if let ApplicationGate::Denied {
-            application_name, ..
+            application_name,
+            access,
         } = self
             .applications
             .check_saml(
                 tenant.tenant_id(),
                 provider.id,
                 &request.sp_entity_id,
-                user_id,
+                SignInSubject {
+                    user_id,
+                    methods: &restored.authentication_methods,
+                },
                 ctx,
             )
             .await
         {
-            return Ok(SamlIssuance::ApplicationDenied { application_name });
+            return Ok(SamlIssuance::ApplicationDenied {
+                application_name,
+                reason: access.refusal_reason(),
+            });
         }
 
         let user = match self.users.find_by_id(user_id).await {

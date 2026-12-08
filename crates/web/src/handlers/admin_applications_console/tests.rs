@@ -16,6 +16,7 @@ fn application() -> ApplicationView {
         assignment_mode: "INDIVIDUAL".into(),
         bindings: Vec::new(),
         assigned_count: 1,
+        registered_device_required: false,
         created_at: "2026-09-16T00:00:00Z".into(),
         updated_at: "2026-09-16T00:00:00Z".into(),
     }

@@ -115,10 +115,15 @@ pub(super) fn access_policies(base: &Base, foundation: &Foundation) -> AccessPol
         tenant_settings,
         ..
     } = foundation.core_parts.clone();
+    let IdentityRepositories { user_devices, .. } = foundation.repos.identity.clone();
     let application_access = Arc::new(ApplicationAccessService::new(
         applications.clone(),
         audit.clone(),
         tenant_settings.clone(),
+        // An app's "only from registered devices" rule (ADR-0083) reads the device mark web attached to the
+        // internal call, the same as the sign-in device gate below.
+        user_devices,
+        Arc::new(crate::presentation::client_device::TaskLocalRequestDevice),
     ));
     // Entry point of auth policy evaluation (shared by 8 paths; `authentication_policy_gate`).
     let policy_gate = Arc::new(AuthenticationPolicyGate::new(

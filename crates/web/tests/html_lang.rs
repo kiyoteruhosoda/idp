@@ -182,6 +182,11 @@ async fn an_error_page_declares_the_resolved_language() {
 async fn the_application_not_permitted_page_declares_the_language() {
     use assay_web::i18n::{Locale, Messages};
 
-    let response = assay_web::application_denied::page(&Messages::new(Locale::En), "", "Example");
+    let response = assay_web::application_denied::page(
+        &Messages::new(Locale::En),
+        "",
+        "Example",
+        assay_contracts::auth::ApplicationRefusalReason::NotPermitted,
+    );
     assert_html_lang(&body_text(response).await, "en");
 }

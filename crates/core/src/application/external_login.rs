@@ -29,6 +29,7 @@ use crate::application::authentication_policy_gate::{
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, EstablishedSso, Establishment, SignIn, SignInCompletion,
 };
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
@@ -118,6 +119,7 @@ pub enum CallbackOutcome {
         /// Application name shown on screen. Without knowing which application refused them, the user
         /// cannot decide whom to ask next.
         application_name: String,
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         /// `Max-Age` of the SSO cookie (seconds until the established session's absolute expiry. ADR-0058).
         sso_absolute_ttl_secs: u64,

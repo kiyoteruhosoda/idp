@@ -15,6 +15,9 @@ pub struct ApplicationView {
     pub bindings: Vec<ApplicationBindingView>,
     #[serde(default)]
     pub assigned_count: i64,
+    /// Codes for this app are issued only on registered devices or app approval (ADR-0083). Old apis don't return it.
+    #[serde(default)]
+    pub registered_device_required: bool,
     pub created_at: String,
     pub updated_at: String,
 }

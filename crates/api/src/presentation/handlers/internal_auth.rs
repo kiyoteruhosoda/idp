@@ -193,10 +193,12 @@ pub async fn authenticate(
         }
         LoginOutcome::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => InternalAuthenticateResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         },
@@ -316,10 +318,12 @@ pub async fn change_password(
         }
         ChangePasswordOutcome::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => InternalChangePasswordResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         },

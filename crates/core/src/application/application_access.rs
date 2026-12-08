@@ -15,6 +15,16 @@
 //! The setting is **decided by the tenant** (ADR-0058 §4). Tenants whose rosters are ready can move to `enforce`.
 //! ⚠ The value is looked up for the tenant on every use ([`EffectiveTenantSettings`]). Reading the startup `Config`
 //! would make every tenant run on the global value.
+//!
+//! # Only from registered devices (ADR-0083)
+//!
+//! An app can also require that sign-ins to it come from one of the user's registered devices (or were approved in
+//! the authenticator app). That rule is checked only where a browser sign-in is turned into a code or a SAML
+//! assertion ([`ApplicationAccessService::check_sign_in`] / [`ApplicationAccessService::check_saml`]): the refresh
+//! grant has no browser, so [`ApplicationAccessService::check`] does not apply it.
+//!
+//! Unlike assignments it has no record-only stage and **fails closed**: an admin turns it on for one app on purpose,
+//! and a device lookup that fails must not let the sign-in through.
 
 use crate::application::audit::{AuditService, RequestContext};
 use crate::domain::application::{Application, ApplicationAccess, BindingTarget};
@@ -22,8 +32,10 @@ use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::effective_tenant_settings::EffectiveTenantSettings;
 use crate::domain::error::DomainError;
 use crate::domain::repositories::ApplicationRepository;
+use crate::domain::repositories::UserDeviceRepository;
 use crate::domain::tenant::TenantId;
-use crate::domain::values::AssignmentEnforcement;
+use crate::domain::user_device::RequestDevice;
+use crate::domain::values::{AssignmentEnforcement, AuthenticationMethod};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -45,10 +57,28 @@ impl ApplicationGate {
     }
 }
 
+/// Who signed in, and how (input to the decisions made where a browser sign-in becomes a code or an assertion).
+#[derive(Debug, Clone, Copy)]
+pub struct SignInSubject<'a> {
+    pub user_id: Uuid,
+    /// The methods the sign-in verified (`AppApproval` passes the device rule; ADR-0083).
+    pub methods: &'a [AuthenticationMethod],
+}
+
+/// One sign-in being decided: the subject, the tenant and the counterparty name for the audit row.
+struct SignInAttempt<'a> {
+    tenant_id: TenantId,
+    /// `client_id` for OIDC, entityID for SAML.
+    party: &'a str,
+    subject: SignInSubject<'a>,
+}
+
 pub struct ApplicationAccessService {
     applications: Arc<dyn ApplicationRepository>,
     audit: Arc<AuditService>,
     settings: Arc<dyn EffectiveTenantSettings>,
+    devices: Arc<dyn UserDeviceRepository>,
+    request_device: Arc<dyn RequestDevice>,
 }
 
 impl ApplicationAccessService {
@@ -56,11 +86,15 @@ impl ApplicationAccessService {
         applications: Arc<dyn ApplicationRepository>,
         audit: Arc<AuditService>,
         settings: Arc<dyn EffectiveTenantSettings>,
+        devices: Arc<dyn UserDeviceRepository>,
+        request_device: Arc<dyn RequestDevice>,
     ) -> Self {
         Self {
             applications,
             audit,
             settings,
+            devices,
+            request_device,
         }
     }
 
@@ -113,7 +147,27 @@ impl ApplicationAccessService {
             .await
     }
 
-    /// Decides for an OIDC RP and, if needed, leaves one audit log row (called where codes are issued).
+    /// Decides for a browser sign-in to an OIDC RP (called where codes are issued): the assignment, then the
+    /// app's "only from registered devices" rule (ADR-0083).
+    pub async fn check_sign_in(
+        &self,
+        tenant_id: TenantId,
+        client_id: &str,
+        subject: SignInSubject<'_>,
+        ctx: &RequestContext,
+    ) -> ApplicationGate {
+        let application = self.resolve_for_oidc_client(tenant_id, client_id).await;
+        let attempt = SignInAttempt {
+            tenant_id,
+            party: client_id,
+            subject,
+        };
+        self.judge_sign_in(application, &attempt, ctx).await
+    }
+
+    /// Decides for an OIDC RP **without a browser** (the refresh grant) and, if needed, leaves one audit log row.
+    ///
+    /// Only the assignment is checked: there is no device mark outside a browser sign-in (ADR-0083).
     pub async fn check(
         &self,
         tenant_id: TenantId,
@@ -128,22 +182,112 @@ impl ApplicationAccessService {
 
     /// Decides for a SAML SP (called where assertions are issued; decision 6 of ADR-0054).
     ///
-    /// Rules, audit and staged rollout are exactly as with OIDC. The audit row's counterparty column holds the SP's
-    /// entityID (the same value as `saml_response.issued`, so they can be matched with the same query).
+    /// Rules, audit and staged rollout are exactly as with OIDC, the device rule included (ADR-0083). The audit row's
+    /// counterparty column holds the SP's entityID (the same value as `saml_response.issued`, so they can be matched
+    /// with the same query).
     #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub async fn check_saml(
         &self,
         tenant_id: TenantId,
         service_provider_id: Uuid,
         sp_entity_id: &str,
-        user_id: Uuid,
+        subject: SignInSubject<'_>,
         ctx: &RequestContext,
     ) -> ApplicationGate {
         let application = self
             .resolve_for_saml_service_provider(tenant_id, service_provider_id)
             .await;
-        self.judge(tenant_id, application, sp_entity_id, user_id, ctx)
-            .await
+        let attempt = SignInAttempt {
+            tenant_id,
+            party: sp_entity_id,
+            subject,
+        };
+        self.judge_sign_in(application, &attempt, ctx).await
+    }
+
+    /// The assignment decision, then the device rule of the same app.
+    async fn judge_sign_in(
+        &self,
+        application: Result<Option<Application>, DomainError>,
+        attempt: &SignInAttempt<'_>,
+        ctx: &RequestContext,
+    ) -> ApplicationGate {
+        let device_rule = match &application {
+            Ok(Some(application)) if application.registered_device_required => {
+                Some(application.clone())
+            }
+            _ => None,
+        };
+        let gate = self
+            .judge(
+                attempt.tenant_id,
+                application,
+                attempt.party,
+                attempt.subject.user_id,
+                ctx,
+            )
+            .await;
+        match device_rule {
+            Some(application) if gate.is_allowed() => {
+                self.judge_device(application, attempt, ctx).await
+            }
+            _ => gate,
+        }
+    }
+
+    /// The app's "only from registered devices" rule (ADR-0083). Refuses and leaves one audit row when not met.
+    ///
+    /// ⚠ **Fails closed.** A device lookup error counts as "not a registered device".
+    async fn judge_device(
+        &self,
+        application: Application,
+        attempt: &SignInAttempt<'_>,
+        ctx: &RequestContext,
+    ) -> ApplicationGate {
+        let user_id = attempt.subject.user_id;
+        let app_approved = attempt
+            .subject
+            .methods
+            .contains(&AuthenticationMethod::AppApproval);
+        let device = self.request_device.current();
+        let on_registered_device = match (&device, app_approved) {
+            (_, true) | (None, false) => false,
+            (Some(device), false) => match self.devices.find(user_id, device).await {
+                Ok(found) => found.is_some(),
+                Err(e) => {
+                    tracing::error!(
+                        error = %e,
+                        application_id = %application.id,
+                        "failed to look up the device for an application that requires registered devices"
+                    );
+                    false
+                }
+            },
+        };
+        let access = application.admits_device(on_registered_device, app_approved);
+        if access.is_allowed() {
+            return ApplicationGate::Allowed;
+        }
+        self.audit
+            .record(
+                AuditEventType::ApplicationAccessDenied,
+                AuditResult::Failure,
+                Some(attempt.tenant_id),
+                Some(user_id),
+                Some(attempt.party),
+                Some(&format!(
+                    "application={} reason={} device_cookie={}",
+                    application.id,
+                    access.reason(),
+                    device.is_some()
+                )),
+                ctx,
+            )
+            .await;
+        ApplicationGate::Denied {
+            application_name: application.display_name,
+            access,
+        }
     }
 
     /// Decides for the resolved app and, if needed, leaves one audit log row.
@@ -324,6 +468,15 @@ pub mod test_support {
         ) -> Result<bool> {
             Ok(false)
         }
+        async fn set_registered_device_required(
+            &self,
+            _tenant_id: TenantId,
+            _id: Uuid,
+            _required: bool,
+            _updated_at: OffsetDateTime,
+        ) -> Result<bool> {
+            Ok(false)
+        }
         async fn delete(&self, _tenant_id: TenantId, _id: Uuid) -> Result<bool> {
             Ok(false)
         }
@@ -388,6 +541,87 @@ pub mod test_support {
         }
     }
 
+    /// A device registry with no devices (every query returns empty).
+    pub struct NoDevices;
+
+    #[async_trait]
+    impl UserDeviceRepository for NoDevices {
+        async fn find(
+            &self,
+            _user_id: Uuid,
+            _device: &crate::domain::user_device::DeviceRef,
+        ) -> Result<Option<crate::domain::user_device::UserDevice>> {
+            Ok(None)
+        }
+        async fn list_for_user(
+            &self,
+            _user_id: Uuid,
+        ) -> Result<Vec<crate::domain::user_device::UserDevice>> {
+            Ok(Vec::new())
+        }
+        async fn insert(&self, _device: &crate::domain::user_device::UserDevice) -> Result<()> {
+            Ok(())
+        }
+        async fn delete(
+            &self,
+            _user_id: Uuid,
+            _device_id: Uuid,
+        ) -> Result<Option<crate::domain::user_device::UserDevice>> {
+            Ok(None)
+        }
+        async fn touch(
+            &self,
+            _device_id: Uuid,
+            _used_at: OffsetDateTime,
+            _country: Option<&crate::domain::user_device::CountryCode>,
+            _ip: Option<&str>,
+        ) -> Result<()> {
+            Ok(())
+        }
+        async fn delete_unused_before(
+            &self,
+            _cutoff: OffsetDateTime,
+        ) -> Result<Vec<crate::domain::user_device::UserDevice>> {
+            Ok(Vec::new())
+        }
+        async fn link_session(
+            &self,
+            _session_hash: &str,
+            _device: &crate::domain::user_device::DeviceRef,
+            _country: Option<&crate::domain::user_device::CountryCode>,
+            _observed_at: OffsetDateTime,
+        ) -> Result<bool> {
+            Ok(false)
+        }
+        async fn session_device(
+            &self,
+            _session_hash: &str,
+        ) -> Result<Option<crate::domain::user_device::DeviceRef>> {
+            Ok(None)
+        }
+        async fn seen_before(
+            &self,
+            _user_id: Uuid,
+            _device: &crate::domain::user_device::DeviceRef,
+            _except_session_hash: &str,
+        ) -> Result<bool> {
+            Ok(false)
+        }
+        async fn sessions_for_device(
+            &self,
+            _user_id: Uuid,
+            _device: &crate::domain::user_device::DeviceRef,
+        ) -> Result<Vec<String>> {
+            Ok(Vec::new())
+        }
+        async fn home_members_without_trusted_device(
+            &self,
+            _tenant_id: TenantId,
+        ) -> Result<Vec<String>> {
+            Ok(Vec::new())
+        }
+    }
+
     /// A decider without apps (= the decision passes through).
     pub fn allow_everything(audit: Arc<AuditService>) -> Arc<ApplicationAccessService> {
         Arc::new(ApplicationAccessService::new(
@@ -397,6 +631,8 @@ pub mod test_support {
                 crate::domain::effective_tenant_settings::APPLICATION_ASSIGNMENT_ENFORCEMENT,
                 "enforce",
             )]),
+            Arc::new(NoDevices),
+            Arc::new(crate::domain::user_device::NoRequestDevice),
         ))
     }
 }

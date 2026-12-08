@@ -86,6 +86,15 @@ impl ApplicationRepository for OneIndividualApplication {
     ) -> Result<bool> {
         Ok(true)
     }
+    async fn set_registered_device_required(
+        &self,
+        _tenant_id: TenantId,
+        _id: Uuid,
+        _required: bool,
+        _updated_at: OffsetDateTime,
+    ) -> Result<bool> {
+        Ok(false)
+    }
     async fn delete(&self, _tenant_id: TenantId, _id: Uuid) -> Result<bool> {
         Ok(true)
     }
@@ -154,6 +163,7 @@ fn application(mode: AssignmentMode, status: ApplicationStatus) -> Application {
         display_name: "photonest".to_string(),
         status,
         assignment_mode: mode,
+        registered_device_required: false,
         created_at: FixedClock.now(),
         updated_at: FixedClock.now(),
     }
@@ -189,7 +199,16 @@ fn service_with_settings(
 ) -> (ApplicationAccessService, Arc<RecordingSink>) {
     let sink = Arc::new(RecordingSink::default());
     let audit = Arc::new(AuditService::new(sink.clone(), Arc::new(FixedClock)));
-    (ApplicationAccessService::new(repo, audit, settings), sink)
+    (
+        ApplicationAccessService::new(
+            repo,
+            audit,
+            settings,
+            Arc::new(super::test_support::NoDevices),
+            Arc::new(crate::domain::user_device::NoRequestDevice),
+        ),
+        sink,
+    )
 }
 
 fn ctx() -> RequestContext {
@@ -403,4 +422,68 @@ async fn a_disabled_application_denies_even_in_everyone_mode() {
             access: ApplicationAccess::Disabled,
         }
     );
+}
+
+/// An app that requires registered devices refuses a sign-in without a registered device mark, even for a user who
+/// is assigned, and says why (ADR-0083).
+#[tokio::test]
+async fn the_device_rule_refuses_a_sign_in_from_an_unregistered_device() {
+    let mut app = application(AssignmentMode::Everyone, ApplicationStatus::Active);
+    app.registered_device_required = true;
+    let repo = Arc::new(OneIndividualApplication {
+        application: app,
+        assigned: true,
+    });
+    let (svc, sink) = service(repo, AssignmentEnforcement::Enforce);
+    let gate = svc
+        .check_sign_in(
+            TenantId::from(Uuid::from_u128(2)),
+            "client-a",
+            SignInSubject {
+                user_id: Uuid::from_u128(3),
+                methods: &[AuthenticationMethod::Password],
+            },
+            &ctx(),
+        )
+        .await;
+    assert_eq!(
+        gate,
+        ApplicationGate::Denied {
+            application_name: "photonest".to_string(),
+            access: ApplicationAccess::UnregisteredDevice,
+        }
+    );
+    let events = sink.events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].result, AuditResult::Failure);
+}
+
+/// Authenticator-app approval passes the device rule (ADR-0083), and the refresh grant (`check`) never applies it.
+#[tokio::test]
+async fn app_approval_and_the_refresh_grant_pass_the_device_rule() {
+    let mut app = application(AssignmentMode::Everyone, ApplicationStatus::Active);
+    app.registered_device_required = true;
+    let repo = Arc::new(OneIndividualApplication {
+        application: app,
+        assigned: true,
+    });
+    let (svc, sink) = service(repo, AssignmentEnforcement::Enforce);
+    let tenant = TenantId::from(Uuid::from_u128(2));
+    let approved = svc
+        .check_sign_in(
+            tenant,
+            "client-a",
+            SignInSubject {
+                user_id: Uuid::from_u128(3),
+                methods: &[AuthenticationMethod::AppApproval],
+            },
+            &ctx(),
+        )
+        .await;
+    assert_eq!(approved, ApplicationGate::Allowed);
+    let refresh = svc
+        .check(tenant, "client-a", Uuid::from_u128(3), &ctx())
+        .await;
+    assert_eq!(refresh, ApplicationGate::Allowed);
+    assert!(sink.events.lock().unwrap().is_empty());
 }

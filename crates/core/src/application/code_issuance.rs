@@ -9,9 +9,15 @@
 //! up here
 //! ——**this is the only path that can issue a code**. So the check lives here too. Copying the check
 //! into each authentication path means every new path that forgets it opens the gate as-is.
+//!
+//! The app's "only from registered devices" rule (ADR-0083) is checked here for the same reason. This runs inside
+//! web's `/internal/*` call, so the current browser's device mark is readable.
 
-use crate::application::application_access::{ApplicationAccessService, ApplicationGate};
+use crate::application::application_access::{
+    ApplicationAccessService, ApplicationGate, SignInSubject,
+};
 use crate::application::audit::{AuditService, RequestContext};
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::Authentication;
 use crate::domain::authorization_code::AuthorizationCode;
@@ -47,6 +53,8 @@ pub enum CodeIssuance {
         /// Application name shown on screen. Without knowing "which application refused me", the user
         /// cannot decide what to do next (whom to ask).
         application_name: String,
+        /// What the user can do about it: ask an administrator, or register this device (ADR-0083).
+        reason: ApplicationRefusalReason,
     },
 }
 
@@ -85,18 +93,25 @@ impl CodeIssuanceService {
         ctx: &RequestContext,
     ) -> Result<CodeIssuance, DomainError> {
         if let ApplicationGate::Denied {
-            application_name, ..
+            application_name,
+            access,
         } = self
             .applications
-            .check(
+            .check_sign_in(
                 cmd.tenant.tenant_id(),
                 cmd.request.client_id(),
-                cmd.authentication.user_id(),
+                SignInSubject {
+                    user_id: cmd.authentication.user_id(),
+                    methods: cmd.authentication.methods().unwrap_or_default(),
+                },
                 ctx,
             )
             .await
         {
-            return Ok(CodeIssuance::ApplicationDenied { application_name });
+            return Ok(CodeIssuance::ApplicationDenied {
+                application_name,
+                reason: access.refusal_reason(),
+            });
         }
 
         let IssueCodeCommand {

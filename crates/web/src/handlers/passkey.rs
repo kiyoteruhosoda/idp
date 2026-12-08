@@ -33,13 +33,14 @@ use crate::state::WebState;
 use crate::templates::{render, PasskeyListTemplate, PasskeyRegisterTemplate};
 use crate::tenant::WebTenant;
 use assay_contracts::auth::{
-    InternalAdminPasskeyLoginCompleteRequest, InternalAdminPasskeyLoginCompleteResponse,
-    InternalPasskeyDeleteRequest, InternalPasskeyDeleteResponse, InternalPasskeyListRequest,
-    InternalPasskeyListResponse, InternalPasskeyLoginBeginRequest,
-    InternalPasskeyLoginCompleteRequest, InternalPasskeyLoginCompleteResponse,
-    InternalPasskeyRegisterBeginRequest, InternalPasskeyRegisterBeginResponse,
-    InternalPasskeyRegisterCompleteRequest, InternalPasskeyRegisterCompleteResponse,
-    InternalPortalPasskeyLoginCompleteRequest, InternalPortalPasskeyLoginCompleteResponse,
+    ApplicationRefusalReason, InternalAdminPasskeyLoginCompleteRequest,
+    InternalAdminPasskeyLoginCompleteResponse, InternalPasskeyDeleteRequest,
+    InternalPasskeyDeleteResponse, InternalPasskeyListRequest, InternalPasskeyListResponse,
+    InternalPasskeyLoginBeginRequest, InternalPasskeyLoginCompleteRequest,
+    InternalPasskeyLoginCompleteResponse, InternalPasskeyRegisterBeginRequest,
+    InternalPasskeyRegisterBeginResponse, InternalPasskeyRegisterCompleteRequest,
+    InternalPasskeyRegisterCompleteResponse, InternalPortalPasskeyLoginCompleteRequest,
+    InternalPortalPasskeyLoginCompleteResponse,
 };
 use axum::extract::{Extension, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -480,13 +481,21 @@ pub async fn login_complete_api(
         // The SSO cookie is issued (the user is signed in to assay, so other apps can proceed as is).
         InternalPasskeyLoginCompleteResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => {
             tracing::info!(
                 application = %application_name,
-                "passkey login blocked: the user is not assigned to the application"
+                reason = ?reason,
+                "passkey login blocked: the application refused this sign-in"
             );
+            // The screen's wording follows what the user can do (ask an administrator, or register this device;
+            // ADR-0083).
+            let error = match reason {
+                ApplicationRefusalReason::NotPermitted => "application_not_permitted",
+                ApplicationRefusalReason::RegisteredDeviceRequired => "registered_device_required",
+            };
             (
                 state
                     .set_cookies()
@@ -500,7 +509,7 @@ pub async fn login_complete_api(
                 Json(LoginCompleteJsonResponse {
                     redirect_to: None,
                     form_post: None,
-                    error: Some("application_not_permitted".to_string()),
+                    error: Some(error.to_string()),
                 }),
             )
                 .into_response()

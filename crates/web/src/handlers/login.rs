@@ -290,12 +290,15 @@ fn restored_response(
         )
             .into_response(),
         // SSO was restored, but use of this app is not permitted (ADR-0054). Do not return to the RP.
-        InternalAuthorizeResumeResponse::ApplicationNotPermitted { application_name } => (
+        InternalAuthorizeResumeResponse::ApplicationNotPermitted {
+            application_name,
+            reason,
+        } => (
             state
                 .set_cookies()
                 .expire_session(cookies::AUTH_SESSION_COOKIE)
                 .into_headers(),
-            crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
+            crate::application_denied::page(&messages, &tenant.prefix(), &application_name, reason),
         )
             .into_response(),
         other => return Err(other),
@@ -495,6 +498,7 @@ pub async fn login(
         // — the user is signed in to assay, so other apps can proceed as is.
         InternalAuthenticateResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => (
@@ -507,7 +511,7 @@ pub async fn login(
                 )
                 .expire_session(cookies::AUTH_SESSION_COOKIE)
                 .into_headers(),
-            crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
+            crate::application_denied::page(&messages, &tenant.prefix(), &application_name, reason),
         )
             .into_response(),
         // Organization limited to registered devices, and this device is not registered (task #916). Place the ticket and go to enrollment.

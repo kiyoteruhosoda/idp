@@ -456,6 +456,7 @@ pub async fn verify(
         // The SSO cookie is issued (the user is signed in to assay).
         InternalVerifyTotpResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => (
@@ -468,7 +469,7 @@ pub async fn verify(
                 )
                 .expire_session(cookies::AUTH_SESSION_COOKIE)
                 .into_headers(),
-            crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
+            crate::application_denied::page(&messages, &tenant.prefix(), &application_name, reason),
         )
             .into_response(),
         // Organization limited to registered devices, and this device is not registered (task #916). Place the ticket and go to enrollment.

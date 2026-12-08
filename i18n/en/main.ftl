@@ -16,6 +16,7 @@ login-error-rate-limited = Too many attempts. Please wait a moment and try again
 login-error-policy-denied = Sign-in was blocked by your organization's authentication policy. Please contact your administrator.
 login-error-mfa-enrollment-required = Your organization requires multi-factor authentication. Please set up an authenticator app from your account settings before signing in.
 login-error-application-not-permitted = You signed in successfully, but you are not allowed to use this app. Ask your administrator for access.
+login-error-registered-device-required = You signed in successfully, but this app can be used only from registered devices. Register this device under "Account settings" → "Devices & apps" → "My devices", then open the app again.
 login-error-passkey-invalid = This passkey could not be verified. Please try again or sign in with your password.
 login-error-passkey-retry = The sign-in attempt has expired. Please try again.
 
@@ -25,6 +26,10 @@ application-not-permitted-title = You are not allowed to use this app
 application-not-permitted-signed-in = You signed in successfully, but you are not allowed to use { $application }.
 application-not-permitted-next-step = To use { $application }, ask your administrator for access.
 application-not-permitted-back = Go to your account
+application-registered-device-required-title = This app can be used only from registered devices
+application-registered-device-required-signed-in = You signed in successfully, but { $application } can be used only from registered devices, and this device is not registered yet.
+application-registered-device-required-next-step = Register this device with your passkey under "Account settings" → "Devices & apps" → "My devices", then open { $application } again.
+application-registered-device-required-back = Register this device
 
 # SAML SSO continue page (auto-POST of the signed SAMLResponse to the SP's ACS).
 saml-continue-title = Signing in to the application
@@ -1480,6 +1485,13 @@ admin-applications-assign-self = Assign myself
 admin-applications-create-button = Add
 admin-applications-settings-heading = Settings
 admin-applications-save = Save
+admin-applications-device-heading = Only from registered devices
+admin-applications-device-intro = When on, people can sign in to this app only from a device they registered, or by approving in the authenticator app. It applies whatever organization the person belongs to (root users included). People who open the app on an unregistered device are told how to register it.
+admin-applications-device-on = On
+admin-applications-device-off = Off
+admin-applications-device-turn-on = Turn on
+admin-applications-device-turn-off = Turn off
+admin-applications-device-confirm-on = When on, people who have not registered a device cannot sign in to this app (approving in the authenticator app still works). Turn it on?
 admin-applications-confirm-empty = Nobody is assigned. Saving this as "selected users" means nobody will be able to use this application. Save anyway?
 admin-applications-current-heading = Who can get in today
 admin-applications-current-intro = After switching to selected users, only the people you assign will be able to get in. Copy them to the roster before you switch.

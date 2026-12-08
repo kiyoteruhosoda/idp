@@ -186,9 +186,13 @@ fn resume_response(outcome: ResumeOutcome) -> InternalAuthorizeResumeResponse {
         ResumeOutcome::LoginRequired { auth_session_id } => {
             InternalAuthorizeResumeResponse::LoginRequired { auth_session_id }
         }
-        ResumeOutcome::ApplicationNotPermitted { application_name } => {
-            InternalAuthorizeResumeResponse::ApplicationNotPermitted { application_name }
-        }
+        ResumeOutcome::ApplicationNotPermitted {
+            application_name,
+            reason,
+        } => InternalAuthorizeResumeResponse::ApplicationNotPermitted {
+            application_name,
+            reason,
+        },
         ResumeOutcome::ExpiredHandle => InternalAuthorizeResumeResponse::ExpiredHandle,
         ResumeOutcome::Internal(e) => {
             tracing::error!(error = %e, "authorize resume/continue failed with internal error");

@@ -76,9 +76,13 @@ pub async fn consent_approve(
             form_post,
             redirect_to: location,
         },
-        ConsentOutcome::ApplicationNotPermitted { application_name } => {
-            InternalConsentApproveResponse::ApplicationNotPermitted { application_name }
-        }
+        ConsentOutcome::ApplicationNotPermitted {
+            application_name,
+            reason,
+        } => InternalConsentApproveResponse::ApplicationNotPermitted {
+            application_name,
+            reason,
+        },
         ConsentOutcome::SessionExpired => InternalConsentApproveResponse::SessionExpired,
         ConsentOutcome::Internal(e) => {
             tracing::error!(error = %e, "consent_approve: internal error");

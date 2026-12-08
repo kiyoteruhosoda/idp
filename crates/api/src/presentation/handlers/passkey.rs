@@ -239,10 +239,12 @@ pub async fn login_complete(
         }
         PasskeyAuthOutcome::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => InternalPasskeyLoginCompleteResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         },

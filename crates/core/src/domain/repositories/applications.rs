@@ -54,6 +54,15 @@ pub trait ApplicationRepository: Send + Sync {
         assignment_mode: AssignmentMode,
         updated_at: OffsetDateTime,
     ) -> Result<bool>;
+    /// Turns "only from registered devices" on or off (ADR-0083). `false` if there is no target
+    /// (⚠ or if nothing changed: MySQL counts changed rows, so callers must not read `false` as "missing").
+    async fn set_registered_device_required(
+        &self,
+        tenant_id: TenantId,
+        id: Uuid,
+        required: bool,
+        updated_at: OffsetDateTime,
+    ) -> Result<bool>;
     /// Deletes an app (bindings and assignments go away by CASCADE). `false` if there is no target.
     async fn delete(&self, tenant_id: TenantId, id: Uuid) -> Result<bool>;
 

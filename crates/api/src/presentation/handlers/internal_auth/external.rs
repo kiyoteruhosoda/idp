@@ -133,11 +133,13 @@ pub async fn external_callback(
             }
             CallbackOutcome::ApplicationNotPermitted {
                 application_name,
+                reason,
                 sso_session_id,
                 user_language,
                 sso_absolute_ttl_secs,
             } => InternalExternalCallbackResponse::ApplicationNotPermitted {
                 application_name,
+                reason,
                 sso_session_id,
                 sso_absolute_ttl_secs,
                 user_language,
@@ -222,11 +224,13 @@ pub async fn external_saml_acs(
             }
             CallbackOutcome::ApplicationNotPermitted {
                 application_name,
+                reason,
                 sso_session_id,
                 user_language,
                 sso_absolute_ttl_secs,
             } => InternalExternalCallbackResponse::ApplicationNotPermitted {
                 application_name,
+                reason,
                 sso_session_id,
                 sso_absolute_ttl_secs,
                 user_language,

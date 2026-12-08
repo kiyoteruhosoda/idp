@@ -394,6 +394,11 @@ pub(super) fn logs_and_applications() -> Router<WebState> {
             "/admin/applications/{application_id}/update",
             post(admin_applications_console::update),
         )
+        // Only from registered devices (ADR-0083).
+        .route(
+            "/admin/applications/{application_id}/registered-device",
+            post(admin_applications_console::set_registered_device),
+        )
         .route(
             "/admin/applications/{application_id}/bind",
             post(admin_applications_console::bind),

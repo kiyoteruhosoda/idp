@@ -523,6 +523,11 @@ anonymous POST /{tenant_id}/admin/applications/{application_id}/current-users 40
 anonymous PUT /{tenant_id}/admin/applications/{application_id}/current-users 405
 anonymous PATCH /{tenant_id}/admin/applications/{application_id}/current-users 405
 anonymous DELETE /{tenant_id}/admin/applications/{application_id}/current-users 405
+anonymous GET /{tenant_id}/admin/applications/{application_id}/registered-device-required 405
+anonymous POST /{tenant_id}/admin/applications/{application_id}/registered-device-required 405
+anonymous PUT /{tenant_id}/admin/applications/{application_id}/registered-device-required 401
+anonymous PATCH /{tenant_id}/admin/applications/{application_id}/registered-device-required 405
+anonymous DELETE /{tenant_id}/admin/applications/{application_id}/registered-device-required 405
 anonymous GET /{tenant_id}/admin/audit-logs 401
 anonymous POST /{tenant_id}/admin/audit-logs 405
 anonymous PUT /{tenant_id}/admin/audit-logs 405
@@ -1012,6 +1017,7 @@ admin GET /{tenant_id}/admin/applications/{application_id}/binding-candidates 40
 admin GET /{tenant_id}/admin/applications/{application_id}/bindings 405
 admin GET /{tenant_id}/admin/applications/{application_id}/bindings/{binding_id} 405
 admin GET /{tenant_id}/admin/applications/{application_id}/current-users 404
+admin GET /{tenant_id}/admin/applications/{application_id}/registered-device-required 405
 admin GET /{tenant_id}/admin/audit-logs 200
 admin GET /{tenant_id}/admin/authentication-policies 200
 admin GET /{tenant_id}/admin/authentication-policies/{policy_id} 405

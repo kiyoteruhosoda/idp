@@ -353,3 +353,23 @@ impl ApiClient {
         .await
     }
 }
+
+/// Turns an app's "only from registered devices" rule on or off
+/// (`PUT /admin/applications/{id}/registered-device-required`. ADR-0083).
+///
+/// A free function rather than another `ApiClient` method: the client is already far over the coding rules' method
+/// count, and this call needs nothing but `admin_send`.
+pub async fn set_application_registered_device_required(
+    api: &ApiClient,
+    call: AdminCall<'_>,
+    application_id: &str,
+    required: bool,
+) -> Result<crate::admin_dto::ApplicationView, AdminApiError> {
+    api.admin_send(
+        call,
+        Method::PUT,
+        &format!("/admin/applications/{application_id}/registered-device-required"),
+        Some(serde_json::json!({ "required": required })),
+    )
+    .await
+}
