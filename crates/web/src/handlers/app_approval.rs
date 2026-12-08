@@ -270,6 +270,7 @@ pub async fn complete(
             .into_response(),
         InternalAppApprovalCompleteResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => (
@@ -285,6 +286,7 @@ pub async fn complete(
                 &Messages::new(loc),
                 &tenant.prefix(),
                 &application_name,
+                reason,
             ),
         )
             .into_response(),

@@ -72,6 +72,7 @@ mod clients;
 mod devices;
 mod external_idps;
 mod keys_and_applications;
+pub use keys_and_applications::set_application_registered_device_required;
 mod passkey;
 mod policies;
 mod sign_in;

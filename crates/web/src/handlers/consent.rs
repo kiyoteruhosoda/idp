@@ -158,12 +158,20 @@ pub async fn consent(
             }
             // Consent was granted, but use of this app is not permitted (ADR-0054).
             // Drop the auth_session cookie and refuse on an assay screen.
-            Ok(InternalConsentApproveResponse::ApplicationNotPermitted { application_name }) => (
+            Ok(InternalConsentApproveResponse::ApplicationNotPermitted {
+                application_name,
+                reason,
+            }) => (
                 state
                     .set_cookies()
                     .expire_session(cookies::AUTH_SESSION_COOKIE)
                     .into_headers(),
-                crate::application_denied::page(&messages, &tenant.prefix(), &application_name),
+                crate::application_denied::page(
+                    &messages,
+                    &tenant.prefix(),
+                    &application_name,
+                    reason,
+                ),
             )
                 .into_response(),
             Ok(InternalConsentApproveResponse::SessionExpired) => error_page(

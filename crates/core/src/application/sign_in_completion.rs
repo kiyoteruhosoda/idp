@@ -20,6 +20,7 @@ use crate::application::authorize::AuthorizationDispatch;
 use crate::application::code_issuance::{CodeIssuance, CodeIssuanceService, IssueCodeCommand};
 use crate::application::consent::consent_is_granted;
 use crate::application::device_enrollment::{Admission, AdmissionAttempt, DeviceGate};
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::{AuthSession, Authentication};
 use crate::domain::crypto;
@@ -104,7 +105,10 @@ pub enum AuthorizationContinuation {
     /// Consent is needed. The web proceeds to the consent screen with the new `auth_session_id`.
     ConsentRequired { auth_session_id: String },
     /// Use of this app is not permitted (ADR-0054). ⚠ **Do not return to the RP.**
-    ApplicationNotPermitted { application_name: String },
+    ApplicationNotPermitted {
+        application_name: String,
+        reason: ApplicationRefusalReason,
+    },
     /// A code was issued. Return to the RP.
     Authorized(AuthorizationDispatch),
 }
@@ -304,8 +308,14 @@ impl SignInCompletion {
         let code = match issuance {
             CodeIssuance::Issued(code) => code,
             // Authenticated, but use of this app is not permitted (ADR-0054). Do not return to the RP.
-            CodeIssuance::ApplicationDenied { application_name } => {
-                return Ok(AuthorizationContinuation::ApplicationNotPermitted { application_name });
+            CodeIssuance::ApplicationDenied {
+                application_name,
+                reason,
+            } => {
+                return Ok(AuthorizationContinuation::ApplicationNotPermitted {
+                    application_name,
+                    reason,
+                });
             }
         };
 

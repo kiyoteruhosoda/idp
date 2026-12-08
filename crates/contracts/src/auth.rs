@@ -39,6 +39,22 @@ pub use security::*;
 /// so it is defined once in `contracts`.
 pub const UNKNOWN_TENANT_ERROR_CODE: &str = "unknown_tenant";
 
+/// Why a sign-in that authenticated was still refused for an application (task #1247, ADR-0083).
+///
+/// Carried in every `ApplicationNotPermitted` response so web can tell the user what to do next: ask an
+/// administrator, or register this browser as a device. `#[serde(default)]` on each field keeps api and web, which
+/// are rolled out separately, compatible: an older api sends no reason and web falls back to "not permitted".
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplicationRefusalReason {
+    /// The application is stopped or the user has no assignment (ADR-0054). Ask an administrator.
+    #[default]
+    NotPermitted,
+    /// The application accepts sign-ins only from registered devices and this browser is not one (ADR-0083).
+    /// Register this browser under "Account security" -> "My devices" and open the application again.
+    RegisteredDeviceRequired,
+}
+
 /// Request of the authorization flow resume API (`POST /internal/authorize/resume`, decision 2 of ADR-0018).
 ///
 /// api's `/authorize` does not read browser cookies and puts a single-use, short-lived handle (`?auth_session=`)
@@ -108,7 +124,11 @@ pub enum InternalAuthorizeResumeResponse {
     /// Authenticated, but use of this app is not permitted (ADR-0054). ⚠ **Not returned to the RP.**
     /// web refuses on assay's screen: to the user it is "I got in and was then kicked out", so it shows the fact that
     /// authentication passed, the app name, and a way to ask the admin.
-    ApplicationNotPermitted { application_name: String },
+    ApplicationNotPermitted {
+        application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
+    },
     /// The handle is invalid, expired or used (start over from `/authorize`).
     ExpiredHandle,
     /// api internal error.
@@ -234,7 +254,11 @@ pub enum InternalSamlResumeResponse {
     /// Authenticated, but use of this app is not permitted (ADR-0054). ⚠ **Does not POST to the ACS.**
     /// web refuses on the same screen as the OIDC path and expires the `saml_request_id` cookie (the progress state
     /// was already consumed on the api side).
-    ApplicationNotPermitted { application_name: String },
+    ApplicationNotPermitted {
+        application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
+    },
     /// An authentication policy denies this sign-in to this app. ⚠ **Does not POST to the ACS.** web refuses with
     /// the policy-denied message and expires the `saml_request_id` cookie (task #1207 item 1).
     PolicyDenied,
@@ -368,6 +392,8 @@ pub enum InternalAuthenticateResponse {
     /// authentication passed, the app name, and a way to ask the admin.
     ApplicationNotPermitted {
         application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         sso_absolute_ttl_secs: u64,
     },
@@ -505,6 +531,8 @@ pub enum InternalVerifyTotpResponse {
     /// authentication passed, the app name, and a way to ask the admin.
     ApplicationNotPermitted {
         application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         sso_absolute_ttl_secs: u64,
     },
@@ -580,7 +608,11 @@ pub enum InternalConsentApproveResponse {
     /// Authenticated, but use of this app is not permitted (ADR-0054). ⚠ **Not returned to the RP.**
     /// web refuses on assay's screen: to the user it is "I got in and was then kicked out", so it shows the fact that
     /// authentication passed, the app name, and a way to ask the admin.
-    ApplicationNotPermitted { application_name: String },
+    ApplicationNotPermitted {
+        application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
+    },
     /// No AuthSession, or expired.
     SessionExpired,
     /// api internal error.

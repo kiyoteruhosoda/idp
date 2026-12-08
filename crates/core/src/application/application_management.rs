@@ -353,6 +353,8 @@ impl ApplicationManagementService {
             display_name,
             status: ApplicationStatus::Active,
             assignment_mode: input.assignment_mode,
+            // Off at creation; turned on through its own operation (ADR-0083).
+            registered_device_required: false,
             created_at: now,
             updated_at: now,
         };
@@ -423,6 +425,37 @@ impl ApplicationManagementService {
                 after.assignment_mode.as_str(),
                 before.status.as_str(),
                 before.assignment_mode.as_str()
+            )),
+        )
+        .await;
+        Ok(after)
+    }
+
+    /// Turns the app's "only from registered devices" rule on or off (task #1247, ADR-0083).
+    ///
+    /// Its own operation rather than a field of [`Self::update`]: the rule can lock people out of the app, so the
+    /// screen asks for it separately, and an older console's full update cannot switch it off by omission.
+    pub async fn set_registered_device_required(
+        &self,
+        request: AdminRequest<'_>,
+        id: Uuid,
+        required: bool,
+    ) -> Result<Application, ApplicationManagementError> {
+        let AdminRequest { tenant, .. } = request;
+        let before = self.load(tenant, id).await?;
+        // As in `update`, the returned bool does not mean "missing" (MySQL counts changed rows only).
+        self.applications
+            .set_registered_device_required(tenant.tenant_id(), id, required, self.clock.now())
+            .await
+            .map_err(map_repo_error)?;
+        let after = self.load(tenant, id).await?;
+        self.record(
+            AuditEventType::ApplicationUpdated,
+            request,
+            &after,
+            Some(&format!(
+                "registered_device_required={} (was {})",
+                after.registered_device_required, before.registered_device_required
             )),
         )
         .await;

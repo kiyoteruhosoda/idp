@@ -22,6 +22,7 @@ use crate::domain::app_approver::{
     ApproverKey, EnrollmentStage, SignedAction, APPROVAL_CODE_TTL_SECS, ENROLLMENT_CODE_TTL_SECS,
     REQUEST_TTL_SECS,
 };
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
@@ -154,6 +155,7 @@ pub enum CompleteApprovalOutcome {
     },
     ApplicationNotPermitted {
         application_name: String,
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         sso_absolute_ttl_secs: u64,
     },

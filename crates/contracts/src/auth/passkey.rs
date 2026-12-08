@@ -178,6 +178,8 @@ pub enum InternalPasskeyLoginCompleteResponse {
     /// authentication passed, the app name, and a way to ask the admin.
     ApplicationNotPermitted {
         application_name: String,
+        #[serde(default)]
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         sso_absolute_ttl_secs: u64,
     },

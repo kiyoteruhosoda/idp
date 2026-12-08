@@ -17,6 +17,7 @@ use crate::application::code_issuance::{CodeIssuance, CodeIssuanceService, Issue
 use crate::application::consent::consent_is_granted;
 use crate::application::sso_restore::SsoRestorer;
 use crate::application::tenant_resolution::TenantResolutionService;
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::auth_session::{
     AuthSession, AuthSessionId, Authentication, AuthenticationProgress, HandoffHandle,
 };
@@ -109,6 +110,7 @@ pub enum ResumeOutcome {
     ApplicationNotPermitted {
         /// Application name shown on screen.
         application_name: String,
+        reason: ApplicationRefusalReason,
     },
     /// Handle invalid, expired or used (start over from `/authorize`). For `continue`,
     /// when `auth_session_id` is invalid or expired.
@@ -553,9 +555,13 @@ impl AuthorizeService {
                     "application not permitted",
                 )
             }
-            Ok(CodeIssuance::ApplicationDenied { application_name }) => {
-                ResumeOutcome::ApplicationNotPermitted { application_name }
-            }
+            Ok(CodeIssuance::ApplicationDenied {
+                application_name,
+                reason,
+            }) => ResumeOutcome::ApplicationNotPermitted {
+                application_name,
+                reason,
+            },
             Ok(CodeIssuance::Issued(code)) => {
                 if let Err(e) = self.auth_sessions.delete(session.id_hash()).await {
                     tracing::warn!(

@@ -60,6 +60,15 @@ pub struct UpdateApplicationRequest {
     pub assignment_mode: String,
 }
 
+/// Request to turn an app's "only from registered devices" rule on or off
+/// (`PUT /{tenant_id}/admin/applications/{application_id}/registered-device-required`, ADR-0083).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateApplicationRegisteredDeviceRequest {
+    /// `true`: codes for this app are issued only on the user's registered devices or after authenticator-app
+    /// approval, whatever the user's home tenant is.
+    pub required: bool,
+}
+
 /// Request to add a binding to an app (`POST /{tenant_id}/admin/applications/{application_id}/bindings`,
 /// ADR-0059).
 ///
@@ -125,6 +134,8 @@ pub struct ApplicationResponse {
     pub bindings: Vec<ApplicationBindingResponse>,
     /// Number of people assigned (service accounts not counted). 0 for `EVERYONE`, which has no rows.
     pub assigned_count: i64,
+    /// Codes for this app are issued only on registered devices or after authenticator-app approval (ADR-0083).
+    pub registered_device_required: bool,
     pub created_at: String,
     pub updated_at: String,
 }

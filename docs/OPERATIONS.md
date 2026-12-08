@@ -1352,6 +1352,22 @@ curl -X DELETE "https://<api>/{tenant_id}/admin/users/{user_id}/login-identifier
   端末を登録してもらってから `true` に戻す（管理者も入れないときは break-glass。`docs/breakglass.md` は deploy-repo）。
 - 断ったログインは監査 `login.unregistered_device_refused`、登録は `device.registered`（`via=sign_in`）。どちらも知らせが鳴る。
 
+## 1 つのアプリだけ、登録した端末からだけ入れるようにしたいとき（task #1247・ADR-0083）
+
+組織の設定（上の節）と違い、利用者の所属元の組織に関わらず効く（root の利用者にも効く）。
+
+1. そのアプリを使う人に、いつも使う端末を登録してもらう（「アカウント設定」→「端末とアプリ」→「自分の端末」。パスキーで確かめる）。
+   スマホは認証アプリの承認（「アプリで続ける」）でもよい。
+2. 管理コンソールの「アプリ」→ 対象のアプリ →「登録した端末からだけ」で「オンにする」（確認を挟む）。
+   機械からは `PUT /{tenant_id}/admin/applications/{application_id}/registered-device-required` に `{"required": true}`
+   （`idp.applications:write`）。
+3. 別のブラウザ（シークレットウィンドウ）でそのアプリを開き、assay の「このアプリは登録した端末からだけ使えます」の画面に
+   なることを確かめる。登録した端末からは今までどおり開ける。
+
+- 戻すときは同じ欄で「オフにする」（機械からは `{"required": false}`）。
+- 断ったサインインは監査 `application.access_denied`（`reason` に `reason=unregistered_device`）。知らせは鳴らない。
+- ⚠ オンにする前に RP が持っていたトークン・リフレッシュトークンは切れない。すぐ締め出したいときは、その人のセッションも切る。
+
 ## ログイン状態の長さと、端末の鍵への結び付けを知りたいとき
 
 assay のログイン状態（SSO セッション）がどれだけ続き、何で守られているかをまとめる（task #875・#894）。決めた理由は

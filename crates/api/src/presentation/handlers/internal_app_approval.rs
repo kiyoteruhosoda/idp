@@ -125,10 +125,12 @@ pub async fn complete(
         },
         CompleteApprovalOutcome::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => InternalAppApprovalCompleteResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         },

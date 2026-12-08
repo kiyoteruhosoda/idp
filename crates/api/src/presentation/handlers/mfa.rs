@@ -161,10 +161,12 @@ pub async fn verify_totp(
         }
         MfaLoginOutcome::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         } => InternalVerifyTotpResponse::ApplicationNotPermitted {
             application_name,
+            reason,
             sso_session_id,
             sso_absolute_ttl_secs,
         },

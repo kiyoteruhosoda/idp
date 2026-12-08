@@ -46,6 +46,7 @@ pub(super) fn to_response(summary: &ApplicationSummary) -> ApplicationResponse {
             })
             .collect(),
         assigned_count: summary.assigned_count,
+        registered_device_required: summary.application.registered_device_required,
         created_at: summary.application.created_at.to_rfc3339(),
         updated_at: summary.application.updated_at.to_rfc3339(),
     }

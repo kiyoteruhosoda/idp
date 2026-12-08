@@ -20,6 +20,7 @@ use crate::domain::account::AccountRef;
 use crate::domain::message::MessageKey;
 use crate::domain::tenant::TenantId;
 use crate::domain::values::{ApplicationStatus, AssignmentMode, ClientStatus, UserStatus};
+pub use assay_contracts::auth::ApplicationRefusalReason;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -36,6 +37,9 @@ pub struct Application {
     pub display_name: String,
     pub status: ApplicationStatus,
     pub assignment_mode: AssignmentMode,
+    /// Codes for this app are issued only on the user's registered devices or after authenticator-app approval
+    /// (task #1247, ADR-0083). Applies whatever the user's home tenant is, root included. Default `false`.
+    pub registered_device_required: bool,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -53,6 +57,8 @@ pub enum ApplicationAccess {
     Disabled,
     /// The app is running, but this user has no assignment.
     NotAssigned,
+    /// The app accepts sign-ins only from registered devices, and this sign-in came from elsewhere (ADR-0083).
+    UnregisteredDevice,
 }
 
 impl ApplicationAccess {
@@ -66,6 +72,17 @@ impl ApplicationAccess {
             Self::Allowed => "allowed",
             Self::Disabled => "application_disabled",
             Self::NotAssigned => "not_assigned",
+            Self::UnregisteredDevice => "unregistered_device",
+        }
+    }
+
+    /// What the refusal screen tells the user to do (carried to web; ADR-0083).
+    pub fn refusal_reason(&self) -> ApplicationRefusalReason {
+        match self {
+            Self::UnregisteredDevice => ApplicationRefusalReason::RegisteredDeviceRequired,
+            Self::Allowed | Self::Disabled | Self::NotAssigned => {
+                ApplicationRefusalReason::NotPermitted
+            }
         }
     }
 }
@@ -102,6 +119,23 @@ impl Application {
             ApplicationAccess::Allowed
         } else {
             ApplicationAccess::NotAssigned
+        }
+    }
+
+    /// Whether this sign-in's device may receive a code for this app (ADR-0083. Pure: the caller looks the device up).
+    ///
+    /// `on_registered_device`: the current browser's device mark is one of the user's registered devices.
+    /// `app_approved`: the sign-in was approved in the authenticator app (ADR-0077; the approving key lives on a
+    /// device the user registered with a passkey, and the approval completes only in the browser that asked for it).
+    pub fn admits_device(
+        &self,
+        on_registered_device: bool,
+        app_approved: bool,
+    ) -> ApplicationAccess {
+        if !self.registered_device_required || on_registered_device || app_approved {
+            ApplicationAccess::Allowed
+        } else {
+            ApplicationAccess::UnregisteredDevice
         }
     }
 
@@ -331,9 +365,36 @@ mod tests {
             display_name: "photonest".to_string(),
             status,
             assignment_mode: mode,
+            registered_device_required: false,
             created_at: now,
             updated_at: now,
         }
+    }
+
+    #[test]
+    fn an_app_without_the_device_rule_admits_any_device() {
+        let a = app(ApplicationStatus::Active, AssignmentMode::Everyone);
+        assert_eq!(a.admits_device(false, false), ApplicationAccess::Allowed);
+    }
+
+    #[test]
+    fn an_app_with_the_device_rule_admits_only_registered_devices_or_app_approval() {
+        let mut a = app(ApplicationStatus::Active, AssignmentMode::Everyone);
+        a.registered_device_required = true;
+        assert_eq!(
+            a.admits_device(false, false),
+            ApplicationAccess::UnregisteredDevice
+        );
+        assert_eq!(a.admits_device(true, false), ApplicationAccess::Allowed);
+        assert_eq!(a.admits_device(false, true), ApplicationAccess::Allowed);
+        assert_eq!(
+            ApplicationAccess::UnregisteredDevice.refusal_reason(),
+            ApplicationRefusalReason::RegisteredDeviceRequired
+        );
+        assert_eq!(
+            ApplicationAccess::NotAssigned.refusal_reason(),
+            ApplicationRefusalReason::NotPermitted
+        );
     }
 
     #[test]

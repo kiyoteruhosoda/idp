@@ -106,6 +106,13 @@ async fn stub(env: &WebEnv) {
         .respond_with(ResponseTemplate::new(200).set_body_json(application()))
         .mount(&env.api)
         .await;
+    Mock::given(method("PUT"))
+        .and(path_regex(
+            r"^/[^/]+/admin/applications/app-1/registered-device-required$",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(application()))
+        .mount(&env.api)
+        .await;
     Mock::given(method("DELETE"))
         .and(path_regex(r"^/[^/]+/admin/applications/app-1$"))
         .respond_with(ResponseTemplate::new(204))
@@ -258,4 +265,55 @@ async fn deleting_an_application_goes_to_the_api_and_back_to_the_list() {
         .filter(|r| r.method == wiremock::http::Method::DELETE)
         .count();
     assert_eq!(deletes, 1, "the api's DELETE is called once");
+}
+
+/// The detail screen offers "only from registered devices" (off by default, with a confirmation before turning it
+/// on), and the button sends the value to the api's own operation (ADR-0083).
+#[tokio::test]
+async fn the_registered_device_rule_is_turned_on_through_its_own_api_call() {
+    let env = setup().await;
+    stub(&env).await;
+
+    let response = send(
+        &env.app,
+        support::get_with_cookies(
+            &format!("{}/admin/applications/{APP_ID}", env.prefix()),
+            &cookies(),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = body_text(response).await;
+    assert!(
+        html.contains("/admin/applications/app-1/registered-device"),
+        "{html}"
+    );
+    assert!(html.contains(r#"name="required" value="true""#), "{html}");
+
+    let response = send(
+        &env.app,
+        post_form(
+            &format!(
+                "{}/admin/applications/{APP_ID}/registered-device",
+                env.prefix()
+            ),
+            Some(&cookies()),
+            &[("csrf_token", &csrf()), ("required", "true")],
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let bodies: Vec<Value> = env
+        .api
+        .received_requests()
+        .await
+        .expect("recorded requests")
+        .iter()
+        .filter(|r| {
+            r.method == wiremock::http::Method::PUT
+                && r.url.path().ends_with("/registered-device-required")
+        })
+        .map(|r| serde_json::from_slice(&r.body).expect("json body"))
+        .collect();
+    assert_eq!(bodies, vec![json!({ "required": true })]);
 }

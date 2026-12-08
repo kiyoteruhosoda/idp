@@ -212,6 +212,52 @@ pub async fn update(
 }
 
 #[derive(Deserialize)]
+pub struct RegisteredDeviceForm {
+    /// `true` turns the rule on, anything else turns it off (the screen sends one fixed value per button).
+    pub required: String,
+    pub csrf_token: String,
+}
+
+/// Turns "only from registered devices" on or off
+/// (`POST /{tenant_id}/admin/applications/{id}/registered-device`. ADR-0083).
+pub async fn set_registered_device(
+    HandlerContext {
+        state,
+        correlation,
+        tenant,
+        headers,
+    }: HandlerContext,
+    Path((_tenant_id, application_id)): Path<(String, String)>,
+    Form(form): Form<RegisteredDeviceForm>,
+) -> Response {
+    let admin = admin_or_return!(&state, &correlation, &tenant, &headers);
+    let sso = sso(&headers);
+    if !console_csrf_valid_in(&headers, &form.csrf_token, state.config.csrf_secret()) {
+        return render_detail(
+            HandlerRef::new(&state, &correlation, &tenant, &headers),
+            &admin,
+            &application_id,
+            Some("admin-error-csrf"),
+        )
+        .await;
+    }
+    let result = crate::api_client::set_application_registered_device_required(
+        &state.api.for_locale(locale(&headers)),
+        AdminCall::new(&correlation.0, &tenant.0, &sso),
+        &application_id,
+        form.required.trim() == "true",
+    )
+    .await;
+    finish(
+        HandlerRef::new(&state, &correlation, &tenant, &headers),
+        &admin,
+        &application_id,
+        result.map(|_| ()),
+    )
+    .await
+}
+
+#[derive(Deserialize)]
 pub struct BindForm {
     /// The target chosen from the candidate list (`<kind>:<target>`. [`ApplicationBindingCandidateView::choice_value`]).
     #[serde(default)]

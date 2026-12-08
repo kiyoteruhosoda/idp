@@ -28,6 +28,7 @@ use crate::application::passkey_assertion::{
 use crate::application::sign_in_completion::{
     AuthorizationContinuation, Establishment, SignIn, SignInCompletion,
 };
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::AuthSessionIdHash;
 use crate::domain::authentication_policy::PolicyDecision;
@@ -69,6 +70,7 @@ pub enum PasskeyAuthOutcome {
         /// Application name shown on screen. Without knowing which application refused them, the user
         /// cannot decide whom to ask next.
         application_name: String,
+        reason: ApplicationRefusalReason,
         sso_session_id: String,
         /// `Max-Age` of the SSO cookie (seconds until the established session's absolute expiry. ADR-0058).
         sso_absolute_ttl_secs: u64,
@@ -291,13 +293,15 @@ impl PasskeyAuthenticationService {
                     sso_absolute_ttl_secs,
                 }
             }
-            Ok(AuthorizationContinuation::ApplicationNotPermitted { application_name }) => {
-                PasskeyAuthOutcome::ApplicationNotPermitted {
-                    application_name,
-                    sso_session_id,
-                    sso_absolute_ttl_secs,
-                }
-            }
+            Ok(AuthorizationContinuation::ApplicationNotPermitted {
+                application_name,
+                reason,
+            }) => PasskeyAuthOutcome::ApplicationNotPermitted {
+                application_name,
+                reason,
+                sso_session_id,
+                sso_absolute_ttl_secs,
+            },
             Ok(AuthorizationContinuation::Authorized(dispatch)) => PasskeyAuthOutcome::Success {
                 location: dispatch.location,
                 form_post: dispatch.form_post,

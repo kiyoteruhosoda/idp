@@ -146,6 +146,8 @@
         // No assignment (ADR-0054). **Authentication succeeded**, so don't use the same wording as a
         // credential failure. Which app it concerns is shown by this screen's heading.
         'application_not_permitted': messages.msgApplicationNotPermitted,
+        // The app accepts only registered devices (ADR-0083). Tells where to register this browser.
+        'registered_device_required': messages.msgRegisteredDeviceRequired,
         'invalid_credential': messages.msgInvalidCredential,
         'challenge_not_found': messages.msgChallengeNotFound,
         'session_expired': messages.msgSessionExpired,

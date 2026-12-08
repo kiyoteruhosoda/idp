@@ -273,6 +273,11 @@ anonymous POST /{tenant_id}/admin/applications/{application_id}/update 415
 anonymous PUT /{tenant_id}/admin/applications/{application_id}/update 405
 anonymous PATCH /{tenant_id}/admin/applications/{application_id}/update 405
 anonymous DELETE /{tenant_id}/admin/applications/{application_id}/update 405
+anonymous GET /{tenant_id}/admin/applications/{application_id}/registered-device 405
+anonymous POST /{tenant_id}/admin/applications/{application_id}/registered-device 415
+anonymous PUT /{tenant_id}/admin/applications/{application_id}/registered-device 405
+anonymous PATCH /{tenant_id}/admin/applications/{application_id}/registered-device 405
+anonymous DELETE /{tenant_id}/admin/applications/{application_id}/registered-device 405
 anonymous GET /{tenant_id}/admin/audit-logs 502
 anonymous POST /{tenant_id}/admin/audit-logs 405
 anonymous PUT /{tenant_id}/admin/audit-logs 405

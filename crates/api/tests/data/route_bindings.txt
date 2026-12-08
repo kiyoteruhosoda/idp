@@ -12,6 +12,7 @@
 "/admin/applications/{application_id}/bindings",axum::routing::post(admin_applications::add_binding)
 "/admin/applications/{application_id}/bindings/{binding_id}",axum::routing::delete(admin_applications::remove_binding)
 "/admin/applications/{application_id}/current-users",get(admin_applications::current_users)
+"/admin/applications/{application_id}/registered-device-required",axum::routing::put(admin_applications::update_registered_device_required)
 "/admin/audit-logs",get(admin_audit::list_audit_logs)
 "/admin/authentication-policies",get(admin_authentication_policies::list_authentication_policies).post(admin_authentication_policies::create_authentication_policy)
 "/admin/authentication-policies/{policy_id}",put(admin_authentication_policies::update_authentication_policy).delete(admin_authentication_policies::delete_authentication_policy)

@@ -351,13 +351,15 @@ impl AppApprovalService {
                     sso_absolute_ttl_secs,
                 }
             }
-            Ok(AuthorizationContinuation::ApplicationNotPermitted { application_name }) => {
-                CompleteApprovalOutcome::ApplicationNotPermitted {
-                    application_name,
-                    sso_session_id,
-                    sso_absolute_ttl_secs,
-                }
-            }
+            Ok(AuthorizationContinuation::ApplicationNotPermitted {
+                application_name,
+                reason,
+            }) => CompleteApprovalOutcome::ApplicationNotPermitted {
+                application_name,
+                reason,
+                sso_session_id,
+                sso_absolute_ttl_secs,
+            },
             Ok(AuthorizationContinuation::Authorized(dispatch)) => {
                 CompleteApprovalOutcome::Success {
                     location: Some(dispatch.location),

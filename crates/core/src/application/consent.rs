@@ -10,6 +10,7 @@
 use crate::application::audit::{AuditService, RequestContext};
 use crate::application::authorize::AuthorizationDispatch;
 use crate::application::code_issuance::{CodeIssuance, CodeIssuanceService, IssueCodeCommand};
+use crate::domain::application::ApplicationRefusalReason;
 use crate::domain::audit::{AuditEventType, AuditResult};
 use crate::domain::auth_session::{AuthSession, AuthSessionId};
 use crate::domain::authorization_request::AuthorizationRequest;
@@ -58,6 +59,7 @@ pub enum ConsentOutcome {
     ApplicationNotPermitted {
         /// Application name shown on screen.
         application_name: String,
+        reason: ApplicationRefusalReason,
     },
     /// No AuthSession, expired, or no authenticated user set (start over from `/authorize`).
     SessionExpired,
@@ -191,8 +193,14 @@ impl ConsentService {
         {
             Ok(CodeIssuance::Issued(code)) => code,
             // Consent passed, but use of this application is not permitted (ADR-0054). Do not return to the RP.
-            Ok(CodeIssuance::ApplicationDenied { application_name }) => {
-                return ConsentOutcome::ApplicationNotPermitted { application_name }
+            Ok(CodeIssuance::ApplicationDenied {
+                application_name,
+                reason,
+            }) => {
+                return ConsentOutcome::ApplicationNotPermitted {
+                    application_name,
+                    reason,
+                }
             }
             Err(e) => return ConsentOutcome::Internal(e.to_string()),
         };

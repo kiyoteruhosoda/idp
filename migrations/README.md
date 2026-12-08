@@ -313,3 +313,6 @@ root テナントの UUID は固定値 `00000000-0000-7000-8000-000000000001`（
 - `0074_dpop_binding`: `refresh_tokens.dpop_jkt`（DPoP で結び付けた鍵の指紋。NULL = 結び付けなし）と、DPoP の証明を
   1 回だけにする記録の表 `dpop_proof_jtis` を足す（ADR-0075）。expand のみ。`down` は表を落として列を外す
   （結び付けていたリフレッシュトークンは、鍵なしでも使えるようになる）。
+- `0076_application_registered_device_required`: `applications.registered_device_required`（既定 0）。1 のアプリへは、
+  登録した端末か認証アプリの承認のときだけコード（SAML は応答）を出す（ADR-0083）。expand のみ。`down` は列を外す
+  （そのアプリはどの端末からでも入れるようになる）。

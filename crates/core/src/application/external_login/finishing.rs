@@ -236,14 +236,16 @@ impl ExternalLoginService {
                     user_language,
                 }
             }
-            Ok(AuthorizationContinuation::ApplicationNotPermitted { application_name }) => {
-                CallbackOutcome::ApplicationNotPermitted {
-                    application_name,
-                    sso_session_id,
-                    sso_absolute_ttl_secs,
-                    user_language,
-                }
-            }
+            Ok(AuthorizationContinuation::ApplicationNotPermitted {
+                application_name,
+                reason,
+            }) => CallbackOutcome::ApplicationNotPermitted {
+                application_name,
+                reason,
+                sso_session_id,
+                sso_absolute_ttl_secs,
+                user_language,
+            },
             Ok(AuthorizationContinuation::Authorized(dispatch)) => CallbackOutcome::Success {
                 location: SuccessLocation::Redirect {
                     location: dispatch.location,

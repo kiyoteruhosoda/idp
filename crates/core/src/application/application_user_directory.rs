@@ -225,6 +225,7 @@ mod tests {
             display_name: "photonest".to_string(),
             status,
             assignment_mode: mode,
+            registered_device_required: false,
             created_at: now(),
             updated_at: now(),
         }
@@ -292,6 +293,15 @@ mod tests {
             _n: &str,
             _s: ApplicationStatus,
             _m: AssignmentMode,
+            _u: OffsetDateTime,
+        ) -> DomainResult<bool> {
+            Ok(false)
+        }
+        async fn set_registered_device_required(
+            &self,
+            _t: TenantId,
+            _id: Uuid,
+            _r: bool,
             _u: OffsetDateTime,
         ) -> DomainResult<bool> {
             Ok(false)

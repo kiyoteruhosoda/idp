@@ -28,8 +28,8 @@ impl SqlxApplicationRepository {
     }
 }
 
-const SELECT_COLUMNS: &str =
-    "id, tenant_id, display_name, status, assignment_mode, created_at, updated_at";
+const SELECT_COLUMNS: &str = "id, tenant_id, display_name, status, assignment_mode, \
+     registered_device_required, created_at, updated_at";
 
 /// SELECT clause with an alias (`a.`), so column names aren't ambiguous in queries with joins.
 fn aliased_columns(alias: &str) -> String {
@@ -67,6 +67,9 @@ fn map_application(row: &MySqlRow) -> Result<Application> {
         assignment_mode: AssignmentMode::parse(&assignment_mode).map_err(|_| {
             DomainError::Repository(format!("invalid assignment mode `{assignment_mode}`"))
         })?,
+        registered_device_required: row
+            .try_get("registered_device_required")
+            .map_err(repo_err)?,
         created_at: to_utc(row.try_get("created_at").map_err(repo_err)?),
         updated_at: to_utc(row.try_get("updated_at").map_err(repo_err)?),
     })
@@ -150,13 +153,14 @@ fn map_assigned_service_account(row: &MySqlRow) -> Result<AssignedServiceAccount
 impl ApplicationRepository for SqlxApplicationRepository {
     async fn create(&self, application: &Application) -> Result<()> {
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO applications ({SELECT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO applications ({SELECT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         )))
         .bind(application.id.to_string())
         .bind(application.tenant_id.to_string())
         .bind(&application.display_name)
         .bind(application.status.as_str())
         .bind(application.assignment_mode.as_str())
+        .bind(application.registered_device_required)
         .bind(application.created_at)
         .bind(application.updated_at)
         .execute(&self.pool)
@@ -275,6 +279,27 @@ impl ApplicationRepository for SqlxApplicationRepository {
         .bind(display_name)
         .bind(status.as_str())
         .bind(assignment_mode.as_str())
+        .bind(updated_at)
+        .bind(id.to_string())
+        .bind(tenant_id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(repo_err)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn set_registered_device_required(
+        &self,
+        tenant_id: TenantId,
+        id: Uuid,
+        required: bool,
+        updated_at: OffsetDateTime,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE applications SET registered_device_required = ?, updated_at = ? \
+             WHERE id = ? AND tenant_id = ?",
+        )
+        .bind(required)
         .bind(updated_at)
         .bind(id.to_string())
         .bind(tenant_id.to_string())

@@ -196,9 +196,13 @@ pub async fn saml_resume(
         SamlResumeOutcome::LoginRequired { saml_request_id } => {
             InternalSamlResumeResponse::LoginRequired { saml_request_id }
         }
-        SamlResumeOutcome::ApplicationNotPermitted { application_name } => {
-            InternalSamlResumeResponse::ApplicationNotPermitted { application_name }
-        }
+        SamlResumeOutcome::ApplicationNotPermitted {
+            application_name,
+            reason,
+        } => InternalSamlResumeResponse::ApplicationNotPermitted {
+            application_name,
+            reason,
+        },
         SamlResumeOutcome::PolicyDenied => InternalSamlResumeResponse::PolicyDenied,
         SamlResumeOutcome::StrongerSignInRequired => {
             InternalSamlResumeResponse::StrongerSignInRequired

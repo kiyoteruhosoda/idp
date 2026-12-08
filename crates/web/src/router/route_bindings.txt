@@ -16,6 +16,7 @@
 "/admin/applications/{application_id}/assign",post(admin_applications_console::assign)
 "/admin/applications/{application_id}/bind",post(admin_applications_console::bind)
 "/admin/applications/{application_id}/delete",post(admin_applications_console::delete)
+"/admin/applications/{application_id}/registered-device",post(admin_applications_console::set_registered_device)
 "/admin/applications/{application_id}/unassign",post(admin_applications_console::unassign)
 "/admin/applications/{application_id}/unbind",post(admin_applications_console::unbind)
 "/admin/applications/{application_id}/update",post(admin_applications_console::update)

@@ -263,6 +263,11 @@ pub(super) fn applications_and_resources() -> Router<AppState> {
                 .put(admin_applications::update_application)
                 .delete(admin_applications::delete_application),
         )
+        // Only from registered devices (ADR-0083). Its own operation, apart from the full update.
+        .route(
+            "/admin/applications/{application_id}/registered-device-required",
+            axum::routing::put(admin_applications::update_registered_device_required),
+        )
         .route(
             "/admin/applications/{application_id}/bindings",
             axum::routing::post(admin_applications::add_binding),

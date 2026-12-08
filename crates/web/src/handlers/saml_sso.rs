@@ -106,12 +106,13 @@ fn respond(
         }
         // SSO was restored, but use of this app is not permitted (ADR-0054). Do not send to the ACS.
         // Leave the SSO cookie alone: the user is signed in to assay, so other apps can proceed as is.
-        InternalSamlResumeResponse::ApplicationNotPermitted { application_name } => {
-            ending_progress(
-                state,
-                crate::application_denied::page(messages, &tenant.prefix(), &application_name),
-            )
-        }
+        InternalSamlResumeResponse::ApplicationNotPermitted {
+            application_name,
+            reason,
+        } => ending_progress(
+            state,
+            crate::application_denied::page(messages, &tenant.prefix(), &application_name, reason),
+        ),
         // An authentication policy refused (task #1207 item 1). Nothing goes to the ACS.
         InternalSamlResumeResponse::PolicyDenied => {
             ending_progress(state, refused_page(messages, "login-error-policy-denied"))

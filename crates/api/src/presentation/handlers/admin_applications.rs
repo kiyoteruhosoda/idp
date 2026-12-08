@@ -43,7 +43,10 @@ use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
 
+mod registered_device;
 mod support;
+
+pub use registered_device::*;
 
 use support::*;
 
