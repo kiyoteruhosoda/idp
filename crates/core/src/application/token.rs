@@ -45,6 +45,7 @@ mod client_credentials;
 mod client_verification;
 mod code;
 mod refresh;
+mod user_resource;
 
 pub use client_verification::{PresentedToken, TokenClientVerifier};
 
@@ -346,21 +347,8 @@ impl TokenService {
         cmd: TokenCommand,
         ctx: &RequestContext,
     ) -> Result<IssuedTokens, TokenError> {
-        // Only `client_credentials` interprets `resource` (RFC 8707) (ADR-0037).
-        // Grants that authenticated a user never issue admin tokens, so silently ignoring it would cause
-        // a failure whose cause is invisible from the requesting side: "asked for an admin token, got one for `/userinfo`, and got 401 at the admin API".
-        // Refuse at request time.
-        if cmd
-            .resource
-            .as_deref()
-            .is_some_and(|r| !r.trim().is_empty())
-            && cmd.grant_type.as_deref() != Some("client_credentials")
-        {
-            return Err(TokenError::new(
-                OAuthErrorCode::InvalidTarget,
-                "the `resource` parameter is only supported for the client_credentials grant",
-            ));
-        }
+        // `resource` (RFC 8707): `client_credentials` resolves it in its own grant (ADR-0037 / ADR-0042);
+        // user grants accept only a resource bound to the client's own application (ADR-0084).
         match cmd.grant_type.as_deref() {
             Some("authorization_code") => {
                 let proof = self.verify_dpop_proof(tenant, &cmd).await?;

@@ -103,6 +103,13 @@ pub async fn token(
 }
 
 fn error_response(e: TokenError) -> Response {
+    // The refusal reason (an OAuth error code and its fixed developer description; no tokens or user
+    // data) is logged, so a failure an RP cannot explain can be traced from our side (task #1306).
+    tracing::info!(
+        error = e.code.as_str(),
+        description = %e.description,
+        "token request refused"
+    );
     let body = Json(OAuthErrorResponse {
         error: e.code.as_str().to_string(),
         error_description: Some(e.description),
