@@ -22,7 +22,7 @@ impl TokenService {
         // 1b. The audience (`resource`, ADR-0084). Looked at before the refresh token is read, so a refused
         //     `resource` leaves the presented refresh token untouched (and an admin API URI is refused as before).
         let audience = self
-            .user_token_audience(tenant_id, &client_id, None, cmd.resource.as_deref(), ctx)
+            .user_token_audience(tenant_id, &client_id, cmd.resource.as_deref(), ctx)
             .await?;
 
         // 2. Extract the refresh_token parameter.

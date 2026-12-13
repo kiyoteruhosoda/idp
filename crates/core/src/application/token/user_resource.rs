@@ -14,7 +14,6 @@ impl TokenService {
         &self,
         tenant_id: crate::domain::tenant::TenantId,
         client_id: &str,
-        user_id: Option<Uuid>,
         requested: Option<&str>,
         ctx: &RequestContext,
     ) -> Result<String, TokenError> {
@@ -68,7 +67,8 @@ impl TokenService {
                         AuditEventType::TokenIssued,
                         AuditResult::Failure,
                         Some(tenant_id),
-                        user_id,
+                        // Decided before the code or refresh token is read, so no user yet.
+                        None,
                         Some(client_id),
                         Some(&format!("resource_refused:{reason}")),
                         ctx,

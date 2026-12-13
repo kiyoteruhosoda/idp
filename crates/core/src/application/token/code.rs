@@ -23,7 +23,7 @@ impl TokenService {
         // 2b. The audience (`resource`, ADR-0084). Decided **before** the code is consumed, so a refused
         //     `resource` does not use up the code.
         let audience = self
-            .user_token_audience(tenant_id, &client_id, None, cmd.resource.as_deref(), ctx)
+            .user_token_audience(tenant_id, &client_id, cmd.resource.as_deref(), ctx)
             .await?;
 
         // 3. Format validation of code_verifier (RFC 7636 §4.1).
