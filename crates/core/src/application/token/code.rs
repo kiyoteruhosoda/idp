@@ -20,6 +20,12 @@ impl TokenService {
             .verify(tenant, &cmd.credentials, ctx)
             .await?;
 
+        // 2b. The audience (`resource`, ADR-0084). Decided **before** the code is consumed, so a refused
+        //     `resource` does not use up the code.
+        let audience = self
+            .user_token_audience(tenant_id, &client_id, cmd.resource.as_deref(), ctx)
+            .await?;
+
         // 3. Format validation of code_verifier (RFC 7636 §4.1).
         let Some(code_verifier) = cmd.code_verifier.as_deref().filter(|v| !v.is_empty()) else {
             return Err(TokenError::new(
@@ -162,7 +168,7 @@ impl TokenService {
         let access_claims = AccessTokenClaims {
             iss: issuer.clone(),
             sub: user.sub.to_string(),
-            aud: userinfo_audience(&issuer),
+            aud: audience,
             client_id: client_id.clone(),
             scope: scope_str.clone(),
             exp: iat + self.signer.lifetimes().access.as_secs() as i64,

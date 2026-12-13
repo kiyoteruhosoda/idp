@@ -19,6 +19,12 @@ impl TokenService {
             .verify(tenant, &cmd.credentials, ctx)
             .await?;
 
+        // 1b. The audience (`resource`, ADR-0084). Looked at before the refresh token is read, so a refused
+        //     `resource` leaves the presented refresh token untouched (and an admin API URI is refused as before).
+        let audience = self
+            .user_token_audience(tenant_id, &client_id, cmd.resource.as_deref(), ctx)
+            .await?;
+
         // 2. Extract the refresh_token parameter.
         let Some(rt_plain) = cmd.refresh_token.as_deref().filter(|v| !v.is_empty()) else {
             return Err(TokenError::new(
@@ -226,7 +232,7 @@ impl TokenService {
         let access_claims = AccessTokenClaims {
             iss: issuer.clone(),
             sub: user.sub.to_string(),
-            aud: userinfo_audience(&issuer),
+            aud: audience,
             client_id: client_id.clone(),
             scope: scope_str.clone(),
             exp: iat + self.signer.lifetimes().access.as_secs() as i64,

@@ -1,3 +1,10 @@
+## 2026-12-13（ログインした人のトークン要求でも、同じアプリの宛先なら `resource` を受け付ける。task #1306・ADR-0084）
+
+- `authorization_code`・`refresh_token` で `resource` を受け付けるようにした。要求したクライアントと同じアプリに結び付いた、有効な登録済みの宛先だけが
+  `aud` に載る。それ以外（未登録・停止中・別のアプリ・管理 API）は今までどおり `invalid_target`（監査 `token.issued` failure の `reason=resource_refused:*`）。
+  claude.ai のカスタムコネクタ（MCP）が最後のコード交換で 400 になっていたのを直す。
+- `/token` が断ったとき、OAuth のエラーコードと説明をログ（info）に出すようにした。
+
 ## 2026-12-08（アプリ単位で「登録した端末からだけ」。task #1247・ADR-0083）
 
 - アプリに「登録した端末からだけ」（`applications.registered_device_required`、既定オフ。移行 0076）を足した。オンのアプリへは、
