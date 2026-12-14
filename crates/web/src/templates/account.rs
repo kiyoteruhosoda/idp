@@ -74,6 +74,13 @@ pub struct RecoveryCodes<'a> {
     pub codes: &'a [String],
 }
 
+impl RecoveryCodes<'_> {
+    /// All codes, one per line, for the copy button.
+    pub fn copy_text(&self) -> String {
+        self.codes.join("\n")
+    }
+}
+
 /// Step-up authentication verification screen (`GET /{tenant_id}/settings/verify`; AP5).
 #[derive(Template)]
 #[template(path = "step_up_challenge.html")]

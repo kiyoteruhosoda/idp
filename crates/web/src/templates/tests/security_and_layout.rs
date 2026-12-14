@@ -924,3 +924,23 @@ fn templates_using_data_confirm_load_the_confirm_handler() {
     }
     assert!(checked > 0, "expected templates using data-confirm");
 }
+
+/// The recovery codes screen offers one button that copies every code, one per line. The copy itself is
+/// done by `console.js`, so the page must load it.
+#[test]
+fn recovery_codes_offer_a_copy_all_button() {
+    let messages = Messages::new(Locale::Ja);
+    let codes = vec!["AAAA-1111".to_string(), "BBBB-2222".to_string()];
+    let html = render(&RecoveryCodes {
+        messages: &messages,
+        tenant: "/t",
+        codes: &codes,
+    });
+    assert!(
+        html.contains("data-copy-text=\"AAAA-1111\nBBBB-2222\""),
+        "{html}"
+    );
+    assert!(html.contains("data-copy-status"), "{html}");
+    assert!(html.contains("/assets/console.js"), "{html}");
+    assert!(html.contains("すべてコピー"), "{html}");
+}

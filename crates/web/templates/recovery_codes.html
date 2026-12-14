@@ -1,5 +1,6 @@
 {% extends "page.html" %}
 {% block title %}{{ messages.get("recovery-codes-title") }}{% endblock %}
+{% block scripts %}<script src="/assets/console.js?v={{ crate::templates::asset_version() }}"></script>{% endblock %}
 {% block column %}col-lg-7 mx-auto{% endblock %}
 {% block content %}
 <div class="mb-4">
@@ -8,11 +9,15 @@
 </div>
 <div class="card mb-4">
   <div class="card-body">
-    <ul class="list-unstyled mb-0 font-monospace fs-5">
+    {#- The copy button is handled by `console.js` (`data-copy-text`; CSP forbids inline JS). If the clipboard is
+        refused, it selects the element right before the button, so the list must stay its previous sibling. -#}
+    <ul class="list-unstyled mb-3 font-monospace fs-5">
       {% for code in codes %}
       <li>{{ code }}</li>
       {% endfor %}
     </ul>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-copy-text="{{ self.copy_text() }}"><i class="fa-regular fa-copy me-1" aria-hidden="true"></i>{{ messages.get("recovery-codes-copy") }}</button>
+    <span class="small text-success ms-2" role="status" data-copy-status data-copied-text="{{ messages.get("recovery-codes-copied") }}"></span>
   </div>
 </div>
 <a class="btn btn-primary" href="{{ tenant }}/settings/authenticators">{{ messages.get("recovery-codes-done") }}</a>
