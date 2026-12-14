@@ -133,6 +133,14 @@ async fn a_signed_in_user_can_issue_recovery_codes() {
     assert_eq!(issued["result"], "ok", "can be issued: {issued}");
     let codes = issued["codes"].as_array().expect("codes");
     assert!(!codes.is_empty(), "the batch is not empty: {issued}");
+    for code in codes {
+        let code = code.as_str().expect("code is a string");
+        let random = code
+            .strip_prefix("assay-")
+            .unwrap_or_else(|| panic!("a code starts with the assay- marker: {code}"));
+        assert_eq!(random.len(), 20, "80 random bits follow the marker: {code}");
+        assert!(random.bytes().all(|b| b.is_ascii_hexdigit()), "{code}");
+    }
 
     // Reflected in the "n remaining" the screen shows.
     let response = send(

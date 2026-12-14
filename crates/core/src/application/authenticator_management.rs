@@ -42,6 +42,12 @@ mod otp;
 const RECOVERY_CODE_COUNT: usize = 10;
 /// Random bytes per recovery code (80 bits). A compromise between a length people can copy and unguessability.
 const RECOVERY_CODE_BYTES: usize = 10;
+/// Marker put in front of every recovery code so the owner can tell what the code is for (and secret
+/// scanners can spot one). It is public and constant: it adds no secrecy and takes none away. Only the
+/// random part is hashed and stored, and input is accepted with or without the marker, so codes issued
+/// before it existed keep working. ⚠ Never put the user or tenant here: a leaked code would then name
+/// the account it opens.
+const RECOVERY_CODE_PREFIX: &str = "assay-";
 /// Number of digits in an email OTP code.
 const EMAIL_OTP_DIGITS: u32 = 6;
 /// Validity period of an email OTP.
@@ -301,7 +307,7 @@ impl AuthenticatorManagementService {
                 .create(&row)
                 .await
                 .map_err(|e| AuthenticatorManagementError::Internal(e.to_string()))?;
-            codes.push(code);
+            codes.push(format!("{RECOVERY_CODE_PREFIX}{code}"));
         }
 
         self.audit
@@ -598,6 +604,22 @@ async fn passkey_rows(
     }))
 }
 
+/// The form of a one-time code that is hashed and compared. Strips whitespace and `-`; for recovery codes
+/// also ignores case and drops the `assay-` marker ([`RECOVERY_CODE_PREFIX`]; it is not hex, so it cannot be
+/// mistaken for part of the random value).
+fn normalize_single_use_code(authenticator_type: AuthenticatorType, code: &str) -> String {
+    let stripped = code.trim().replace([' ', '-'], "");
+    if authenticator_type != AuthenticatorType::RecoveryCode {
+        return stripped;
+    }
+    let lowered = stripped.to_lowercase();
+    let marker = RECOVERY_CODE_PREFIX.trim_end_matches('-');
+    match lowered.strip_prefix(marker) {
+        Some(rest) => rest.to_string(),
+        None => lowered,
+    }
+}
+
 /// Normalizes and consumes a one-time code (recovery code, OTP) (AP9).
 ///
 /// Called from both the login path (`MfaLoginService`) and admin use cases, so the purpose of this function is
@@ -610,12 +632,7 @@ pub async fn consume_single_use_code(
     code: &str,
     now: OffsetDateTime,
 ) -> Result<bool, crate::domain::error::DomainError> {
-    let stripped = code.trim().replace([' ', '-'], "");
-    let normalized = if authenticator_type == AuthenticatorType::RecoveryCode {
-        stripped.to_lowercase()
-    } else {
-        stripped
-    };
+    let normalized = normalize_single_use_code(authenticator_type, code);
     if normalized.is_empty() {
         return Ok(false);
     }
