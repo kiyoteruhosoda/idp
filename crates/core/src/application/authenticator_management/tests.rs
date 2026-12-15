@@ -236,3 +236,31 @@ async fn stopping_one_type_does_not_block_another() {
             .unwrap()
     );
 }
+
+/// A recovery code is accepted with the `assay-` marker as shown, without it (codes issued before the
+/// marker), and typed in upper case or with spaces; all of them hash the same random part.
+#[test]
+fn recovery_codes_match_with_or_without_the_marker() {
+    let random = "0a1b2c3d4e5f60718293";
+    for typed in [
+        "assay-0a1b2c3d4e5f60718293",
+        "0a1b2c3d4e5f60718293",
+        "ASSAY-0A1B2C3D4E5F60718293",
+        " assay - 0a1b 2c3d-4e5f60718293 ",
+    ] {
+        assert_eq!(
+            normalize_single_use_code(AuthenticatorType::RecoveryCode, typed),
+            random,
+            "{typed}"
+        );
+    }
+}
+
+/// The marker is removed only from recovery codes; email and SMS codes are left as typed.
+#[test]
+fn the_marker_is_not_stripped_from_other_codes() {
+    assert_eq!(
+        normalize_single_use_code(AuthenticatorType::EmailOtp, "assay-123456"),
+        "assay123456"
+    );
+}
