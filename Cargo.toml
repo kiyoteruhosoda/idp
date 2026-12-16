@@ -132,8 +132,8 @@ webauthn-rs-proto = { version = "0.6" }
 # Only the api owns collection and rendering (since the api is the one serving `/metrics`).
 # metrics-exporter-prometheus pulls in a push gateway and HTTP listener by default, so default features are off
 # and only rendering is used (serving is done via an axum route).
-metrics = "0.24"
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 
 # Patched copies of third-party crates (vendor/, see each PATCHED.md):
 # - crypto-glue 0.2.2 (via webauthn-rs) pins rsa to the 0.10 release candidates, which carry RUSTSEC-2023-0071.
