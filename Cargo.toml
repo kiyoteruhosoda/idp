@@ -68,7 +68,7 @@ thiserror = "2"
 anyhow = "1"
 dotenvy = "0.15"
 async-trait = "0.1"
-jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 # RSA signing, verification and key generation use aws-lc-rs (constant-time implementation; the same as jsonwebtoken's `aws_lc_rs`).
 # RustCrypto's rsa 0.9 can leak the key through private-key operation timing (RUSTSEC-2023-0071 / CVE-2023-49092, no fixed version)
 # and pinned sha2 / hmac / p256 / x509-cert / rand to the digest 0.10 generation, so it was removed.
