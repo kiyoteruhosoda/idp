@@ -96,7 +96,7 @@ psl = "2"
 # both are handled in domain::xml_text. In 0.42 names and values changed from `&[u8]` to `&str`.
 # All of these touch the semantics of xml_c14n / xml_signature (XML signature canonicalization and verification), so when bumping
 # the version, move it as a standalone change, not mixed into a bulk dependency update.
-quick-xml = "0.42"
+quick-xml = "0.43"
 # DEFLATE inflation for the SAML HTTP-Redirect binding (`SAMLRequest` = base64(raw-deflate(xml))).
 flate2 = "1"
 # Extracts the public key from an external SAML IdP's signing certificate (`<ds:X509Certificate>`) (AP12).
