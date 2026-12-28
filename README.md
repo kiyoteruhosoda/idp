@@ -22,7 +22,7 @@ IdP ドメインの Cookie セッションによる **SSO** を含む。
 | トークン | ID Token / Access Token とも JWT（RS256 署名、`kid` で鍵識別） |
 | Refresh Token | 対応 |
 | SSO | IdP ドメインの Cookie セッション（idle 8h / absolute 24h） |
-| スタック | Rust（axum / tokio / sqlx）+ MariaDB 10.11 |
+| スタック | Rust（axum / tokio / sqlx）+ MariaDB 13.1 |
 
 ## システム構成
 
@@ -73,7 +73,7 @@ graph TB
       I -. implements .-> D
     end
 
-    DB[("MariaDB 10.11 : 3306<br/>users・clients・auth/sso sessions<br/>authorization_codes・signing_keys・audit_log")]
+    DB[("MariaDB 13.1 : 3306<br/>users・clients・auth/sso sessions<br/>authorization_codes・signing_keys・audit_log")]
     MIG["migrate ジョブ（ワンショット）<br/>sqlx migrate run（DDL + seed）"]
 
     PW -->|"web:8081"| WH
@@ -261,7 +261,7 @@ sequenceDiagram
 ### ローカル開発（api・web をホストで実行）
 
 ```sh
-docker compose up -d mariadb   # MariaDB 10.11 を起動
+docker compose up -d mariadb   # MariaDB 13.1 を起動
 sqlx migrate run               # マイグレーション適用（要 DATABASE_URL）
 # 別々のシェルで起動する（web は api を API_BASE_URL 越しに呼ぶ）
 PUBLIC_WEB_BASE_URL=http://localhost:8081 cargo run -p assay-api   # api 起動（既定: 0.0.0.0:8080）

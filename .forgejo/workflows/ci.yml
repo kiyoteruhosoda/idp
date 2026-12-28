@@ -54,7 +54,8 @@ jobs:
         -v rust-target-cache-idp-ci-3:/cache/target-3
     services:
       mariadb:
-        image: mariadb:10.11
+        # Same major as idp-stg and idp-prod. Raise it here before production, not after.
+        image: mariadb:13.1
         env:
           MARIADB_DATABASE: idp
           MARIADB_USER: idp

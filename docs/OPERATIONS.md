@@ -8,7 +8,7 @@ API 仕様は自動生成の OpenAPI（起動後 `/api/openapi.json`・Swagger U
 api（DB 直結。既定 :8080）と web（HTML 画面。既定 :8081）を別プロセスで起動する（ADR-0007）。
 
 ```sh
-docker compose up -d mariadb          # MariaDB 10.11 を起動
+docker compose up -d mariadb          # MariaDB 13.1 を起動
 sqlx migrate run                       # マイグレーション適用（要 DATABASE_URL）
 # 別々のシェルで（web は api を API_BASE_URL で呼ぶ。PUBLIC_WEB_BASE_URL は両者に同値で渡す）
 PUBLIC_WEB_BASE_URL=http://localhost:8081 cargo run -p assay-api   # api 起動（既定 0.0.0.0:8080）

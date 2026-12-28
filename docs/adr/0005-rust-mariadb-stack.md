@@ -19,7 +19,7 @@
 
 - **実装言語 / フレームワーク: Rust（axum + tokio、DB アクセスは sqlx）。**
   設計仕様本文の「Rust で実装する」および Cargo 用 `.gitignore` に従う。
-- **データベース: MariaDB 10.11。**
+- **データベース: MariaDB 10.11。**（2026-12-28 に 13.1 へ上げた。CI・compose・stg・本番で同じ版を使う）
 - Python 前提で書かれていた `CLAUDE.md` / ADR-0004 / db-migration スキルは、
   **思想（DDD 4層、SOLID、scope ベース認可、version を SSOT とした fail-fast なスキーマ照合、
   DB ネイティブ ENUM 禁止、UTC 徹底、PII 非出力）を踏襲**しつつ、

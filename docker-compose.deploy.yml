@@ -5,8 +5,11 @@
 #   Used by deploy.sh (single entry point for initial setup, update and reset). No need to pass -f by hand.
 services:
   mariadb:
-    image: mariadb:10.11
+    image: mariadb:13.1
     environment:
+      # Upgrades the data files on start when the volume was written by an older major (10.11).
+      # ⚠ One way: after that, 10.11 cannot open the volume. Take a dump first.
+      MARIADB_AUTO_UPGRADE: "1"
       MARIADB_DATABASE: ${MARIADB_DATABASE:-idp}
       MARIADB_USER: ${MARIADB_USER:-idp}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:?set MARIADB_PASSWORD in .env}

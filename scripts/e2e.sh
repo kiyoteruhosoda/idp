@@ -85,7 +85,7 @@ pass "api /healthz=200, web /readyz=200 (web->api reachable)"
 # The DB client's destination is taken from `TEST_DATABASE_URL`.
 #
 # ⚠ **Add `--skip-ssl`.** MariaDB clients **require TLS by default since 11.4**
-#   -- the test DB (10.11) does not offer TLS, so
+#   -- a DB older than 11.4 (10.11 until 2026-12-28) does not offer TLS, so
 #   newer clients fail with `ERROR 2026 (HY000): TLS/SSL error: SSL is required,
 #   but the server does not support it`. ⚠ **GitHub's
 #   `ubuntu-latest` had an old client**, so this default difference
